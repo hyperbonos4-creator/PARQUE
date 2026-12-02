@@ -1,48 +1,57 @@
-import { EXT, X1, Y1, gates, rearGap, streetZ } from "./data/plan";
+import geom from "./data/nivel1.geometry.json";
 
-/** Plan metres. Returns the walking surface, architectural N+0 at 0. */
+/** Plan metres. +x high end of the rear street, +y toward that street. N+0 is y = 0. */
 
-const faceN = Y1 + EXT;
-const landY0 = faceN;
-const landY1 = faceN + 1.45;
-const cx = (rearGap.x0 + rearGap.x1) / 2;
-const drop = -streetZ(cx);
-export const STAIR_STEPS = Math.max(8, Math.round(drop / 0.165));
-export const STAIR_RISER = drop / STAIR_STEPS;
-export const STAIR_TREAD = 0.29;
+export const W = geom.footprint.width;
+export const D = geom.footprint.depth;
+export const GATES = geom.gates;
+const grade21 = geom.rearGrade.s2ToS1;
+
+/** Rear-street elevation. Piecewise through the three door sills. */
+export function streetZ(x: number): number {
+  const [s3, s2, s1] = GATES;
+  if (x <= s3.mid) return s3.sill;
+  if (x <= s2.mid) {
+    const t = (x - s3.mid) / (s2.mid - s3.mid);
+    return s3.sill + t * (s2.sill - s3.sill);
+  }
+  if (x <= s1.mid) {
+    const t = (x - s2.mid) / (s1.mid - s2.mid);
+    return s2.sill + t * (s1.sill - s2.sill);
+  }
+  return s1.sill + grade21 * (x - s1.mid);
+}
+
+const faceN = D;
+const bay = geom.rearBays.find((b) => b.kind === "door") ?? geom.rearBays[3];
+const stairX0 = bay.x0;
+const stairX1 = bay.x1;
+const stairStreet = -streetZ((stairX0 + stairX1) / 2);
+export const STAIR_STEPS = Math.max(8, Math.round(stairStreet / 0.167));
+export const STAIR_RISER = stairStreet / STAIR_STEPS;
+export const STAIR_TREAD = 0.28;
+const landY0 = faceN + 0.15;
+const landY1 = landY0 + 1.35;
 const stepY0 = landY1;
 const stepY1 = landY1 + STAIR_STEPS * STAIR_TREAD;
 
 export const entrance = {
-  x0: rearGap.x0 + 0.08,
-  x1: rearGap.x1 - 0.08,
+  x0: stairX0,
+  x1: stairX1,
   landY0,
   landY1,
   stepY0,
   stepY1,
-  drop,
-  cx,
+  drop: stairStreet,
+  cx: (stairX0 + stairX1) / 2,
 };
 
 function inSpan(v: number, a: number, b: number) {
   return v >= a && v <= b;
 }
 
-/** Local dip so the S3 sill sits at N−9 while the profile at that x is a little higher. */
-function s3Pad(x: number, y: number, base: number): number {
-  const g = gates.S3;
-  if (y < faceN - 0.2 || y > faceN + 7.2) return base;
-  const half = g.width / 2 + 0.7;
-  const dx = Math.abs(x - g.x);
-  if (dx > half) return base;
-  const along = Math.min(1, Math.max(0, (y - faceN) / 6.2));
-  const across = dx / half;
-  const influence = (1 - along) * (1 - across * 0.35);
-  return base * (1 - influence) + g.sill * influence;
-}
-
 export function sampleGround(x: number, y: number): number {
-  if (inSpan(x, entrance.x0 - 0.15, entrance.x1 + 0.15)) {
+  if (inSpan(x, entrance.x0 - 0.2, entrance.x1 + 0.2)) {
     if (inSpan(y, landY0 - 0.05, landY1)) return 0;
     if (inSpan(y, stepY0, stepY1 + 0.02)) {
       const i = Math.min(STAIR_STEPS - 1, Math.max(0, Math.floor((y - stepY0) / STAIR_TREAD)));
@@ -50,35 +59,28 @@ export function sampleGround(x: number, y: number): number {
     }
   }
 
-  const northFace = Y1 + EXT;
-
-  // Posterior sidewalk and road. Checked before the building floor so the
-  // retaining wall is not buried under a pad at N+0.
-  if (y >= northFace - 0.02 && y < northFace + 24 && x > -12 && x < X1 + 14) {
-    let z = x <= 0 ? -9 + x * 0.05 : x >= X1 ? 0 : streetZ(x);
-    z = s3Pad(x, y, z);
-    const bank = northFace + 10.5;
+  if (y >= faceN - 0.02 && y < faceN + 26 && x > -14 && x < W + 14) {
+    let z = streetZ(Math.min(W, Math.max(0, x)));
+    if (x < 0) z = streetZ(0);
+    if (x > W) z = streetZ(W) + (x - W) * 0.02;
+    const bank = faceN + 11;
     if (y > bank) {
       const t = Math.min(1, (y - bank) / 10);
-      z += t * t * 3.2;
+      z += t * t * 3;
     }
     return z;
   }
 
-  // Inside the shell the floor is N+0.
-  if (x >= -0.05 && x <= X1 + 0.05 && y >= -0.15 && y <= Y1 - 0.02) return 0;
+  if (x >= -0.05 && x <= W + 0.05 && y >= -0.2 && y <= faceN) return 0;
 
-  // West end street, about 0.86 m below the park, with a ramp up to the plaza.
-  if (x < -0.15 && x > -16 && y > -6 && y < Y1 + 3) {
-    const ramp = Math.min(1, Math.max(0, (y + 1.5) / 8.5));
+  // Low-end cross street, about 0.86 m below the park (section AA).
+  if (x < -0.15 && x > -16 && y > -8 && y < faceN + 2) {
+    const ramp = Math.min(1, Math.max(0, (y + 1.2) / 8));
     return -0.86 * ramp;
   }
 
-  // East end street and the park plaza sit at N+0.
-  if (y < 0.2 && y > -28 && x > -18 && x < X1 + 18) return 0;
-  if (x > X1 && x < X1 + 18 && y > -6 && y < Y1 + 8) return 0;
+  if (y < 0.3 && y > -30 && x > -18 && x < W + 18) return 0;
+  if (x > W && x < W + 16 && y > -8 && y < faceN + 6) return 0;
 
-  // Far ground: a soft echo of the same fall, so the cut reads as a hillside.
-  const zx = streetZ(Math.min(X1, Math.max(0, x)));
-  return zx * 0.22;
+  return streetZ(Math.min(W, Math.max(0, x))) * 0.15;
 }
