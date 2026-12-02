@@ -2,7 +2,25 @@ node_modules
 dist
 .DS_Store
 *.local
+.vite
+
+# Plan source, photos, and secrets. The compact derived file
+# src/data/nivel1.geometry.json is intentionally tracked.
 uploads/
 *.dwg
 *.pdf
-.vite
+*SNAPSHOT*.json
+*.jpg
+*.jpeg
+*.webp
+*.heic
+*.tif
+*.tiff
+.env
+.env.*
+*.pem
+*.key
+id_rsa
+id_ed25519
+secrets/
+credentials.json
