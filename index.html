@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Edificio Parque · Nivel 1</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="view"></canvas>
+      <header>
+        <div class="brand">
+          <strong>Edificio Parque</strong>
+          <span>Cocorná · PLANEX</span>
+        </div>
+        <div class="phase" title="Esta fase muestra solo la planta baja y las calles">
+          Fase 1 · Nivel 1 y calles
+        </div>
+      </header>
+      <nav id="presets" aria-label="Vistas"></nav>
+      <div id="modes">
+        <button type="button" id="orbit" class="on">Órbita</button>
+        <button type="button" id="walk">Recorrido</button>
+        <button type="button" id="levels">Niveles</button>
+      </div>
+      <p id="hint">Arrastre para orbitar · rueda para acercarse · teclas 1–5 cambian la vista</p>
+      <footer id="note">
+        N+0.00 es el nivel arquitectónico de la planta. Los sótanos aparecen solo donde la calle posterior los descubre.
+      </footer>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
