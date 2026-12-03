@@ -10,10 +10,11 @@
 
 - **Materiales.** Texturas PBR generadas de los renders, el fotomontaje y la foto del parque; el tablero se genera con `scripts/material-board.py` (no se versiona: lleva recortes de las referencias). Columnas comprobadas contra el bloque estructural del DWG (≤ 2 mm).
 
-- **Acabados comerciales (Andrea, 3-dic-2026).** Piso de porcelanato pulido con reflejo, mobiliario bistró de ratán y nogal, bancas-jardinera de concreto y roble, jardineras con plantas tropicales, sombrillas y macetas rodantes. Ver `docs/auditoria-planos.md` §10 y `docs/materiales.json`.
+- **Acabados comerciales (Andrea, 3-dic-2026).** Piso de porcelanato pulido con reflejo, mobiliario bistró de ratán y nogal, bancas-jardinera de concreto y roble, jardineras con plantas finas, sombrillas. Ver `docs/auditoria-planos.md` §10 y `docs/materiales.json`.
+- **Ajustes del cliente (3-dic-2026, segunda ronda).** Pasaje vacío; muros solo del DWG (sin zócalos ni muretes); las 25 puertas con un solo sistema (cerradas, E abre/cierra); puertas y cabinas de baño finas; plantas delicadas en las jardineras. Ver `docs/auditoria-planos.md` §11.
 
 ## Abierto
-- Acabados de la plazuela (Andrea): confirmar referencia comercial del porcelanato (formato, tono, marca), ratán y mesas; las 4 macetas del pasaje y las 3 sombrillas son propuesta (no están en el plano).
+- Acabados de la plazuela (Andrea): confirmar referencia comercial del porcelanato (formato, tono, marca), ratán y mesas; las 3 sombrillas y las plantas de las jardineras son propuesta (no están en el plano).
 
 - Materiales: la arquitecta no tiene más especificación; las decisiones (tolete prensado, zócalo rústico, rosa palo, bronce/negro, adoquín, placas de número) se tomaron de las fotos y están en `docs/materiales.json`. Si llega una especificación, cambia `scripts/make-textures.py`.
 - La fachada posterior del plano tiene cuatro arcos y una puerta recta; los renders, cuatro arcos. Se sigue el plano.

@@ -3,7 +3,8 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import geom from "./data/nivel1.geometry.json";
 import { makeCollider, pointInRing, type CollisionGeom } from "./collision";
 import { plazaObstacles, walkablePartitions } from "./plaza";
-import { gappedFronts, SHOP_DOORS, shopDoorApproach, shopDoorClosedRect } from "./shopDoors";
+import { gappedFronts } from "./shopDoors";
+import { DOORS, DOOR_BY_ID, DOOR_RAY_RANGE, DoorState, pickDoor } from "./doors";
 import { createScene } from "./scene";
 import { texturesReady } from "./textures";
 import { D, W, sampleGround } from "./site";
@@ -61,7 +62,8 @@ const collider = makeCollider({
   fronts: gappedFronts(geom.fronts),
   partitions: walkablePartitions(geom.partitions),
   obstacles: plazaObstacles(),
-  doorLeaves: SHOP_DOORS.map((d) => ({ id: d.id, ...shopDoorClosedRect(d) })),
+  // every door of the building: its closed leaves block the walk until the door is opened (E)
+  doorLeaves: DOORS.flatMap((d) => d.leaves.map((l) => ({ id: d.id, ...l.rect }))),
 });
 
 // ------------------------------------------------------------------ presets
@@ -272,7 +274,7 @@ function setMode(next: "orbit" | "walk") {
   if (hint) {
     hint.textContent =
       next === "walk"
-        ? "W A S D o flechas para caminar · arrastra para mirar · Shift corre · Esc vuelve a la órbita."
+        ? "W A S D o flechas para caminar · arrastra para mirar · Shift corre · E abre/cierra la puerta · Esc vuelve a la órbita."
         : "Arrastra para girar · rueda o pellizco para acercar · clic derecho o dos dedos para desplazar · teclas 1–7 cambian la vista.";
   }
   if (next === "walk") {
@@ -456,7 +458,8 @@ window.addEventListener("keydown", (e) => {
     return;
   }
   if (e.repeat) return;
-  if (e.code === "KeyF") enterWalk();
+  if (e.code === "KeyE") doorAction();
+  else if (e.code === "KeyF") enterWalk();
   else if (e.code === "KeyO") setMode("orbit");
   else if (e.code === "KeyN" && levelsChk) {
     levelsChk.checked = !levelsChk.checked;
@@ -736,9 +739,34 @@ function whereAmI(x: number, y: number) {
 // ------------------------------------------------------------------ loop
 
 const clock = new THREE.Clock();
-let doorOpen = 0;
-const shopOpen: Record<string, number> = {};
-const shopForce: Record<string, number> = {};
+// One door system (doors.ts): everything starts closed; E opens/closes the door you look at or
+// the nearest one within 2 m; a swing takes 0.6 s.
+const doorState = new DoorState();
+const doorMeshes: THREE.Mesh[] = [];
+scene.traverse((o) => {
+  if ((o as THREE.Mesh).isMesh && o.userData.doorId) doorMeshes.push(o as THREE.Mesh);
+});
+const doorRay = new THREE.Raycaster();
+doorRay.far = DOOR_RAY_RANGE + 0.5;
+const doorHintEl = $<HTMLButtonElement>("#doorHint");
+const doorBtnEl = $<HTMLButtonElement>("#doorBtn");
+let pickedDoor: string | null = null;
+function findDoor(): string | null {
+  if (camera !== persp) return null;
+  const ex = persp.position.x;
+  const ey = -persp.position.z;
+  let aimed: { id: string; px: number; py: number; dist: number } | null = null;
+  doorRay.setFromCamera(new THREE.Vector2(0, 0), persp);
+  const hit = doorRay.intersectObjects(doorMeshes, false)[0];
+  if (hit) aimed = { id: hit.object.userData.doorId as string, px: hit.point.x, py: -hit.point.z, dist: hit.distance };
+  return pickDoor(ex, ey, aimed, (a, b, c, d) => collider.lineClear(a, b, c, d));
+}
+function doorAction() {
+  const id = findDoor();
+  if (id) doorState.toggle(id);
+}
+doorHintEl?.addEventListener("click", doorAction);
+doorBtnEl?.addEventListener("click", doorAction);
 let frames = 0;
 let fpsTime = 0;
 let slowFor = 0;
@@ -750,27 +778,19 @@ applyPreset(presets[0], { caption: false });
 
 function tick() {
   const dt = Math.min(0.05, clock.getDelta());
-  // Park door: opens when the camera or the walker comes within 4 m, closes behind.
+  doorState.update(dt);
+  collider.setOpen(doorState.openIds());
+  update(clock.elapsedTime, doorState.amounts());
   {
-    const dx = persp.position.x - 17.71;
-    const dy = -persp.position.z - 1.8;
-    const near = camera === persp && Math.hypot(dx, dy) < 4 ? 1 : 0;
-    doorOpen += (near - doorOpen) * (1 - Math.exp(-dt * 3));
+    const id = findDoor();
+    if (id !== pickedDoor) {
+      pickedDoor = id;
+      if (doorHintEl) {
+        doorHintEl.hidden = !id;
+        if (id) doorHintEl.innerHTML = `<kbd>E</kbd> — abrir/cerrar<span>${DOOR_BY_ID[id].label}</span>`;
+      }
+    }
   }
-  // Proposed shop doors: auto-open within 2 m of the public face.
-  const px = persp.position.x;
-  const py = -persp.position.z;
-  const openIds: string[] = [];
-  for (const d of SHOP_DOORS) {
-    const [ax, ay] = shopDoorApproach(d);
-    const target = shopForce[d.id] ?? (camera === persp && Math.hypot(px - ax, py - ay) < 2 ? 1 : 0);
-    const cur = shopOpen[d.id] ?? 0;
-    const next = cur + (target - cur) * (1 - Math.exp(-dt * 3));
-    shopOpen[d.id] = next;
-    if (next > 0.5) openIds.push(d.id);
-  }
-  collider.setOpen(openIds);
-  update(clock.elapsedTime, doorOpen, shopOpen);
   if (mode === "walk") {
     const run = keys.has("ShiftLeft") || keys.has("ShiftRight");
     const speed = (run ? 6.5 : 3.2) * dt;
@@ -870,10 +890,14 @@ function tick() {
   },
   position: () => ({ x: walk.x, y: walk.y }),
   tags: () => tagEls.filter((t) => t.el.style.display !== "none").map((t) => t.room.id),
-  /** Force a proposed shop door open (1) or closed (0); pass null to restore auto-open. */
-  shopDoor: (id: string, amt: number | null) => {
-    if (amt === null) delete shopForce[id];
-    else shopForce[id] = amt;
+  /** Door tests: same action as pressing E; toggle by id; swing amounts; door under the crosshair/nearest. */
+  pressE: () => doorAction(),
+  toggleDoor: (id: string) => doorState.toggle(id),
+  doorAmounts: () => doorState.amounts(),
+  pickedDoor: () => pickedDoor,
+  openDoor: (id: string, on: boolean) => {
+    if (doorState.isOpen(id) !== on) doorState.toggle(id);
+    doorState.progress[id] = on ? 1 : 0;
   },
 };
 

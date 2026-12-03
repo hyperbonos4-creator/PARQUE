@@ -1,9 +1,11 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { DOORS, DOOR_BY_ID, DoorState, LEAF_TO_DOOR, SWING_SECONDS, pickDoor } from "../src/doors.ts";
+import { wallPieces } from "../src/walls.ts";
 import { barrierRings, makeCollider, pointInRing, type CollisionGeom } from "../src/collision.ts";
-import { SHOP_DOORS, SHOP_DOOR_WIDTH, VITRINA_GLASS_BOTTOM, VITRINA_BOTTOM_RAIL, gappedFronts, shopDoorClosedRect } from "../src/shopDoors.ts";
-import { BENCHES, CHAIRS, COURT, DECK, FIELD, FOUNTAIN, INLAY, PASSAGE, PLANTERS, POTS, STAIRS, TABLES, TABLE_STYLES, UMBRELLAS, VOID, TECH_ROOM, TECH_RACKS, plazaObstacles, walkablePartitions } from "../src/plaza.ts";
+import { SHOP_DOORS, SHOP_DOOR_WIDTH, VITRINA_GLASS_BOTTOM, VITRINA_BOTTOM_RAIL, gappedFronts } from "../src/shopDoors.ts";
+import { BENCHES, CHAIRS, COURT, DECK, FIELD, FOUNTAIN, INLAY, PASSAGE, PLANTERS, STAIRS, TABLES, TABLE_STYLES, UMBRELLAS, VOID, TECH_ROOM, TECH_RACKS, plazaObstacles, walkablePartitions } from "../src/plaza.ts";
 
 const geom = JSON.parse(
   readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../src/data/nivel1.geometry.json"), "utf8"),
@@ -80,7 +82,7 @@ for (const room of geom.rooms) {
 }
 
 // Walk-mode collision: nobody leaves a local, the two doors stay passable.
-const collider = makeCollider({ ...(geom as CollisionGeom), fronts: gappedFronts(geom.fronts), partitions: walkablePartitions((geom as CollisionGeom).partitions), obstacles: plazaObstacles(), doorLeaves: SHOP_DOORS.map((d) => ({ id: d.id, ...shopDoorClosedRect(d) })) });
+const collider = makeCollider({ ...(geom as CollisionGeom), fronts: gappedFronts(geom.fronts), partitions: walkablePartitions((geom as CollisionGeom).partitions), obstacles: plazaObstacles(), doorLeaves: DOORS.flatMap((d) => d.leaves.map((l) => ({ id: d.id, ...l.rect }))) });
 const flat = () => 0.4;
 let escapes = 0;
 for (const room of geom.rooms) {
@@ -116,10 +118,14 @@ const walkPath = (pts: number[][]) => {
   return p;
 };
 // Park entrance -> passage -> plazuela, round the bench and the café table to the fountain.
+const parkShut = walkPath([[17.7, -3], [17.9, 19.95]]);
+if (parkShut.y > 3) fail(`closed park door did not block the walker (y=${parkShut.y.toFixed(2)})`);
+collider.setOpen(["park", "rear"]);
 const fromPark = walkPath([[17.7, -3], [17.9, 19.95], [16.6, 20.3], [16.3, 21.4]]);
 if (Math.hypot(fromPark.x - 16.3, fromPark.y - 21.4) > 0.3) fail(`park entrance blocked, stopped at ${fromPark.x.toFixed(2)}, ${fromPark.y.toFixed(2)}`);
 const fromRear = walkPath([[19.28, 43.9], [19.28, 33.5], [21.05, 31.2], [21.05, 25.5], [19, 25]]);
 if (Math.hypot(fromRear.x - 19, fromRear.y - 25) > 0.3) fail(`rear entrance blocked, stopped at ${fromRear.x.toFixed(2)}, ${fromRear.y.toFixed(2)}`);
+collider.setOpen([]);
 const intoFountain = walkPath([[16.3, 21.4], [FOUNTAIN.cx, FOUNTAIN.cy]]);
 if (intoFountain.y > FOUNTAIN.cy - FOUNTAIN.outer - 0.2) fail(`walked into the fountain to ${intoFountain.y.toFixed(2)}`);
 const through101 = walkPath([[13, -3], [13, 7]]);
@@ -330,7 +336,13 @@ for (const r of TECH_RACKS) {
   if (r.y0 < 26.84) fail("rack intersects the *U829 leaves drawn open at y = 26.84");
 }
 // The leftover door-line partition must not block the walk into the room.
+collider.setOpen([]);
+const shut = collider.move(24.42, 25.85, 0, 1.15, flat);
+checks++;
+if (shut.y > 26.3) fail(`closed cuarto técnico door did not block the walker (y=${shut.y.toFixed(3)})`);
+collider.setOpen(["tech"]);
 const enter = collider.move(24.42, 25.85, 0, 1.15, flat);
+collider.setOpen([]);
 checks++;
 if (enter.y < 26.2) fail(`could not walk into the cuarto técnico (y=${enter.y.toFixed(3)})`);
 // Racks are solid: a step from in front of the west rack must not pass through it.
@@ -356,21 +368,12 @@ for (const u of UMBRELLAS) {
 // Sage inlay (diamond around the fountain) must stay inside the paving field.
 checks++;
 if (INLAY.cx - INLAY.outer < FIELD.x0 || INLAY.cx + INLAY.outer > FIELD.x1 || INLAY.cy - INLAY.outer < FIELD.y0 || INLAY.cy + INLAY.outer > FIELD.y1) fail("sage inlay leaves the paving field");
-// Rolling pots in the passage: inside it, >= 1.4 m of clear width beside each one, >= 1.2 m from every other pot, not at a shop door.
-for (const q of POTS) {
+// The pasaje corridor stays empty (client 3-dic-2026): no furniture, pots or plants of ours inside it.
+for (const ring of plazaObstacles()) {
   checks++;
-  const left = q.x - q.r - PASSAGE.x0;
-  const right = PASSAGE.x1 - (q.x + q.r);
-  if (q.y < PASSAGE.y0 + 1 || q.y > PASSAGE.y1 - 1) fail(`pot ${q.x},${q.y} outside the passage run`);
-  if (Math.max(left, right) < 1.4) fail(`pot ${q.x},${q.y} leaves only ${Math.max(left, right).toFixed(2)} m clear`);
-  for (const d of SHOP_DOORS) {
-    const [dx0, dy0, dx1, dy1] = d.bbox;
-    if (q.x + q.r > dx0 - 0.7 && q.x - q.r < dx1 + 0.7 && q.y + q.r > dy0 - 0.7 && q.y - q.r < dy1 + 0.7) fail(`pot ${q.x},${q.y} blocks the door of ${d.local}`);
-  }
-  // solid: a walker stepping into the pot is stopped outside its rim
-  const out = collider.move(q.x - q.r - 0.6, q.y, 1.2, 0, flat);
-  checks++;
-  if (out.x > q.x - q.r + 0.05) fail(`walk went into the pot at ${q.x},${q.y} (x=${out.x.toFixed(3)})`);
+  const xs = ring.map((q) => q[0]);
+  const ys = ring.map((q) => q[1]);
+  if (Math.max(...xs) > PASSAGE.x0 && Math.min(...xs) < PASSAGE.x1 && Math.max(...ys) > PASSAGE.y0 && Math.min(...ys) < PASSAGE.y1) fail("an obstacle (pot/furniture) stands in the pasaje corridor");
 }
 for (const u of UMBRELLAS.filter((q) => q.pole)) {
   checks++;
@@ -386,14 +389,14 @@ for (const t of TABLES) {
 {
   const mat = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../docs/materiales.json"), "utf8"));
   const text = JSON.stringify(mat);
-  for (const k of ["porcelano_comercial", "porcelano_borde", "porcelano_salvia", "mobiliario_ratan", "mobiliario_nogal", "mobiliario_roble", "concreto_claro_mobiliario", "lona_crema", "terracota_maceta", "plantas_tropicales"]) {
+  for (const k of ["porcelano_comercial", "porcelano_borde", "porcelano_salvia", "mobiliario_ratan", "mobiliario_nogal", "mobiliario_roble", "concreto_claro_mobiliario", "lona_crema", "plantas_delicadas", "puertas_banos", "muros_reales"]) {
     checks++;
     if (!(k in mat)) fail(`docs/materiales.json lacks ${k}`);
   }
   checks++;
   if (!text.includes("referencia Andrea 3-dic-2026")) fail("materiales.json: missing 'referencia Andrea 3-dic-2026' source");
 }
-console.log(`acabados comerciales (referencia Andrea 3-dic-2026): porcelanato pulido, ${TABLES.length} mesas bistró, ${CHAIRS.length} sillas de ratán, ${UMBRELLAS.length} sombrillas, ${POTS.length} macetas rodantes, colisión`);
+console.log(`acabados comerciales (referencia Andrea 3-dic-2026): porcelanato pulido, ${TABLES.length} mesas bistró, ${CHAIRS.length} sillas de ratán, ${UMBRELLAS.length} sombrillas, pasaje vacío, colisión`);
 
 
 // Locale access doors: the DWG still has no door block on any shop front (confirmed below).
@@ -433,6 +436,102 @@ for (const d of SHOP_DOORS) {
   if (opened.x > 16.2) fail(`open door of 101 did not let the walker in (x=${opened.x})`);
   collider.setOpen([]);
   console.log(`puertas propuestas (0,90 m, no están en el plano): ${SHOP_DOORS.map((q) => q.local).join(", ")}`);
+}
+
+// ---------------------------------------------------------------- one door system (client 3-dic-2026)
+{
+  const want: Record<string, number> = { park: 1, rear: 1, tech: 1, fire: 2, bath: 2, shop: 18 };
+  const got: Record<string, number> = {};
+  for (const d of DOORS) got[d.kind] = (got[d.kind] ?? 0) + 1;
+  checks++;
+  if (JSON.stringify(Object.entries(got).sort()) !== JSON.stringify(Object.entries(want).sort())) fail(`door kinds ${JSON.stringify(got)}, expected ${JSON.stringify(want)}`);
+  // all closed at load, nothing opens by itself
+  const st = new DoorState();
+  checks++;
+  if (st.openIds().length || Object.values(st.amounts()).some((a) => a !== 0)) fail("a door is not closed at load");
+  const srcMain = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../src/main.ts"), "utf8");
+  checks++;
+  if (!/KeyE/.test(srcMain) || !/pickDoor/.test(srcMain)) fail("main.ts: E does not toggle the aimed door");
+  checks++;
+  if (/auto-?open|autoOpen|openNear|proximity/i.test(srcMain)) fail("main.ts still mentions door auto-open by proximity");
+  // E toggles: a full swing takes SWING_SECONDS, then it closes again the same way
+  st.toggle("fire-1");
+  st.update(SWING_SECONDS * 0.4);
+  checks++;
+  if (st.isOpen("fire-1") || st.amount("fire-1") <= 0 || st.amount("fire-1") >= 1) fail("door swing is not progressive");
+  st.update(SWING_SECONDS * 0.7);
+  checks++;
+  if (!st.isOpen("fire-1") || st.amount("fire-1") !== 1) fail("door did not finish opening within 0.6 s");
+  st.toggle("fire-1");
+  st.update(SWING_SECONDS + 0.01);
+  checks++;
+  if (st.isOpen("fire-1") || st.amount("fire-1") !== 0) fail("door did not close with the second E");
+  // closed doors block the walker, open doors let him through (every door, either side)
+  const thinDir = (r: { x0: number; y0: number; x1: number; y1: number }) => (r.x1 - r.x0 < r.y1 - r.y0 ? [1, 0] : [0, 1]);
+  for (const d of DOORS) {
+    for (const l of d.leaves) {
+      const cx = (l.rect.x0 + l.rect.x1) / 2;
+      const cy = (l.rect.y0 + l.rect.y1) / 2;
+      const [dx, dy] = thinDir(l.rect);
+      let passesOpen = false;
+      for (const sgn of [-1, 1]) {
+        collider.setOpen([]);
+        const a = collider.move(cx - dx * sgn * 0.7, cy - dy * sgn * 0.7, dx * sgn * 1.4, dy * sgn * 1.4, flat);
+        checks++;
+        const crossed = sgn * ((a.x - cx) * dx + (a.y - cy) * dy) > 0.1;
+        if (crossed && d.kind !== "park") fail(`closed door ${d.id}/${l.id} did not block the walker (${sgn > 0 ? "+" : "-"})`);
+        collider.setOpen([d.id]);
+        const b = collider.move(cx - dx * sgn * 0.7, cy - dy * sgn * 0.7, dx * sgn * 1.4, dy * sgn * 1.4, flat);
+        if (sgn * ((b.x - cx) * dx + (b.y - cy) * dy) > 0.1) passesOpen = true;
+      }
+      collider.setOpen([]);
+      checks++;
+      if (!passesOpen && d.kind !== "park") fail(`open door ${d.id}/${l.id} does not let the walker through`);
+    }
+  }
+  // aiming: crosshair door wins, nearest within 2 m otherwise, never through a wall
+  const f1 = DOOR_BY_ID["fire-1"];
+  const [fx, fy] = f1.center;
+  const clear = () => true;
+  checks++;
+  if (pickDoor(fx, fy + 1.0, null, clear) !== "fire-1" && pickDoor(fx, fy - 1.0, null, clear) !== "fire-1") fail("pickDoor did not find the door within 2 m");
+  checks++;
+  if (pickDoor(fx, fy + 9, null, clear) !== null) fail("pickDoor picked a door 9 m away");
+  checks++;
+  if (pickDoor(fx, fy + 1.0, { id: "fire-2", px: 21.1, py: 22.4, dist: 2.5 }, clear) !== "fire-2") fail("the aimed door must win over the nearest one");
+  checks++;
+  if (pickDoor(fx, fy + 1.0, null, () => false) !== null) fail("pickDoor ignored the line-of-sight test");
+  checks++;
+  if (collider.lineClear(24.42, 25.0, 24.42, 27.0)) fail("lineClear passes through the closed cuarto técnico door");
+  checks++;
+  if (LEAF_TO_DOOR["leafL"] !== "park" || LEAF_TO_DOOR["leafR"] !== "park") fail("park double door leaves are not one door");
+  console.log(`puertas: ${DOORS.length} con el mismo sistema (E, giro ${SWING_SECONDS} s), todas cerradas al cargar, bloquean cerradas y dejan pasar abiertas`);
+}
+
+// ---------------------------------------------------------------- walls: only what the DWG draws
+{
+  const pieces = wallPieces();
+  const lists: Record<string, number> = { column: geom.columns.length, partition: geom.partitions.length, "waste chute": geom.leaves.length, "lift shaft": audit.lifts.length };
+  let n = 0;
+  for (const w of pieces) {
+    checks++;
+    n++;
+    if (["A-MUROS", "MUROS", "PS-ARQ-MUROS", "AR_02 (hatch)", "PS-ARQ-PUERTAS (hatched)"].includes(w.source)) {
+      const ring = geom.walls[w.index];
+      if (!ring || JSON.stringify(ring) !== JSON.stringify(w.ring)) fail(`wall piece ${w.source}#${w.index} is not the DWG polygon`);
+    } else if (w.source in lists) {
+      if (!(w.index >= 0 && w.index < lists[w.source])) fail(`wall piece ${w.source}#${w.index} has no DWG entity`);
+    } else fail(`wall piece with unknown source ${w.source}`);
+  }
+  const used = new Set(pieces.filter((w) => w.source !== "column" && w.source !== "partition" && w.source !== "waste chute" && w.source !== "lift shaft").map((w) => w.index));
+  checks++;
+  if (used.size !== geom.walls.length) fail(`${geom.walls.length - used.size} DWG walls are not built`);
+  const srcScene = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../src/scene.ts"), "utf8");
+  checks++;
+  if (!srcScene.includes('for (const w of wallPieces()) put("stucco", prism(w.ring, w.y0, w.y1));')) fail("scene.ts does not build the walls from the DWG registry");
+  checks++;
+  if (/put\("zocalo"/.test(srcScene) || /wallDressing|murete/i.test(srcScene)) fail("scene.ts still builds a zócalo / murete that is not a DWG wall");
+  console.log(`muros: ${n} piezas, todas con entidad en el DWG (revoque liso); sin zócalos ni muretes de ladrillo/laja en la plazuela`);
 }
 // N2 balcony bays centred on the entry axis (AR_06 symmetric jambs ±1.001 at pt 2006.4).
 const EL6 = audit.elevationAR06;

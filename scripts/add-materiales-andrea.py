@@ -50,21 +50,31 @@ mats["lona_crema"] = {
     "paleta_albedo": ["#f0e7d2"],
     "decision": "Radios elegidos para no tocar los faroles del muro sur ni los pilares; los mástiles libres cuentan como obstáculo en el recorrido.",
 }
-mats["terracota_maceta"] = {
-    "nombre": "Maceta redonda grande de terracota sobre base rodante negra",
-    "unidad": "Ø 0,76 m, altura 0,70 m sobre base negra de 0,12 m con 4 ruedas",
-    "uso": "4 macetas escalonadas en el pasaje de ingreso, dejando mínimo 1,40 m de paso libre y lejos de las puertas de locales",
-    "fuente": SRC + " (foto 1: macetas redondas de terracota sobre ruedas junto al pasillo)",
-    "paleta_albedo": ["#8d5240"],
-    "decision": "No están en el plano: son una propuesta de la arquitecta, marcada como tal.",
+mats.pop("terracota_maceta", None)  # el pasaje queda vacío (cliente 3-dic-2026)
+mats.pop("plantas_tropicales", None)  # reemplazadas por plantas finas (cliente 3-dic-2026)
+mats["plantas_delicadas"] = {
+    "nombre": "Plantas finas de las 4 jardineras y los 2 módulos banca-jardinera de la plazuela",
+    "unidad": "Boj recortado bajo (Ø 0,25-0,35 m, h 0,10-0,15 m), pasto mondo (h 0,12-0,17 m), gramíneas con plumas (h 0,28-0,72 m), lavanda (h 0,20-0,56 m), impatiens/begonias blancas y rosa pálido, hortensias pequeñas (cabezas de 0,24-0,34 m) y jazmín colgante; hojas de 1 a 3 cm",
+    "uso": "Las 4 jardineras de roble (cama completa con alturas escalonadas) y la franja de siembra de las 2 bancas-jardinera; el pasaje no lleva plantas ni macetas",
+    "fuente": "cliente 3-dic-2026 (\"algo más sutil, más delicado\"), paleta crema / roble / ratán de la referencia Andrea",
+    "paleta_albedo": ["#3b6636", "#9cae72", "#8c70c7", "#ffffff", "#f6c4cd", "#c9b9ec"],
+    "decision": "Tarjetas con alfa pintadas a escala fina (sin hojas grandes), montículos de boj con textura de hoja menuda y un vaivén suave en el shader de vértices. Reemplazan filodendro, monstera y cordyline roja.",
 }
-mats["plantas_tropicales"] = {
-    "nombre": "Plantas de hoja grande: filodendro, monstera y cordyline roja",
-    "unidad": "Tarjetas de hoja con alfa (no masas), peciolos de varilla; claros de 0,8 a 1,15 m de alto",
-    "uso": "Las 4 jardineras de la plazuela y las 4 macetas rodantes del pasaje",
-    "fuente": SRC + " (fotos 1 y 2: follaje tropical abundante y cordyline roja)",
-    "paleta_albedo": ["#2f7a3a", "#43904a", "#7a1b27"],
-    "decision": "Hojas pintadas con nervaduras y las aberturas de la monstera; reemplazan las palmeras y arbustos florales anteriores en la plazuela.",
+mats["puertas_banos"] = {
+    "nombre": "Puertas de baño y cabinas: hoja delgada de roble claro, marco fino, herraje de acero cepillado",
+    "unidad": "Hoja de 40 mm con chapa de roble claro, marco/jamba de 4 cm en laca blanco cálido, palanca de acero cepillado de 0,12 m, 3 bisagras de acero, mirilla de ocupado/libre en las cabinas; forro de HPL de 12 mm a 2,10 m con luz de 10 cm al piso y zócalo de acero",
+    "uso": "Puertas de los baños (bath-1, bath-2) y cabinas; placa de señal BAÑO de acero cepillado con pictograma",
+    "fuente": "cliente 3-dic-2026 (\"puertas de los baños más finas, más profesionales\")",
+    "paleta_albedo": ["#d9bf98", "#f0ebe0", "#c8ccd0"],
+    "decision": "Los muros de las cabinas son los del DWG; el HPL es un forro sobre su cara interior. Las puertas son cerradas por defecto y se abren con E como las demás.",
+}
+mats["muros_reales"] = {
+    "nombre": "Muros del proyecto en revoque liso",
+    "unidad": "Solo los polígonos del DWG (A-MUROS, MUROS, PS-ARQ-MUROS, hatch de AR_02, bloques de puerta rellenos), columnas, divisiones y ductos",
+    "uso": "Todos los muros de N1; sin zócalos, muretes ni franjas de ladrillo o laja en la plazuela",
+    "fuente": "cliente 3-dic-2026 (\"deja los reales completamente, los del proyecto\"); registro src/walls.ts",
+    "paleta_albedo": ["#e7d5cf"],
+    "decision": "Cada malla de muro sale de src/walls.ts con su entidad de origen; npm run verify comprueba que corresponde al DWG.",
 }
 for k in ("plaza", "borde", "adoquin", "anden"):
     if k in mats and "referencia Andrea" not in mats[k].get("decision", ""):

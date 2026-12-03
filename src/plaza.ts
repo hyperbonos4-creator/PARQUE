@@ -126,13 +126,6 @@ export const UMBRELLAS: Array<{ x: number; y: number; r: number; pole: boolean }
   // Free pole between the two south tables; radius kept clear of the south wall lanterns.
   { x: (TABLES[2].x + TABLES[5].x) / 2, y: 25.95, r: 1.3, pole: true },
 ];
-/** Large terracotta pots on rolling stands, staggered along the passage (path stays >= 1.4 m wide). */
-export const POTS: Array<{ x: number; y: number; r: number }> = [
-  { x: 17.0, y: 4.6, r: 0.38 },
-  { x: 18.4, y: 9.6, r: 0.38 },
-  { x: 17.0, y: 12.0, r: 0.38 },
-  { x: 18.4, y: 14.2, r: 0.38 },
-];
 /** Commercial porcelain: rectified 80 x 80 cm, 3 mm joint, 2.4 m texture repeat; storefront strip width. */
 export const PORCELAIN = { tile: 0.8, jointMm: 3, repeat: 2.4, border: 0.28, fieldLine: 0.1 };
 /** Sage inlay: a 45° diamond ring around the fountain (outer half-diagonal, band width). */
@@ -153,7 +146,6 @@ export function plazaObstacles(): number[][][] {
   for (const w of audit.fixtures.wc) out.push(ring({ x0: w.bbox[0], y0: w.bbox[1], x1: w.bbox[2], y1: Math.min(w.bbox[3], 27.624) }));
   for (const c of audit.fixtures.counter) out.push(ring({ x0: c[0], y0: c[1], x1: c[2], y1: c[3] }));
   for (const r of TECH_RACKS) out.push(ring(r));
-  for (const p of POTS) out.push(ring({ x0: p.x - p.r, y0: p.y - p.r, x1: p.x + p.r, y1: p.y + p.r }));
   for (const u of UMBRELLAS) if (u.pole) out.push(ring({ x0: u.x - 0.14, y0: u.y - 0.14, x1: u.x + 0.14, y1: u.y + 0.14 }));
   return out;
 }

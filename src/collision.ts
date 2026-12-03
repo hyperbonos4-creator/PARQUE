@@ -102,8 +102,7 @@ export function makeCollider(g: CollisionGeom) {
     let cy = y;
     if (feet > -0.15 && feet < 4.05) {
       for (let pass = 0; pass < 2; pass++) {
-        const list = grid.get(`${Math.floor(cx / CELL)},${Math.floor(cy / CELL)}`);
-        if (!list) break;
+        const list = grid.get(`${Math.floor(cx / CELL)},${Math.floor(cy / CELL)}`) ?? [];
         const bump = (ax: number, ay: number, bx: number, by: number) => {
           const dx = bx - ax;
           const dy = by - ay;
@@ -146,7 +145,29 @@ export function makeCollider(g: CollisionGeom) {
     return { x: cx, y: cy };
   }
 
-  return { move, pushOut, setOpen, segmentCount: segs.length };
+  /**
+   * Line of sight in plan: true if the segment (x0,y0)-(x1,y1) crosses no wall, front, partition,
+   * column or obstacle. The last 0.12 m before the target are ignored, so a door that sits in
+   * a wall opening is not hidden by the wall ends beside it. Doors themselves never block.
+   */
+  function lineClear(x0: number, y0: number, x1: number, y1: number) {
+    const L = Math.hypot(x1 - x0, y1 - y0);
+    if (L < 1e-6) return true;
+    const k = Math.max(0, L - 0.12) / L;
+    const ex = x0 + (x1 - x0) * k;
+    const ey = y0 + (y1 - y0) * k;
+    const cross = (ax: number, ay: number, bx: number, by: number) => {
+      const d1 = (ex - x0) * (ay - y0) - (ey - y0) * (ax - x0);
+      const d2 = (ex - x0) * (by - y0) - (ey - y0) * (bx - x0);
+      const d3 = (bx - ax) * (y0 - ay) - (by - ay) * (x0 - ax);
+      const d4 = (bx - ax) * (ey - ay) - (by - ay) * (ex - ax);
+      return d1 * d2 < 0 && d3 * d4 < 0;
+    };
+    for (const [ax, ay, bx, by] of segs) if (cross(ax, ay, bx, by)) return false;
+    return true;
+  }
+
+  return { move, pushOut, setOpen, lineClear, segmentCount: segs.length };
 }
 
 export function pointInRing(x: number, y: number, ring: Ring) {

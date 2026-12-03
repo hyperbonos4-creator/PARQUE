@@ -2,10 +2,13 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import geom from "./data/nivel1.geometry.json";
 import { D, STAIR_RISER, STAIR_STEPS, STAIR_TREAD, W, entrance, sampleGround } from "./site";
-import { BENCHES, CHAIRS, CORE_STRIPS, COURT, DECK, FIELD, FOUNTAIN, INLAY, PASSAGE, PLANTERS, PORCELAIN, POTS, SQUARE_TABLE, STAIRS, STAIR_RISE, TABLES, TABLE_STYLES, TECH_RACKS, TECH_ROOM, UMBRELLAS, VOID } from "./plaza";
+import { BENCHES, CHAIRS, CORE_STRIPS, COURT, DECK, FIELD, FOUNTAIN, INLAY, PASSAGE, PLANTERS, PORCELAIN, SQUARE_TABLE, STAIRS, STAIR_RISE, TABLES, TABLE_STYLES, TECH_RACKS, TECH_ROOM, UMBRELLAS, VOID } from "./plaza";
 import { Reflector } from "three/examples/jsm/objects/Reflector.js";
 import audit from "./data/nivel1.audit.json";
 import { doorOnFront, SHOP_DOORS, SHOP_DOOR_HEAD, SHOP_DOOR_SILL, VITRINA_BOTTOM_RAIL, VITRINA_GLASS_BOTTOM, type ShopDoor } from "./shopDoors";
+import { inDoorBlock, inToiletBlock, isChuteLeaf, wallPieces } from "./walls.ts";
+import { BLOCK_LEAF, DOORS, LEAF_TO_DOOR, type DoorLeaf } from "./doors.ts";
+import { GARDEN_MATERIAL_NAMES, benchStrip, gardenBed, gardenMaterials, jasmineHang, setSwayTime } from "./garden.ts";
 import { makePBR, makeTextures, type PBR, type PBRSet, type TexSet } from "./textures";
 
 const SLAB = geom.levels.slab;
@@ -32,7 +35,8 @@ const PARK = {
 export interface ParqueScene {
   scene: THREE.Scene;
   guides: THREE.Group;
-  update: (t: number, doorOpen?: number, shopOpen?: Record<string, number>) => void;
+  /** `doors`: swing amount 0..1 per door id (see doors.ts). */
+  update: (t: number, doors?: Record<string, number>) => void;
   setShadows: (on: boolean) => void;
   /** Planar reflection overlay of the porcelain floor (main.ts toggles/resizes it). */
   reflector: Reflector;
@@ -68,7 +72,7 @@ const TILE: Record<string, number | [number, number]> = {
   grass: 5,
 };
 
-const SHADOWLESS = new Set(["ceramic", "mirror", "wash", "halo", "plaza", "borde", "grate", "glass", "foliage", "foliageFlower", "frond", "water", "leaf", "leaf2", "grass", "paver", "adoquin", "asphalt", "lineWhite", "andenTile", "glow", "sign", "ledGreen", "ledAmber", "sage", "monstera", "philo", "cordyline", "stem"]);
+const SHADOWLESS = new Set(["ceramic", "mirror", "wash", "halo", "plaza", "borde", "grate", "glass", "foliage", "foliageFlower", "frond", "water", "leaf", "leaf2", "grass", "paver", "adoquin", "asphalt", "lineWhite", "andenTile", "glow", "sign", "ledGreen", "ledAmber", "sage", ...GARDEN_MATERIAL_NAMES, "stem"]);
 
 export function createScene(): ParqueScene {
   pending.length = 0;
@@ -108,7 +112,7 @@ export function createScene(): ParqueScene {
       mesh.position.set(hinge[0], 0, hinge[1]);
       mesh.userData.leafSign = hinge[2];
       mesh.userData.baseYaw = hinge[4] ?? 0;
-      mesh.userData.doorId = part.startsWith("shop-") ? part : "park";
+      mesh.userData.doorId = LEAF_TO_DOOR[part];
       leaves.push(mesh);
     }
     mesh.castShadow = !SHADOWLESS.has(matName);
@@ -169,10 +173,11 @@ export function createScene(): ParqueScene {
       sun.castShadow = on;
       for (const m of casters) m.castShadow = on;
     },
-    update(t: number, doorOpen = 0, shopOpen: Record<string, number> = {}) {
-      // Park door and proposed shop doors: each leaf swings inward up to 90°.
+    update(t: number, doors: Record<string, number> = {}) {
+      setSwayTime(t);
+      // Every door of the building (one system, doors.ts): each leaf swings up to 90°.
       for (const m of leaves) {
-        const amt = m.userData.doorId === "park" ? doorOpen : (shopOpen[m.userData.doorId] ?? 0);
+        const amt = doors[m.userData.doorId] ?? 0;
         m.rotation.y = (m.userData.baseYaw ?? 0) - m.userData.leafSign * amt * (Math.PI / 2);
       }
       if (!shader) {
@@ -233,8 +238,6 @@ function materials(tex: TexSet, P: PBRSet): Record<string, THREE.Material> {
     m.color.setRGB(r, g, b);
     return m;
   };
-  const leafMat = (kind: "monstera" | "philo" | "cordyline") =>
-    std("#ffffff", 0.42, { map: leafTex(kind), alphaTest: 0.5, side: THREE.DoubleSide });
   return {
     // Revoque pintado rosa palo, ladrillo tolete, zócalo rústico: render-fachada-parque-n1 / render-posterior.
     stucco: pbr(P.estuco, 0.9, 0.5),
@@ -322,15 +325,15 @@ function materials(tex: TexSet, P: PBRSet): Record<string, THREE.Material> {
     cushion: std("#f1e9d8", 0.92),
     canopy: std("#f0e7d2", 0.88, { side: THREE.DoubleSide }), // cream canvas umbrella (photo 3)
     poleCream: std("#e9e1d1", 0.45, { metalness: 0.25 }),
-    terracotta: std("#8d5240", 0.5), // large round pot (photo 1)
-    stem: std("#4d7a3a", 0.7),
-    monstera: leafMat("monstera"),
-    philo: leafMat("philo"),
-    cordyline: leafMat("cordyline"),
+    ...gardenMaterials(),
     // Cuarto técnico (client 3-dic-2026): epoxy floor, rack cabinets, indicator LEDs, cables.
     epoxy: std("#6f757c", 0.28, { metalness: 0.08 }),
     rackBlack: std("#1b1d21", 0.48, { metalness: 0.45 }),
     panelGray: std("#8b9198", 0.38, { metalness: 0.55 }),
+    lacquer: std("#f0ebe0", 0.34), // warm-white lacquer jambs
+    oakDoor: std("#fdf6ea", 0.42, { map: oakTex() }), // light oak veneer door leaf
+    hpl: std("#e6dccb", 0.4), // HPL / phenolic panel, light oak tone
+    ledRed: std("#7a3a34", 0.5, { emissive: "#3a0a08", emissiveIntensity: 0.25 }), // "ocupado" window, unlit while the cabin is free
     ledGreen: std("#3cff7a", 0.35, { emissive: "#22ff66", emissiveIntensity: 1.1 }),
     ledAmber: std("#ffb03a", 0.35, { emissive: "#ff9900", emissiveIntensity: 0.9 }),
     cableOrange: std("#e06a1a", 0.55),
@@ -463,134 +466,6 @@ function oakTex() {
       g.stroke();
     }
   }, 256, 256);
-}
-
-/**
- * Painted leaf cards with alpha (tip up, base at the bottom centre): a monstera-like split
- * heart, a broad glossy philodendron blade and a long red cordyline blade (photo 1).
- */
-function leafTex(kind: "monstera" | "philo" | "cordyline") {
-  const cord = kind === "cordyline";
-  const W = cord ? 128 : 256;
-  const H = cord ? 512 : 256;
-  const c = document.createElement("canvas");
-  c.width = W;
-  c.height = H;
-  const g = c.getContext("2d");
-  if (!g) throw new Error("2d");
-  const path = () => {
-    g.beginPath();
-    if (kind === "monstera") {
-      g.moveTo(128, 222);
-      g.bezierCurveTo(70, 248, 4, 198, 12, 130);
-      g.bezierCurveTo(20, 66, 82, 22, 128, 4);
-      g.bezierCurveTo(174, 22, 236, 66, 244, 130);
-      g.bezierCurveTo(252, 198, 186, 248, 128, 222);
-    } else if (kind === "philo") {
-      g.moveTo(128, 250);
-      g.bezierCurveTo(52, 236, 6, 160, 30, 96);
-      g.bezierCurveTo(52, 40, 100, 20, 128, 2);
-      g.bezierCurveTo(156, 20, 204, 40, 226, 96);
-      g.bezierCurveTo(250, 160, 204, 236, 128, 250);
-    } else {
-      g.moveTo(64, 510);
-      g.bezierCurveTo(30, 440, 8, 330, 22, 230);
-      g.bezierCurveTo(34, 130, 52, 60, 64, 2);
-      g.bezierCurveTo(76, 60, 94, 130, 106, 230);
-      g.bezierCurveTo(120, 330, 98, 440, 64, 510);
-    }
-    g.closePath();
-  };
-  const grad = g.createLinearGradient(0, H, 0, 0);
-  if (cord) {
-    grad.addColorStop(0, "#4a1219");
-    grad.addColorStop(0.5, "#7a1b27");
-    grad.addColorStop(1, "#5c1420");
-  } else if (kind === "monstera") {
-    grad.addColorStop(0, "#1c5128");
-    grad.addColorStop(1, "#2f7a3a");
-  } else {
-    grad.addColorStop(0, "#27632f");
-    grad.addColorStop(1, "#43904a");
-  }
-  path();
-  g.fillStyle = grad;
-  g.fill();
-  g.save();
-  path();
-  g.clip();
-  // veins and midrib
-  g.lineCap = "round";
-  if (cord) {
-    g.strokeStyle = "rgba(214,86,112,0.85)";
-    g.lineWidth = 7;
-    g.beginPath();
-    g.moveTo(64, 508);
-    g.lineTo(64, 6);
-    g.stroke();
-    g.strokeStyle = "rgba(210,70,90,0.45)";
-    g.lineWidth = 2;
-    for (let i = -1; i <= 1; i += 2) {
-      g.beginPath();
-      g.moveTo(64 + i * 22, 500);
-      g.quadraticCurveTo(64 + i * 30, 250, 64 + i * 6, 12);
-      g.stroke();
-    }
-  } else {
-    g.strokeStyle = "rgba(180,214,140,0.9)";
-    g.lineWidth = 5;
-    g.beginPath();
-    g.moveTo(128, kind === "monstera" ? 224 : 250);
-    g.lineTo(128, 10);
-    g.stroke();
-    g.strokeStyle = "rgba(170,208,130,0.5)";
-    g.lineWidth = 1.8;
-    for (let i = 0; i < 9; i++) {
-      const y = 214 - i * 21;
-      for (const sd of [-1, 1]) {
-        g.beginPath();
-        g.moveTo(128, y);
-        g.quadraticCurveTo(128 + sd * 60, y - 26, 128 + sd * 112, y - 62 + i * 3);
-        g.stroke();
-      }
-    }
-  }
-  g.restore();
-  if (kind === "monstera") {
-    // fenestrations: slits from the margin to near the midrib, and a few holes
-    g.globalCompositeOperation = "destination-out";
-    g.lineCap = "round";
-    g.lineWidth = 8;
-    for (const sd of [-1, 1]) {
-      for (let i = 0; i < 5; i++) {
-        const y = 52 + i * 33;
-        g.beginPath();
-        g.moveTo(128 + sd * 130, y + 24);
-        g.lineTo(128 + sd * (50 + i * 4), y + 2);
-        g.stroke();
-      }
-      for (let i = 0; i < 3; i++) {
-        g.beginPath();
-        g.ellipse(128 + sd * 36, 98 + i * 40, 5, 9, sd * 0.4, 0, Math.PI * 2);
-        g.fill();
-      }
-    }
-    g.globalCompositeOperation = "source-over";
-  }
-  // soft sheen along the upper edge
-  g.globalCompositeOperation = "source-atop";
-  const sheen = g.createLinearGradient(0, 0, W, 0);
-  sheen.addColorStop(0, "rgba(255,255,255,0)");
-  sheen.addColorStop(0.35, "rgba(255,255,255,0.10)");
-  sheen.addColorStop(0.5, "rgba(255,255,255,0)");
-  sheen.addColorStop(1, "rgba(0,0,0,0.12)");
-  g.fillStyle = sheen;
-  g.fillRect(0, 0, W, H);
-  g.globalCompositeOperation = "source-over";
-  const map = new THREE.CanvasTexture(c);
-  map.colorSpace = THREE.SRGBColorSpace;
-  map.anisotropy = 4;
-  return map;
 }
 
 /** Painted alpha cards for the plants (no image assets needed). */
@@ -952,60 +827,90 @@ function isStairDoor(d: { block?: string; bbox: number[] }) {
   return d.block === "*U805";
 }
 
-/** The 0.50 m hatches on the north face of the two 0.70 m waste-chute shafts. */
-function isChuteHatch(l: { x0: number; y0: number; x1: number; y1: number; axis: string }) {
-  return l.axis === "x" && l.y0 > 25.0 && l.y1 < 25.2 && l.x0 > 23 && l.x1 < 25;
-}
+const isChuteHatch = isChuteLeaf;
 
 /** The cuarto-técnico double door next to the bathrooms (two *U829 blocks). */
 function isTechDoor(d: { block?: string; bbox: number[] }) {
   return d.block === "*U829";
 }
 
-/**
- * Painted steel fire door in the DWG open position: flat graphite leaf, steel frame,
- * horizontal panic bar on the push (stair) face and a closer arm at the head.
- */
-function fireDoor(put: Put, d: (typeof audit.doors)[number], h: number) {
-  const o = d.leafOpen;
-  const thinX = o[2] - o[0] < o[3] - o[1];
-  put("steelFire", box(o[0], 0.02, o[1], o[2], h, o[3]));
-  // Flush steel frame in the jambs, a few mm proud of the wall.
-  for (const j of d.jambs) put("steelFire", box(j[0], 0.0, j[1], j[2], h + 0.06, j[3]));
-  // Panic bar: mid-height, on the face of the open leaf that looks toward the opening (push side).
-  const midX = (o[0] + o[2]) / 2;
-  const midY = (o[1] + o[3]) / 2;
-  const barY0 = 0.98;
-  const barY1 = 1.08;
-  if (thinX) {
-    // leaf thin in x: bar along y, proud on one x-face (toward the opening)
-    const openingX = (d.bbox[0] + d.bbox[2]) / 2;
-    const side = midX < openingX ? o[2] : o[0];
-    const out = midX < openingX ? 0.04 : -0.04;
-    put("steelBrush", box(side, barY0, o[1] + 0.12, side + out, barY1, o[3] - 0.12));
-    put("steelBrush", box(side, 1.01, o[1] + 0.1, side + out * 1.4, 1.05, o[1] + 0.16));
-    put("steelBrush", box(side, 1.01, o[3] - 0.16, side + out * 1.4, 1.05, o[3] - 0.1));
-  } else {
-    const openingY = (d.bbox[1] + d.bbox[3]) / 2;
-    const side = midY < openingY ? o[3] : o[1];
-    const out = midY < openingY ? 0.04 : -0.04;
-    put("steelBrush", box(o[0] + 0.12, barY0, side, o[2] - 0.12, barY1, side + out));
-    put("steelBrush", box(o[0] + 0.1, 1.01, side, o[0] + 0.16, 1.05, side + out * 1.4));
-    put("steelBrush", box(o[2] - 0.16, 1.01, side, o[2] - 0.1, 1.05, side + out * 1.4));
-  }
-  // Compact closer on the hinge jamb, with a short arm toward the open leaf (not a full AABB).
-  const js = d.jambs;
-  const jx = (js[0][0] + js[0][2]) / 2;
-  const jy = (js[0][1] + js[0][3]) / 2;
-  put("steelBrush", box(jx - 0.045, h - 0.06, jy - 0.045, jx + 0.045, h + 0.01, jy + 0.045));
-  const dx = midX - jx;
-  const dy = midY - jy;
-  const len = Math.hypot(dx, dy) || 1;
-  const s = 0.2 / len;
-  const ex = jx + dx * s;
-  const ey = jy + dy * s;
-  put("steelBrush", box(Math.min(jx, ex) - 0.008, h - 0.042, Math.min(jy, ey) - 0.008, Math.max(jx, ex) + 0.008, h - 0.024, Math.max(jy, ey) + 0.008));
+/** Brushed-steel lever handle: round rose, neck and a slim arm pointing back to the hinge. `d` = +1/-1 outward side of the face at z. */
+function lever(put: Put, x: number, y: number, z: number, d: number, slim = false) {
+  const r = slim ? 0.022 : 0.028;
+  put("steelBrush", box(x - r, y - r * 1.6, z, x + r, y + r * 1.6, z + d * 0.012));
+  put("steelBrush", box(x - 0.011, y - 0.011, z, x + 0.011, y + 0.011, z + d * 0.04));
+  put("steelBrush", box(x - 0.13, y - (slim ? 0.009 : 0.014), z + d * 0.028, x + 0.012, y + (slim ? 0.009 : 0.014), z + d * 0.046));
 }
+
+/**
+ * Painted graphite steel fire door leaf (local frame: hinge at x = 0, free edge at x = len, swing
+ * side z = +sign): flat leaf, horizontal panic bar and closer on the stair (push) face, lever on
+ * the public face. Closed by default; opens with E.
+ */
+function fireLeaf(put: Put, leaf: DoorLeaf) {
+  const L = leaf.len;
+  const h = leaf.height;
+  const s = leaf.sign;
+  const T = 0.025;
+  put("steelFire", box(0, 0.02, -T, L, h, T));
+  const zf = -s * T; // push (stair) face, opposite to the swing
+  put("steelBrush", box(0.12, 0.98, zf, L - 0.1, 1.08, zf - s * 0.04));
+  put("steelBrush", box(0.1, 1.01, zf, 0.16, 1.05, zf - s * 0.056));
+  put("steelBrush", box(L - 0.16, 1.01, zf, L - 0.1, 1.05, zf - s * 0.056));
+  put("steelBrush", box(0.0, h - 0.06, zf, 0.1, h + 0.005, zf - s * 0.07)); // closer
+  put("steelBrush", box(0.06, h - 0.045, zf - s * 0.07, L * 0.55, h - 0.03, zf - s * 0.062)); // closer arm
+  lever(put, L - 0.1, 1.0, s * T, s); // pull lever on the public face
+}
+
+/** Cuarto técnico leaf: graphite steel with a brushed-steel lever on both faces. */
+function techLeaf(put: Put, leaf: DoorLeaf) {
+  const L = leaf.len;
+  const h = leaf.height;
+  const T = 0.025;
+  put("steelFire", box(0, 0.02, -T, L, h, T));
+  lever(put, L - 0.1, 1.0, T, 1);
+  lever(put, L - 0.1, 1.0, -T, -1);
+}
+
+/** Rear access leaf: bronze frame with a clear glass panel and a vertical steel pull on both faces. */
+function rearLeaf(put: Put, leaf: DoorLeaf) {
+  const L = leaf.len;
+  const h = leaf.height;
+  const T = 0.03;
+  put("glass", box(0.06, 0.15, -0.006, L - 0.06, h - 0.08, 0.006));
+  put("frame", box(0, 0.03, -T, 0.06, h, T));
+  put("frame", box(L - 0.06, 0.03, -T, L, h, T));
+  put("frame", box(0, 0.03, -T, L, 0.15, T));
+  put("frame", box(0, h - 0.08, -T, L, h, T));
+  for (const z of [-T, T]) put("steelBrush", box(L - 0.12, 0.9, z, L - 0.095, 1.3, z + Math.sign(z) * 0.035));
+}
+
+/**
+ * Bathroom door (commercial building): slim 40 mm leaf in light oak veneer with vertical grain,
+ * brushed-steel kick plate, three steel hinges, slim lever on both faces and an occupied/free
+ * indicator lock on the corridor face (green = libre). Swings into the cabin.
+ */
+function bathLeaf(put: Put, leaf: DoorLeaf, seed: number) {
+  const L = leaf.len;
+  const h = leaf.height;
+  const s = leaf.sign;
+  const T = 0.02;
+  slat(put, "oakDoor", 0.0, 0.015, -T, L, h - 0.01, T, seed * 7);
+  const zc = -s * T; // corridor face (opposite to the swing)
+  const zi = s * T; // cabin face
+  put("steelBrush", box(0.0, 0.015, zc, L, 0.135, zc - s * 0.002)); // kick plate (corridor face)
+  put("steelBrush", box(0.0, 0.015, zi, L, 0.135, zi + s * 0.002));
+  for (const y of [0.22, 1.05, 1.85]) put("steelBrush", new THREE.CylinderGeometry(0.0095, 0.0095, 0.1, 10).translate(-0.004, y, 0));
+  lever(put, L - 0.07, 0.98, zc, -s, true);
+  lever(put, L - 0.07, 0.98, zi, s, true);
+  // occupied / free indicator lock above the lever (corridor face)
+  const ix = L - 0.07;
+  put("steelBrush", box(ix - 0.04, 1.1, zc, ix + 0.04, 1.14 + 0.012, zc - s * 0.008));
+  put("ledGreen", box(ix - 0.03, 1.108, zc - s * 0.008, ix + 0.0, 1.142, zc - s * 0.0095));
+  put("ledRed", box(ix + 0.004, 1.108, zc - s * 0.008, ix + 0.03, 1.142, zc - s * 0.0095));
+  put("steelBrush", new THREE.CylinderGeometry(0.014, 0.014, 0.014, 14).rotateX(Math.PI / 2).translate(ix, 1.12, zi + s * 0.008)); // thumb-turn inside
+}
+
 
 function canvasTex(draw: (g: CanvasRenderingContext2D, w: number, h: number) => void, w: number, h: number) {
   const c = document.createElement("canvas");
@@ -1124,38 +1029,39 @@ function chuteSign(x: number, y: number, z: number, nx: number, ny: number, w = 
   return mesh;
 }
 
-/**
- * Painted graphite steel leaf for the cuarto técnico, in the DWG open position:
- * steel frame and a lever handle on the public (corridor) face.
- */
-function techDoor(put: Put, d: (typeof audit.doors)[number], h: number) {
-  const o = d.leafOpen;
-  const thinX = o[2] - o[0] < o[3] - o[1];
-  put("steelFire", box(o[0], 0.02, o[1], o[2], h, o[3]));
-  for (const j of d.jambs) put("steelFire", box(j[0], 0.0, j[1], j[2], h + 0.06, j[3]));
-  // Lever on the opening-facing side, near the free (meeting) edge, at ~1.00 m.
-  const midX = (o[0] + o[2]) / 2;
-  const midY = (o[1] + o[3]) / 2;
-  const hy = 1.0;
-  if (thinX) {
-    const openingX = (d.bbox[0] + d.bbox[2]) / 2;
-    const side = midX < openingX ? o[2] : o[0];
-    const out = midX < openingX ? 1 : -1;
-    const fy = o[3] - 0.1; // free edge is the north end of the open leaf
-    put("steelBrush", box(side, hy - 0.045, fy - 0.028, side + out * 0.018, hy + 0.045, fy + 0.028));
-    put("steelBrush", box(side, hy - 0.014, fy - 0.012, side + out * 0.042, hy + 0.014, fy + 0.012));
-    const tip = fy - 0.12;
-    put("steelBrush", box(side + out * 0.028, hy - 0.016, Math.min(fy, tip) - 0.01, side + out * 0.05, hy + 0.016, Math.max(fy, tip) + 0.01));
-  } else {
-    const openingY = (d.bbox[1] + d.bbox[3]) / 2;
-    const side = midY < openingY ? o[3] : o[1];
-    const out = midY < openingY ? 1 : -1;
-    const fx = midX < (d.bbox[0] + d.bbox[2]) / 2 ? o[2] - 0.1 : o[0] + 0.1;
-    put("steelBrush", box(fx - 0.028, hy - 0.045, side, fx + 0.028, hy + 0.045, side + out * 0.018));
-    put("steelBrush", box(fx - 0.012, hy - 0.014, side, fx + 0.012, hy + 0.014, side + out * 0.042));
-    const tip = fx - 0.12 * Math.sign(fx - midX || 1);
-    put("steelBrush", box(Math.min(fx, tip) - 0.01, hy - 0.016, side + out * 0.028, Math.max(fx, tip) + 0.01, hy + 0.016, side + out * 0.05));
-  }
+
+/** Slim white acrylic plate with a toilet pictogram and 'BAÑO' (steel standoffs are added by the caller). */
+function bathSign(x: number, y: number, z: number, nx: number, ny: number, w = 0.34, h = 0.16) {
+  const map = canvasTex((g, W, H) => {
+    g.fillStyle = "#f6f3ec";
+    g.fillRect(0, 0, W, H);
+    g.strokeStyle = "#b9bcbf";
+    g.lineWidth = 6;
+    g.strokeRect(5, 5, W - 10, H - 10);
+    g.fillStyle = "#2b2d31";
+    // pictogram: standing figure and a seated WC bowl side by side
+    const cx = W * 0.2;
+    g.beginPath();
+    g.arc(cx, H * 0.27, 17, 0, Math.PI * 2);
+    g.fill();
+    g.beginPath();
+    g.roundRect(cx - 17, H * 0.4, 34, H * 0.34, 8);
+    g.fill();
+    g.fillRect(cx - 13, H * 0.7, 11, H * 0.22);
+    g.fillRect(cx + 2, H * 0.7, 11, H * 0.22);
+    g.fillRect(W * 0.34, 14, 3, H - 28);
+    g.textAlign = "left";
+    g.textBaseline = "middle";
+    g.font = "600 74px system-ui, Arial, sans-serif";
+    g.fillText("BAÑO", W * 0.4, H * 0.52);
+  }, 512, 240);
+  const mat = new THREE.MeshStandardMaterial({ map, roughness: 0.3, metalness: 0.0 });
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+  mesh.position.set(x, y, z);
+  mesh.rotation.y = Math.atan2(nx, ny);
+  mesh.scale.x = -1;
+  mesh.name = "bath-sign";
+  return mesh;
 }
 
 /** Safety-blue plate 'CUARTO TÉCNICO' with a smaller authorised-personnel line. */
@@ -1221,29 +1127,14 @@ function numberPlate(text: string, x: number, y: number, z: number, w = 0.36) {
 }
 
 function buildStructure(put: Put) {
-  for (const ring of geom.walls) put("stucco", prism(ring, 0, SLAB));
-
-  // Columns of the sheet, to the underside of the slab.
-  for (const c of geom.columns) {
-    // A column standing in a park shop opening sits just behind the continuous glass (render).
-    const inShop = c[1] < 0.05 && geom.parkOpenings.some((o) => o.kind === "store" && c[0] > o.x0 && c[2] < o.x1);
-    put("stucco", prism(rectRing({ x0: c[0], y0: inShop ? 0.12 : c[1], x1: c[2], y1: c[3] }), 0, SOFFIT));
-  }
+  // Walls, columns, partitions, lift-shaft pieces and chute fills: only what the DWG draws
+  // (src/walls.ts lists every piece with its source; verify checks the mapping).
+  for (const w of wallPieces()) put("stucco", prism(w.ring, w.y0, w.y1));
 
   // Door openings of the DWG door blocks: the closed-leaf rectangles and the 2.2 m "partition"
   // that the extraction kept across the cuarto-técnico double door are not walls.
-  const inDoor = (r: { x0: number; y0: number; x1: number; y1: number }) =>
-    {
-    // inside the union of the door blocks it overlaps (a double door is two blocks)
-    const hit = audit.doors.filter((d) => r.x0 < d.bbox[2] && r.x1 > d.bbox[0] && r.y0 < d.bbox[3] && r.y1 > d.bbox[1]);
-    if (!hit.length) return false;
-    const u = [Math.min(...hit.map((d) => d.bbox[0])), Math.min(...hit.map((d) => d.bbox[1])), Math.max(...hit.map((d) => d.bbox[2])), Math.max(...hit.map((d) => d.bbox[3]))];
-    return r.x0 >= u[0] - 0.02 && r.x1 <= u[2] + 0.02 && r.y0 >= u[1] - 0.02 && r.y1 <= u[3] + 0.11;
-  };
-  // Toilet-block partitions 3.00 m high (SketchUp "piso 1", 2-dic: the only height it gives
-  // for them); other PS-ARQ-PUERTAS partitions keep 2.2 m.
-  const inToilets = (r: { x0: number; y0: number; x1: number; y1: number }) => r.x0 > 21.8 && r.x1 < 25.6 && r.y0 > 26.0 && r.y1 < 27.7;
-  for (const p of geom.partitions) if (!inDoor(p)) put("stucco", prism(rectRing(p), 0, inToilets(p) ? TOILET_WALL : 2.2));
+  const inDoor = inDoorBlock;
+  const inToilets = inToiletBlock;
 
   // Interior shop fronts (vitrinas) facing the passages and the plazoleta.
   for (const f of geom.fronts) {
@@ -1260,29 +1151,33 @@ function buildStructure(put: Put) {
     put("woodDark", box(l.x0, 0.03, l.y0, l.x1, height, l.y1));
   }
 
-  // Every door block of the DWG except the park entry (entryVestibule): leaf hung exactly in
-  // its drawn open position (90°), jambs as drawn, lintel over the opening.
+  // Every door block of the DWG except the park entry (entryVestibule): jambs as drawn, lintel
+  // over the opening and a hinged leaf (doors.ts) that starts CLOSED and swings with E.
   for (const d of audit.doors) {
     if (d.bbox[3] < 3) continue; // park entry
     const rear = d.bbox[1] > 40;
-    const o = d.leafOpen;
-    const len = Math.max(o[2] - o[0], o[3] - o[1]);
-    const h = len > 1.0 ? 2.3 : 2.1; // door heights are not dimensioned on the sheets
+    const bl = BLOCK_LEAF.get(d);
+    if (!bl) continue;
+    const { leaf, door } = bl;
+    const h = leaf.height;
+    const lput: Put = (n, g) => put(`${leaf.id}:${n}`, g);
     if (rear) {
-      // rear access: bronze-framed glass leaves
-      put("glass", box(o[0] + 0.01, 0.15, o[1] + 0.06, o[2] - 0.01, h - 0.08, o[3] - 0.06));
-      put("frame", box(o[0], 0.03, o[1], o[2], h, o[1] + 0.06));
-      put("frame", box(o[0], 0.03, o[3] - 0.06, o[2], h, o[3]));
-      put("frame", box(o[0], 0.03, o[1], o[2], 0.15, o[3]));
-      put("frame", box(o[0], h - 0.08, o[1], o[2], h, o[3]));
+      rearLeaf(lput, leaf);
       for (const j of d.jambs) put("frame", box(j[0], 0.0, j[1], j[2], h + 0.05, j[3]));
-    } else if (isStairDoor(d)) {
-      fireDoor(put, d, h);
-    } else if (isTechDoor(d)) {
-      techDoor(put, d, h);
+    } else if (door.kind === "fire") {
+      fireLeaf(lput, leaf);
+      for (const j of d.jambs) put("steelFire", box(j[0], 0.0, j[1], j[2], h + 0.06, j[3]));
+    } else if (door.kind === "tech") {
+      techLeaf(lput, leaf);
+      for (const j of d.jambs) put("steelFire", box(j[0], 0.0, j[1], j[2], h + 0.06, j[3]));
     } else {
-      put("woodDark", box(o[0], 0.03, o[1], o[2], h, o[3]));
-      for (const j of d.jambs) put("frame", box(j[0], 0.0, j[1], j[2], h + 0.05, j[3]));
+      bathLeaf(lput, leaf, door.id === "bath-1" ? 1 : 2);
+      for (const j of d.jambs) put("lacquer", box(j[0], 0.0, j[1], j[2], h + 0.05, j[3]));
+      const jx0 = Math.min(...d.jambs.map((j) => j[0]));
+      const jx1 = Math.max(...d.jambs.map((j) => j[2]));
+      const jy0 = Math.min(...d.jambs.map((j) => j[1]));
+      const jy1 = Math.max(...d.jambs.map((j) => j[3]));
+      put("lacquer", box(jx0, h, jy0, jx1, h + 0.05, jy1)); // slim head
     }
     const js = d.jambs;
     const ox0 = Math.min(...js.map((j) => j[0]));
@@ -1334,47 +1229,17 @@ function buildStructure(put: Put) {
   roofGeo.translate(0, 0, SOFFIT);
   roofGeo.rotateX(-Math.PI / 2);
   put("roof", roofGeo);
-  // Edge of the void over the plazuela: brick band on the slab edge (like the park front),
-  // running from just under the soffit to a low brick upstand on the N+4.20 slab.
-  put("brick", box(hx0, SOFFIT - 0.12, hy0, hx1, SLAB + 0.3, hy0 + 0.1));
-  put("brick", box(hx0, SOFFIT - 0.12, hy0 + 0.1, hx0 + 0.1, SLAB + 0.3, hy1));
-  put("brick", box(hx1 - 0.1, SOFFIT - 0.12, hy0 + 0.1, hx1, SLAB + 0.3, hy1));
+  // Edge of the void over the plazuela: plain render band on the slab edge (no brick, client 3-dic-2026),
+  // running from just under the soffit to a low concrete upstand on the N+4.20 slab.
+  put("stucco", box(hx0, SOFFIT - 0.12, hy0, hx1, SLAB + 0.3, hy0 + 0.1));
+  put("stucco", box(hx0, SOFFIT - 0.12, hy0 + 0.1, hx0 + 0.1, SLAB + 0.3, hy1));
+  put("stucco", box(hx1 - 0.1, SOFFIT - 0.12, hy0 + 0.1, hx1, SLAB + 0.3, hy1));
   put("concrete", box(hx0 - 0.02, SLAB + 0.3, hy0 - 0.02, hx1 + 0.02, SLAB + 0.34, hy0 + 0.14));
   put("concrete", box(hx0 - 0.02, SLAB + 0.3, hy0 + 0.14, hx0 + 0.14, SLAB + 0.34, hy1));
   put("concrete", box(hx1 - 0.14, SLAB + 0.3, hy0 + 0.14, hx1 + 0.02, SLAB + 0.34, hy1));
 
-  // Plazoleta walls dressed like the park front: 0.9 m rustic clay plinth with a brick cap.
-  const court = [COURT.x0, COURT.y0, COURT.x1, COURT.y1];
-  const inside = (x: number, y: number, r: number[][]) => pointInRingLocal(x, y, r);
-  for (const ring of geom.walls) {
-    for (let i = 0; i < ring.length; i++) {
-      const [ax, ay] = ring[i];
-      const [bx, by] = ring[(i + 1) % ring.length];
-      const dx = bx - ax;
-      const dy = by - ay;
-      const len = Math.hypot(dx, dy);
-      if (len < 0.25 || (Math.abs(dx) > 1e-3 && Math.abs(dy) > 1e-3)) continue;
-      const mx = (ax + bx) / 2;
-      const my = (ay + by) / 2;
-      const nx = Math.abs(dy) > 1e-3 ? 1 : 0;
-      const ny = 1 - nx;
-      for (const sg of [-1, 1]) {
-        const px = mx + nx * sg * 0.15;
-        const py = my + ny * sg * 0.15;
-        if (px < court[0] || px > court[2] || py < court[1] || py > court[3]) continue;
-        if (geom.walls.some((r) => inside(mx + nx * sg * 0.04, my + ny * sg * 0.04, r))) continue;
-        const [x0, x1] = [Math.min(ax, bx), Math.max(ax, bx)];
-        const [y0, y1] = [Math.min(ay, by), Math.max(ay, by)];
-        const t = 0.03;
-        const bx0 = nx ? (sg > 0 ? x0 : x0 - t) : x0;
-        const bx1 = nx ? (sg > 0 ? x1 + t : x1) : x1;
-        const by0 = ny ? (sg > 0 ? y0 : y0 - t) : y0;
-        const by1 = ny ? (sg > 0 ? y1 + t : y1) : y1;
-        put("zocalo", box(bx0, 0.03, by0, bx1, 0.9, by1));
-        put("brick", box(bx0 - (nx ? 0.01 : 0), 0.9, by0 - (ny ? 0.01 : 0), bx1 + (nx ? 0.01 : 0), 0.975, by1 + (ny ? 0.01 : 0)));
-      }
-    }
-  }
+  // (No plinth or brick dressing on the plazuela walls: client 3-dic-2026 keeps only the project's
+  // real DWG walls, finished in plain stucco. See src/walls.ts and docs/auditoria-planos.md §11.)
 
   // Lifts: the car blocks of the DWG (A$C67B314FF) open NORTH, onto the corridor that leads
   // to the rear access (car doors 2 x 0.46 m, centred on each car: x 17.216 and 19.296).
@@ -1382,13 +1247,7 @@ function buildStructure(put: Put) {
   // pieces either side are drawn here.
   for (const l of audit.lifts) {
     const cx = (l.bbox[0] + l.bbox[2]) / 2;
-    const sx0 = cx < 18.2 ? 15.951 : 18.331;
-    const sx1 = cx < 18.2 ? 18.181 : 20.261;
-    const y0 = 30.13;
     const y1 = 30.279;
-    put("stucco", box(sx0, 0, y0, cx - 0.56, SLAB, y1));
-    put("stucco", box(cx + 0.56, 0, y0, sx1, SLAB, y1));
-    put("stucco", box(cx - 0.56, 2.2, y0, cx + 0.56, SLAB, y1));
     put("stainless", box(cx - 0.48, 0.03, y1 - 0.06, cx - 0.005, 2.1, y1 - 0.02));
     put("stainless", box(cx + 0.005, 0.03, y1 - 0.06, cx + 0.48, 2.1, y1 - 0.02));
     put("frame", box(cx - 0.56, 0.0, y1 - 0.01, cx - 0.48, 2.2, y1 + 0.03));
@@ -1454,9 +1313,12 @@ function buildToilets(put: Put) {
   put("ceramic", box(22.913, 0.031, 26.177, 23.885, 0.045, 27.624));
   put("ceramic", box(21.84, 0.031, 24.359, 25.547, 0.045, 26.077));
   for (const [x0, x1] of [[21.84, 22.813], [22.913, 23.885]]) {
-    put("ceramic", box(x0, 0.045, 27.6, x1, 1.2, 27.624)); // back wall
-    put("ceramic", box(x0, 0.045, 26.177, x0 + 0.012, 1.2, 27.6));
-    put("ceramic", box(x1 - 0.012, 0.045, 26.177, x1, 1.2, 27.6));
+    // HPL / phenolic lining, light oak tone, 12 mm, with a 10 cm gap at the floor and brushed-steel
+    // standoff caps (commercial cabins): back wall and both side walls up to 2.10 m.
+    put("hpl", box(x0, 0.1, 27.6, x1, 2.1, 27.624));
+    put("hpl", box(x0, 0.1, 26.177, x0 + 0.012, 2.1, 27.6));
+    put("hpl", box(x1 - 0.012, 0.1, 26.177, x1, 2.1, 27.6));
+    put("steelBrush", box(x0, 0.06, 26.177, x1, 0.1, 27.624)); // steel base profile in the gap
     ceilingLight(put, (x0 + x1) / 2, 26.9);
   }
   ceilingLight(put, 22.4, 25.6);
@@ -1510,7 +1372,10 @@ function buildToilets(put: Put) {
   // door signs
   for (const w of fx.wc) {
     const cx = (w.bbox[0] + w.bbox[2]) / 2;
-    pending.push(numberPlate("BAÑO", cx, 2.35, 26.077 - 0.012));
+    pending.push(bathSign(cx, 2.3, 26.077 - 0.02, 0, -1));
+    for (const [dx, dy] of [[-0.13, -0.055], [0.13, -0.055], [-0.13, 0.055], [0.13, 0.055]]) {
+      put("steelBrush", new THREE.CylinderGeometry(0.006, 0.006, 0.02, 10).rotateX(Math.PI / 2).translate(cx + dx, 2.3 + dy, 26.077 - 0.009));
+    }
   }
 }
 
@@ -1764,14 +1629,9 @@ function buildStairs(put: Put) {
  * axis-y fronts add a π/2 base yaw. Inward swing uses the same sign convention as the park door.
  */
 function shopLeaf(put: Put, d: ShopDoor, frameMat = "frame") {
-  const [hx, hy] = d.hinge;
   const len = d.width;
-  // Leaf is always built along local +x. baseYaw maps that to the closed direction
-  // (from the hinge toward the latch); sign swings it inward, same convention as the park door.
-  const baseYaw =
-    d.axis === "y" ? (d.leafDir === 1 ? -Math.PI / 2 : Math.PI / 2) : d.leafDir === 1 ? 0 : Math.PI;
-  const sign = d.axis === "x" ? d.leafDir * d.inward[1] : -d.leafDir * d.inward[0];
-  DOOR_HINGES[d.id] = [hx, hy, sign, len, baseYaw];
+  // Leaf is always built along local +x from the hinge; hinge, base yaw and swing sign come
+  // from doors.ts (one system for every door).
   const T = 0.02; // half thickness
   const F = 0.045; // stile / rail width
   const P = (mat: string, a: number, y0: number, b: number, y1: number, dd = T) => {
@@ -2015,7 +1875,9 @@ function vitrina2(put: Put, x0: number, x1: number) {
 }
 
 /** Hinges of the two park-door leaves [plan x, plan y, sign, leaf length]; animated meshes. */
-const DOOR_HINGES: Record<string, [number, number, number, number, number?]> = {};
+const DOOR_HINGES: Record<string, [number, number, number, number, number?]> = Object.fromEntries(
+  DOORS.flatMap((d) => d.leaves.map((l) => [l.id, [l.pivot[0], l.pivot[1], l.sign, l.len, l.baseYaw] as [number, number, number, number, number]])),
+);
 
 /**
  * Entry arch: recessed vestibule (the "rampa de bajada" hatch of AR_02, y 0–1.75) and at the
@@ -2047,7 +1909,6 @@ function entryVestibule(put: Put, x0: number, x1: number, spring: number) {
     const o = d.leafOpen; // drawn open: thin rectangle along +y
     const hx = (o[0] + o[2]) / 2;
     const len = Math.abs(cx - hx) - 0.004;
-    DOOR_HINGES[name] = [hx, o[1], k, len];
     const T = (o[2] - o[0]) / 2;
     // height of the arch above the leaf at distance u from the hinge
     const head = (u: number) => spring + Math.sqrt(Math.max(0, rr * rr - (hx + k * u - cx) ** 2));
@@ -2479,89 +2340,6 @@ function casters(put: Put, pts: number[][], top: number) {
   }
 }
 
-/**
- * One alpha-card blade (leaf): a plane bent along its length, base at (x, y, z), pointing
- * to `yaw` (plan direction sin, cos), starting at elevation e0 and drooping by `droop`.
- */
-function blade(put: Put, mat: string, x: number, y: number, z: number, yaw: number, e0: number, len: number, wid: number, droop: number, cup = 0) {
-  const g = new THREE.PlaneGeometry(wid, len, 2, 8);
-  const p = g.attributes.position as THREE.BufferAttribute;
-  for (let k = 0; k < p.count; k++) {
-    const lx = p.getX(k);
-    const s = p.getY(k) + len / 2;
-    let yy = 0;
-    let zz = 0;
-    for (let q = 0; q < 8; q++) {
-      const sq = (s * (q + 0.5)) / 8;
-      const th = e0 - droop * (sq / len) * (sq / len);
-      yy += Math.sin(th) * (s / 8);
-      zz += Math.cos(th) * (s / 8);
-    }
-    p.setXYZ(k, lx, yy + (cup * lx * lx) / Math.max(0.05, wid), zz);
-  }
-  g.computeVertexNormals();
-  g.rotateY(yaw);
-  g.translate(x, y, z);
-  g.userData.uvDone = true;
-  put(mat, g);
-}
-
-/** Philodendron / monstera clump: petioles fanning out from the base, big blades on top. */
-function tropical(put: Put, x: number, z: number, y0: number, h: number, seed: number, kind: "monstera" | "philo" | "mix") {
-  let s = seed * 9301 + 49297;
-  const rnd = () => ((s = (s * 9301 + 49297) % 233280) / 233280);
-  const n = Math.round(16 + 14 * h);
-  for (let i = 0; i < n; i++) {
-    const t = i / (n - 1);
-    const yaw = i * 2.399963 + rnd() * 0.5;
-    const ep = 1.2 - 0.75 * t + (rnd() - 0.5) * 0.2;
-    const P = h * (0.62 - 0.3 * t) * (0.75 + 0.35 * rnd());
-    const r0 = 0.02 + 0.06 * t;
-    const dx = Math.sin(yaw);
-    const dz = Math.cos(yaw);
-    const bx = x + dx * r0;
-    const bz = z + dz * r0;
-    const tx = bx + dx * Math.cos(ep) * P;
-    const ty = y0 + Math.sin(ep) * P;
-    const tz = bz + dz * Math.cos(ep) * P;
-    rod(put, "stem", [bx, y0, bz], [tx, ty, tz], 0.007);
-    const mat = kind === "mix" ? (i % 3 === 0 ? "monstera" : "philo") : kind;
-    const L = h * (0.34 + 0.12 * rnd()) * (0.85 + 0.3 * (1 - t));
-    const W = L * (mat === "monstera" ? 0.95 : 0.64);
-    const e0 = Math.max(-0.1, Math.min(0.8, ep - 1.0 + (rnd() - 0.5) * 0.3));
-    blade(put, mat, tx, ty, tz, yaw, e0, L, W, 0.9, 0.5);
-  }
-}
-
-/** Red cordyline: a rosette of long arching burgundy blades. */
-function cordyline(put: Put, x: number, z: number, y0: number, h: number, seed: number) {
-  let s = seed * 7919 + 1237;
-  const rnd = () => ((s = (s * 9301 + 49297) % 233280) / 233280);
-  const n = 18;
-  for (let i = 0; i < n; i++) {
-    const t = i / (n - 1);
-    const yaw = i * 2.399963 + rnd() * 0.4;
-    const e0 = 1.5 - 1.0 * Math.pow(t, 0.8) + (rnd() - 0.5) * 0.12;
-    const L = h * (0.5 + 0.25 * rnd());
-    blade(put, "cordyline", x + Math.sin(yaw) * 0.02, y0 + 0.03, z + Math.cos(yaw) * 0.02, yaw, e0, L, 0.06 + 0.035 * h, 0.5 + 1.4 * t);
-  }
-}
-
-/** Planter bed: philodendron and monstera with red cordylines, along the long side. */
-function tropicalBed(put: Put, r: { x0: number; y0: number; x1: number; y1: number }, top: number, seed: number) {
-  const along = r.x1 - r.x0 >= r.y1 - r.y0;
-  const len = along ? r.x1 - r.x0 : r.y1 - r.y0;
-  const n = Math.max(2, Math.round(len / 0.55));
-  for (let i = 0; i < n; i++) {
-    const t = (i + 0.5) / n;
-    const x = along ? r.x0 + t * (r.x1 - r.x0) : (r.x0 + r.x1) / 2;
-    const z = along ? (r.y0 + r.y1) / 2 : r.y0 + t * (r.y1 - r.y0);
-    const k = (i + seed) % 3;
-    if (k === 0) cordyline(put, x, z, top, 0.8 + 0.25 * frac(seed * 1.7 + i), seed * 5 + i);
-    else tropical(put, x, z, top, 0.8 + 0.3 * frac(seed * 2.3 + i * 0.7), seed * 11 + i, k === 1 ? "philo" : "mix");
-  }
-}
-
 /** Wood-clad planter on casters (photos 1 and 2): concrete corner posts and rim, oak slat sides. */
 function woodPlanter(put: Put, r: { x0: number; y0: number; x1: number; y1: number }, seed: number) {
   const B = 0.075; // caster height
@@ -2582,7 +2360,21 @@ function woodPlanter(put: Put, r: { x0: number; y0: number; x1: number; y1: numb
   }
   casters(put, [[r.x0 + 0.08, r.y0 + 0.08], [r.x1 - 0.08, r.y0 + 0.08], [r.x0 + 0.08, r.y1 - 0.08], [r.x1 - 0.08, r.y1 - 0.08]], B);
   put("soil", box(r.x0 + 0.07, TOP, r.y0 + 0.07, r.x1 - 0.07, TOP + 0.03, r.y1 - 0.07));
-  tropicalBed(put, { x0: r.x0 + 0.12, y0: r.y0 + 0.12, x1: r.x1 - 0.12, y1: r.y1 - 0.12 }, TOP + 0.03, seed);
+  gardenBed(put, { x0: r.x0 + 0.11, y0: r.y0 + 0.11, x1: r.x1 - 0.11, y1: r.y1 - 0.11 }, TOP + 0.03, seed);
+  // jasmine spilling over the rim at both ends of the long side
+  const aX = r.x1 - r.x0 >= r.y1 - r.y0;
+  const mx = (r.x0 + r.x1) / 2;
+  const mz = (r.y0 + r.y1) / 2;
+  const span = aX ? r.x1 - r.x0 : r.y1 - r.y0;
+  for (const t of [-0.3, 0.3]) {
+    if (aX) {
+      jasmineHang(put, mx + t * span, r.y1, 0, 1, 0.5, TOP + 0.04, 0.34);
+      jasmineHang(put, mx + t * span * 0.5, r.y0, 0, -1, 0.5, TOP + 0.04, 0.3);
+    } else {
+      jasmineHang(put, r.x1, mz + t * span, 1, 0, 0.5, TOP + 0.04, 0.34);
+      jasmineHang(put, r.x0, mz + t * span * 0.5, -1, 0, 0.5, TOP + 0.04, 0.3);
+    }
+  }
 }
 
 /** Planter-bench modules (photo 2): light cast-concrete boxes on casters, oak slats wrapping the edge. */
@@ -2598,27 +2390,27 @@ function plantBench(put: Put, b: { x0: number; y0: number; x1: number; y1: numbe
     const a = m * (mod + gap);
     const r = alongX ? { x0: b.x0 + a, x1: b.x0 + a + mod, y0: b.y0, y1: b.y1 } : { x0: b.x0, x1: b.x1, y0: b.y0 + a, y1: b.y0 + a + mod };
     put("castConcrete", box(r.x0, B, r.y0, r.x1, TOP, r.y1));
-    // slats run across the short side; each wraps down over both long faces
+    // slats run across the short side over the front part only; the rear strip (against the
+    // fountain / planter) is a planting bed. Front face wraps down, the back is a concrete lip.
     const L = alongX ? r.x1 - r.x0 : r.y1 - r.y0;
     const k = Math.max(2, Math.round(L / 0.075));
     const w = L / k;
-    for (let i = 0; i < k; i++) {
-      const s0 = i * w + 0.005;
-      const s1 = (i + 1) * w - 0.005;
-      if (alongX) {
-        const xa = r.x0 + s0;
-        const xb = r.x0 + s1;
-        slat(put, "oak", xa, TOP, r.y0 - 0.02, xb, TOP + 0.028, r.y1 + 0.02, seed + m * 40 + i);
-        slat(put, "oak", xa, TOP - 0.09, r.y0 - 0.02, xb, TOP, r.y0 + 0.004, seed + m * 40 + i + 7);
+    const STRIP = 0.14; // planting strip width behind the seat
+    const back = 0.03 + STRIP + 0.03;
+    if (alongX) {
+      for (let i = 0; i < k; i++) {
+        const xa = r.x0 + i * w + 0.005;
+        const xb = r.x0 + (i + 1) * w - 0.005;
+        slat(put, "oak", xa, TOP, r.y0 + back, xb, TOP + 0.028, r.y1 + 0.02, seed + m * 40 + i);
         slat(put, "oak", xa, TOP - 0.09, r.y1 - 0.004, xb, TOP, r.y1 + 0.02, seed + m * 40 + i + 13);
-      } else {
-        const za = r.y0 + s0;
-        const zb = r.y0 + s1;
-        slat(put, "oak", r.x0 - 0.02, TOP, za, r.x1 + 0.02, TOP + 0.028, zb, seed + m * 40 + i);
-        slat(put, "oak", r.x0 - 0.02, TOP - 0.09, za, r.x0 + 0.004, TOP, zb, seed + m * 40 + i + 7);
-        slat(put, "oak", r.x1 - 0.004, TOP - 0.09, za, r.x1 + 0.02, TOP, zb, seed + m * 40 + i + 13);
       }
-    }
+      put("castConcrete", box(r.x0, TOP, r.y0, r.x1, TOP + 0.04, r.y0 + 0.03));
+      put("castConcrete", box(r.x0, TOP, r.y0 + 0.03 + STRIP, r.x1, TOP + 0.04, r.y0 + back));
+      put("castConcrete", box(r.x0, TOP, r.y0, r.x0 + 0.03, TOP + 0.04, r.y0 + back));
+      put("castConcrete", box(r.x1 - 0.03, TOP, r.y0, r.x1, TOP + 0.04, r.y0 + back));
+      put("soil", box(r.x0 + 0.03, TOP, r.y0 + 0.03, r.x1 - 0.03, TOP + 0.03, r.y0 + 0.03 + STRIP));
+      benchStrip(put, r.x0 + 0.1, r.x1 - 0.1, r.y0 + 0.03, r.y0 + 0.03 + STRIP, TOP + 0.03, seed + m);
+    } else throw new Error("plantBench: only benches along x are drawn in the project");
     const inset = 0.09;
     casters(put, [[r.x0 + inset, r.y0 + inset], [r.x1 - inset, r.y0 + inset], [r.x0 + inset, r.y1 - inset], [r.x1 - inset, r.y1 - inset]], B);
   }
@@ -2754,18 +2546,6 @@ function umbrella(put: Put, x: number, z: number, R: number, pole: boolean) {
   }
 }
 
-/** Large round terracotta pot on a black rolling stand (photo 1) with a big tropical plant. */
-function rollingPot(put: Put, x: number, z: number, r: number, seed: number) {
-  const Y0 = 0.12;
-  const ctl = [[0.42 * r, 0], [0.62 * r, 0.02], [0.86 * r, 0.14], [0.99 * r, 0.34], [0.93 * r, 0.52], [0.84 * r, 0.62], [0.88 * r, 0.7]].map(([a, b]) => new THREE.Vector2(a, b));
-  const prof = new THREE.SplineCurve(ctl).getPoints(28);
-  prof.push(new THREE.Vector2(0.74 * r, 0.7), new THREE.Vector2(0.74 * r, 0.64));
-  put("terracotta", new THREE.LatheGeometry(prof, 40).translate(x, Y0, z));
-  put("soil", new THREE.CylinderGeometry(0.72 * r, 0.72 * r, 0.02, 24).translate(x, Y0 + 0.67, z));
-  put("lamp", box(x - 0.26, Y0 - 0.025, z - 0.26, x + 0.26, Y0, z + 0.26));
-  casters(put, [[x - 0.23, z - 0.23], [x + 0.23, z - 0.23], [x - 0.23, z + 0.23], [x + 0.23, z + 0.23]], Y0 - 0.025);
-  tropical(put, x, z, Y0 + 0.68, 1.15, seed, "mix");
-}
 
 /**
  * Plazuela of Nivel 1 (AR_02 layout, render language): cream stone floor in running bond with
@@ -2876,8 +2656,7 @@ function buildPlazuela(put: Put) {
 
   // Planters (photos 1 and 2): oak-clad concrete boxes on casters with tropical planting.
   PLANTERS.forEach((p, k) => woodPlanter(put, p, k * 3 + 1));
-  // Large terracotta pots on rolling stands along the passage (photo 1).
-  POTS.forEach((q, k) => rollingPot(put, q.x, q.y, q.r, 70 + k * 5));
+  // The passage stays empty (client 3-dic-2026: no pots or plants in the pasaje corridor).
 
   // Bistro sets (photos 3 and 4): walnut squares on black pedestals and cream round tables, with
   // rattan armchairs exactly where the sheet draws the chairs (positions unchanged).
@@ -2927,7 +2706,6 @@ function buildPlazuela(put: Put) {
 function wasteChutes(put: Put) {
   const hatches = (geom.leaves as Array<{ x0: number; y0: number; x1: number; y1: number; axis: string }>).filter(isChuteHatch);
   for (const c of hatches) {
-    put("stucco", box(c.x0, 0.0, c.y0, c.x1, SLAB, c.y1));
     const cx = (c.x0 + c.x1) / 2;
     const face = c.y1; // north, the lavamanos corridor
     const F = 0.03;

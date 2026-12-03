@@ -334,3 +334,42 @@ body.walking header { opacity: 0; pointer-events: none; }
   body.walking footer, body.walking #menuBtn { display: none; }
   #fpTop { top: 8px; }
 }
+
+/* Doors: one system, E (or this button) opens and closes */
+#doorHint {
+  position: fixed;
+  left: 50%;
+  bottom: 96px;
+  transform: translateX(-50%);
+  z-index: 11;
+  padding: 8px 16px;
+  border-radius: 999px;
+  color: var(--tx);
+  font: 600 14px/1.2 inherit;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--ln);
+}
+#doorHint[hidden] { display: none; }
+#doorHint kbd { font-size: 13px; padding: 3px 7px; color: var(--ac2); border-color: var(--ac2); margin: 0; }
+#doorHint span { color: var(--mu); font-weight: 500; font-size: 12px; }
+#doorBtn {
+  display: none;
+  position: fixed;
+  right: 20px;
+  bottom: 250px;
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  border: 1px solid var(--ln);
+  background: rgba(8, 12, 18, 0.72);
+  color: var(--ac2);
+  font: 700 20px/1 inherit;
+  z-index: 10;
+}
+@media (pointer: coarse) {
+  #doorBtn { display: block; }
+  #doorHint { bottom: 180px; }
+}
