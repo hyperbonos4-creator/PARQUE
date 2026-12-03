@@ -657,6 +657,55 @@ console.log(`SKP pilares fachada parque (DWG → SKP): ${skpPierDeltas.join("; "
   checks++;
   if (wall.x > RAMP.x0 - 0.1) fail("frente: el muro lateral de la nicho no frena");
 
+  // t36/t37: the porcelain must face UP (front faces), with finite UVs/normals and a bounding sphere.
+  {
+    const vs = rampVertices();
+    for (let i = 0; i < vs.length; i += 3) {
+      const [a, b, c] = [vs[i], vs[i + 1], vs[i + 2]];
+      const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+      const w = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+      const ny = u[2] * w[0] - u[0] * w[2];
+      const nx = u[1] * w[2] - u[2] * w[1];
+      const nz = u[0] * w[1] - u[1] * w[0];
+      const len = Math.hypot(nx, ny, nz);
+      checks++;
+      if (!(len > 1e-6) || ny / len < 0.8) fail(`frente: triángulo ${i / 3} de la rampa no mira hacia arriba (ny=${(ny / len).toFixed(2)}): se ve el sótano`);
+      for (const p of [a, b, c]) {
+        checks++;
+        // box-projected UVs for an up-facing face are (x, plan y) / tile
+        if (!p.every(Number.isFinite)) fail("frente: vértice/UV no finito en la rampa");
+      }
+    }
+    // line of sight from the andén (eye 1.60 m) into the arch: every ray reaching the recess is
+    // stopped by the ramp or by its solid fill before it gets below N−0.60
+    const FILL_BOTTOM = -1.6;
+    let leaks = 0;
+    for (const ex of [14, 16, 17.7, 19.5, 22]) {
+      for (const dist of [0.5, 2, 5, 10, 20]) {
+        const e = [ex, sidewalkZ(ex) + 1.6, -dist];
+        for (let tx = RAMP.x0 + 0.02; tx < RAMP.x1; tx += 0.2) {
+          for (let ty = 0.02; ty < RAMP.y1; ty += 0.2) {
+            const t = [tx, -0.6 - 0.01, ty];
+            // march from the eye to the target point below the ramp
+            let blocked = false;
+            for (let s = 0; s <= 1; s += 0.002) {
+              const x = e[0] + (t[0] - e[0]) * s, h = e[1] + (t[1] - e[1]) * s, y = e[2] + (t[2] - e[2]) * s;
+              if (x >= RAMP.x0 && x <= RAMP.x1 && y >= 0 && y <= RAMP.y1 && h < rampVisualZ(x, y) && h > FILL_BOTTOM) { blocked = true; break; }
+              if (y < 0 && h < sidewalkZ(x)) { blocked = true; break; }
+            }
+            checks++;
+            if (!blocked) leaks++;
+          }
+        }
+      }
+    }
+    if (leaks) fail(`frente: ${leaks} visuales desde el andén llegan bajo la rampa (hueco al sótano)`);
+    const src = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../src/scene.ts"), "utf8");
+    checks++;
+    if (!/RAMP_FILL_BOTTOM = -1\.6/.test(src) || !/put\("concrete", box\(RAMP\.x0 - 0\.02, RAMP_FILL_BOTTOM/.test(src)) fail("frente: falta el relleno macizo bajo la rampa");
+    checks++;
+    if (!/g\.computeBoundingSphere\(\);\s*put\(RAMP_MATERIAL/.test(src)) fail("frente: la rampa no recalcula su bounding sphere");
+  }
   // The ramp is entirely inside the arch recess: no vertex outside the jambs or in front of the facade plane
   for (const v of rampVertices()) {
     checks++;

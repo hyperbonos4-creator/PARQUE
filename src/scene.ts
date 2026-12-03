@@ -2113,8 +2113,15 @@ function rampSurface(put: Put) {
   const g = new THREE.BufferGeometry();
   g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
   g.computeVertexNormals();
+  g.computeBoundingSphere();
   put(RAMP_MATERIAL, g);
+  // Solid fill under the whole ramp, closed down to the parking ceiling: no line of sight into
+  // the basement through the arch from any point of the andén.
+  put("concrete", box(RAMP.x0 - 0.02, RAMP_FILL_BOTTOM, RAMP.y0, RAMP.x1 + 0.02, rampZ(RAMP.x0, RAMP.y0) - 0.012, RAMP.y1));
 }
+
+/** Bottom of the solid fill under the entrance ramp (parking ceiling side). */
+export const RAMP_FILL_BOTTOM = -1.6;
 
 /** Andén, two steps, street, plinth, ramp and curbs of the park front. */
 function buildSidewalk(put: Put) {

@@ -172,8 +172,10 @@ export function rampVertices(): Array<[number, number, number]> {
   const B = v(fr);
   const C = v(bl);
   const D = v(br);
-  // three triangles, verts duplicated so the folds stay sharp: FL-FM-BL, FM-FR-BR, FM-BL-BR
-  return [A, M, C, M, B, D, M, D, C]; // FM-BR-BL is CCW (viewed from above)
+  // three triangles, verts duplicated so the folds stay sharp: FL-FM-BL, FM-FR-BR, FM-BL-BR.
+  // World is (x, height, plan y): plan +y = world +Z flips handedness, so each triangle is listed
+  // CW in plan to face UP in world. Facing down it was back-face culled from above (t36/t37).
+  return [A, C, M, M, D, B, M, C, D];
 }
 
 /** Longitudinal slope of the ramp along the line x (positive = rising toward the door). */
