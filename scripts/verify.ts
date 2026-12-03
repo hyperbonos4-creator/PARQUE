@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { DOORS, DOOR_BY_ID, DoorState, LEAF_TO_DOOR, SWING_SECONDS, pickDoor } from "../src/doors.ts";
 import { wallPieces } from "../src/walls.ts";
 import { barrierRings, makeCollider, pointInRing, type CollisionGeom } from "../src/collision.ts";
+import { ANDEN_Y, ENTRY, FACADE_X0, FACADE_X1, FRONT_BARRIERS, FRONT_SOLID_ZONE, P0, P1, RAMP, RAMP_SLOPE_DRAWN, SIDEWALK_RUN, STEPS, STEP_RISER, STREET_DROP, frontGround, rampSlopeAt, rampZ, sidewalkSlope, sidewalkZ } from "../src/front.ts";
 import { SHOP_DOORS, SHOP_DOOR_WIDTH, VITRINA_GLASS_BOTTOM, VITRINA_BOTTOM_RAIL, gappedFronts } from "../src/shopDoors.ts";
 import { BENCHES, CHAIRS, COURT, DECK, FIELD, FOUNTAIN, INLAY, PASSAGE, PLANTERS, STAIRS, TABLES, TABLE_STYLES, UMBRELLAS, VOID, TECH_ROOM, TECH_RACKS, plazaObstacles, walkablePartitions } from "../src/plaza.ts";
 
@@ -82,7 +83,7 @@ for (const room of geom.rooms) {
 }
 
 // Walk-mode collision: nobody leaves a local, the two doors stay passable.
-const collider = makeCollider({ ...(geom as CollisionGeom), fronts: gappedFronts(geom.fronts), partitions: walkablePartitions((geom as CollisionGeom).partitions), obstacles: plazaObstacles(), doorLeaves: DOORS.flatMap((d) => d.leaves.map((l) => ({ id: d.id, ...l.rect }))) });
+const collider = makeCollider({ ...(geom as CollisionGeom), fronts: gappedFronts(geom.fronts), partitions: walkablePartitions((geom as CollisionGeom).partitions), obstacles: [...plazaObstacles(), ...FRONT_BARRIERS.map((r) => [[r.x0, r.y0], [r.x1, r.y0], [r.x1, r.y1], [r.x0, r.y1]] as Array<[number, number]>)], solidZone: FRONT_SOLID_ZONE, doorLeaves: DOORS.flatMap((d) => d.leaves.map((l) => ({ id: d.id, ...l.rect }))) });
 const flat = () => 0.4;
 let escapes = 0;
 for (const room of geom.rooms) {
@@ -560,6 +561,86 @@ const skpPierDeltas = dwgPiers.map(([a, b]) => {
   return `${a.toFixed(3)}–${b.toFixed(3)} → SKP ${best[0].toFixed(3)}–${best[1].toFixed(3)} (Δ ${((best[0] - a) * 100).toFixed(1)} / ${((best[1] - b) * 100).toFixed(1)} cm)`;
 });
 console.log(`SKP pilares fachada parque (DWG → SKP): ${skpPierDeltas.join("; ")}`);
+
+
+// Terreno real del frente (arquitecta, SketchUp 3-dic-2026): andén inclinado P-0 → P-1, 2 escalones, rampa de acceso.
+{
+  const near = (a: number, b: number, tol: number, what: string) => {
+    checks++;
+    if (Math.abs(a - b) > tol) fail(`frente: ${what}: ${a.toFixed(4)} vs ${b.toFixed(4)}`);
+  };
+  near(sidewalkZ(P0.x), 0, 1e-9, "P-0 en N+0.00");
+  near(sidewalkZ(P1.x), -1.0, 1e-9, "P-1 en N-1.00");
+  near(P0.z - P1.z, 1.0, 1e-9, "desnivel P-0/P-1 = 1.00 m");
+  near(P0.x - P1.x, SIDEWALK_RUN, 1e-6, "recorrido P-0 → P-1 = 16.22 m");
+  near(FACADE_X1 - FACADE_X0, 16.024, 0.01, "fachada del parque 16.02 m (DWG)");
+  near(-sidewalkZ(ENTRY.x0), ENTRY.gapLeft, 1e-9, "hueco en la jamba izquierda 0.57");
+  near(-sidewalkZ(ENTRY.x1), ENTRY.gapRight, 1e-9, "hueco en la jamba derecha 0.44");
+  // the SKP midpoint (17.743, -0.50) lies on the profile
+  near(sidewalkZ(17.743), -0.5, 0.01, "punto medio SKP (17.743, -0.50)");
+  // monotone andén, slope ≈ 6.2 % on average
+  let prev = -2;
+  for (let x = P1.x; x <= P0.x; x += 0.05) {
+    checks++;
+    const z = sidewalkZ(x);
+    if (z < prev - 1e-9) fail(`frente: andén no monótono en x=${x.toFixed(2)}`);
+    prev = z;
+  }
+  near(sidewalkSlope(12) * 100, 6.17, 1.5, "pendiente media del andén (6.2 %)");
+  // two steps: andén, riser, tread, riser, street
+  const xs = 21;
+  near(frontGround(xs, ANDEN_Y + 0.05)! - frontGround(xs, ANDEN_Y - 0.05)!, STEP_RISER, 1e-9, "contrahuella 1");
+  near(frontGround(xs, ANDEN_Y - 0.15)! - frontGround(xs, ANDEN_Y - 0.5)!, STREET_DROP - STEP_RISER, 1e-9, "contrahuella 2");
+  near(STREET_DROP, STEPS * STEP_RISER, 1e-9, "2 escalones = 0.35 m");
+  // ramp: slope 16.25 % on the 0.57 side, run ≈ 3.51 m, 12.5 % on the 0.44 side
+  near(rampSlopeAt(RAMP.x0), RAMP_SLOPE_DRAWN, 5e-4, "pendiente rampa lado 0.57 = 16.25 %");
+  near(RAMP.y1 - RAMP.y0, 3.508, 0.01, "recorrido de la rampa 3.51 m");
+  near(rampSlopeAt(RAMP.x1), 0.1254, 5e-4, "pendiente rampa lado 0.44 = 12.5 %");
+  near(rampZ(RAMP.x0, RAMP.y0), sidewalkZ(RAMP.x0), 1e-9, "rampa empalma con el andén (izq.)");
+  near(rampZ(RAMP.x1, RAMP.y1), 0, 1e-9, "rampa llega a N+0.00 en el umbral");
+  // NTC 4143 (3.ª actualización): the drawn ramp is steeper than the adequate level allows (8 % for 3–6 m)
+  const run = RAMP.y1 - RAMP.y0;
+  const ntcMax = run <= 1.5 ? 0.12 : run <= 3 ? 0.10 : run <= 6 ? 0.08 : 0.06;
+  checks++;
+  if (RAMP_SLOPE_DRAWN <= ntcMax) fail("frente: la rampa dibujada ya cumple NTC 4143, actualizar auditoría §12");
+  // walking: from the street through the main door the ground never jumps more than a riser, and
+  // along the ramp (and into the vestibule) by less than the slope allows per 5 cm
+  for (const x of [16.8, 17.71, 18.6]) {
+    let last = frontGround(x, -6) ?? 0;
+    for (let y = -6; y <= 4; y += 0.05) {
+      const g = frontGround(x, y) ?? 0;
+      checks++;
+      if (Math.abs(g - last) > STEP_RISER + 0.01) fail(`frente: salto de ${(g - last).toFixed(3)} m en x=${x}, y=${y.toFixed(2)}`);
+      if (y > RAMP.y0 + 0.01 && Math.abs(g - last) > 0.0085) fail(`frente: salto en la rampa/umbral x=${x}, y=${y.toFixed(2)}`);
+      last = g;
+    }
+  }
+  // collision: the plinth and the facade stop the walker, the arch and the ramp let him in
+  const gnd = (x: number, y: number) => (frontGround(x, y) ?? 0) + 0.4;
+  const west = collider.move(5, -1.4, 0, 1.2, gnd);
+  checks++;
+  if (west.y > -0.05) fail(`frente: se atravesó el muro de contención oeste (y=${west.y.toFixed(3)})`);
+  const shop = collider.move(21.5, -1.2, 0, 1.4, gnd);
+  checks++;
+  if (shop.y > -0.05) fail(`frente: se atravesó la vitrina/zócalo (y=${shop.y.toFixed(3)})`);
+  collider.setOpen(["park"]);
+  let wx = 17.71;
+  let wy = -3.5;
+  for (let i = 0; i < 80 && wy < 3; i++) {
+    const n = collider.move(wx, wy, 0, 0.1, gnd);
+    wx = n.x;
+    wy = n.y;
+  }
+  collider.setOpen([]);
+  checks++;
+  if (wy < 2.9) fail(`frente: no se puede entrar por la rampa con la puerta abierta (y=${wy.toFixed(2)})`);
+  const curb = collider.move(RAMP.x0 - 0.6, RAMP.y0 + 0.3, 0.6, 0, gnd);
+  checks++;
+  if (curb.x > RAMP.x0 - 0.1) fail("frente: el bordillo de la rampa no frena");
+  console.log(
+    `frente: P-0 N+0.00 / P-1 N−1.00 en ${SIDEWALK_RUN} m (${(sidewalkSlope(12) * 100).toFixed(1)} %), hueco jambas ${ENTRY.gapLeft}/${ENTRY.gapRight}, rampa ${(RAMP_SLOPE_DRAWN * 100).toFixed(2)} %/${(rampSlopeAt(RAMP.x1) * 100).toFixed(1)} % en ${run.toFixed(2)} m; NTC 4143 nivel adecuado: máx ${(ntcMax * 100).toFixed(0)} % (NO cumple, ver auditoría §12)`,
+  );
+}
 
 console.log(`plan audit: ${checks} checks, DWG walls ${audit.walls.length} (worst ${(wallWorst * 1000).toFixed(1)} mm), doors ${doors.length}, WCs ${fx.wc.length}, tables ${TABLES.length}, chairs ${CHAIRS.length}`);
 if (errors) process.exit(1);

@@ -12,8 +12,11 @@
 
 - **Acabados comerciales (Andrea, 3-dic-2026).** Piso de porcelanato pulido con reflejo, mobiliario bistró de ratán y nogal, bancas-jardinera de concreto y roble, jardineras con plantas finas, sombrillas. Ver `docs/auditoria-planos.md` §10 y `docs/materiales.json`.
 - **Ajustes del cliente (3-dic-2026, segunda ronda).** Pasaje vacío; muros solo del DWG (sin zócalos ni muretes); las 25 puertas con un solo sistema (cerradas, E abre/cierra); puertas y cabinas de baño finas; plantas delicadas en las jardineras. Ver `docs/auditoria-planos.md` §11.
+- **Terreno real del frente (arquitecta, 3-dic-2026).** Andén en pendiente P-0 N+0.00 → P-1 N−1.00 (16,22 m), 2 escalones, zócalo en revoque, rampa de ingreso al 16,25 % con huecos 0,57/0,44 y recorrido a pie sin saltos. Ver `docs/auditoria-planos.md` §12.
 
 ## Abierto
+- **Rampa del ingreso vs NTC 4143:** la rampa dibujada (16,25 % en 3,51 m) no cumple (máx. 8 % adecuado / 10 % básico); decidir con PLANEX alargar, partir con descanso o cambiar el perfil del andén. Sin pasamanos en el modelo de la arquitecta. Ver §12.
+- Posición exacta de P-0/P-1 (16,22 m del SKP vs 16,02 m de la fachada del DWG) y terreno a la izquierda de P-1 (aquí plano en N−1.00).
 - Acabados de la plazuela (Andrea): confirmar referencia comercial del porcelanato (formato, tono, marca), ratán y mesas; las 3 sombrillas y las plantas de las jardineras son propuesta (no están en el plano).
 
 - Materiales: la arquitecta no tiene más especificación; las decisiones (tolete prensado, zócalo rústico, rosa palo, bronce/negro, adoquín, placas de número) se tomaron de las fotos y están en `docs/materiales.json`. Si llega una especificación, cambia `scripts/make-textures.py`.
@@ -28,7 +31,7 @@
 ## Auditoría de planos (2026-12-03) — preguntas abiertas a PLANEX
 
 Ver `docs/auditoria-planos.md`.
-- Nivel del andén y de la "rampa de bajada" del ingreso (sin cota).
+- ~~Nivel del andén y de la "rampa de bajada" del ingreso (sin cota).~~ Cerrado 3-dic-2026 con las capturas de la arquitecta (§12); falta confirmar P-0/P-1 y la rampa con el SKP actualizado.
 - Contrahuellas N1→N2: la planta dibuja 16 (3.00 m) y la altura es 4.20 m.
 - ~~Vitrinas a piso o con antepecho y escalones.~~ Cerrado 3-dic-2026: el cliente decidió vidrio hasta el piso, sin zócalo, en todo el N1.
 - Alturas de puertas interiores y acabados de baños.

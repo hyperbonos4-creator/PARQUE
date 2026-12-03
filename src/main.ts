@@ -8,6 +8,7 @@ import { DOORS, DOOR_BY_ID, DOOR_RAY_RANGE, DoorState, pickDoor } from "./doors"
 import { createScene } from "./scene";
 import { texturesReady } from "./textures";
 import { D, W, sampleGround } from "./site";
+import { FRONT_BARRIERS, FRONT_SOLID_ZONE } from "./front.ts";
 
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector<T>(sel);
 const canvas = $<HTMLCanvasElement>("#view");
@@ -61,7 +62,8 @@ const collider = makeCollider({
   ...(geom as unknown as CollisionGeom),
   fronts: gappedFronts(geom.fronts),
   partitions: walkablePartitions(geom.partitions),
-  obstacles: plazaObstacles(),
+  obstacles: [...plazaObstacles(), ...FRONT_BARRIERS.map((r) => [[r.x0, r.y0], [r.x1, r.y0], [r.x1, r.y1], [r.x0, r.y1]])],
+  solidZone: FRONT_SOLID_ZONE,
   // every door of the building: its closed leaves block the walk until the door is opened (E)
   doorLeaves: DOORS.flatMap((d) => d.leaves.map((l) => ({ id: d.id, ...l.rect }))),
 });
@@ -873,6 +875,7 @@ function tick() {
     setMode("walk");
   },
   mode: () => mode,
+  guides: (on: boolean) => (guides.visible = on),
   // Free camera for the render comparisons: plan coordinates (x, height, plan y).
   cam: (px: number, ph: number, py: number, tx: number, th: number, ty: number, fov = 48) => {
     setMode("orbit");

@@ -8,6 +8,7 @@ import audit from "./data/nivel1.audit.json";
 import { doorOnFront, SHOP_DOORS, SHOP_DOOR_HEAD, SHOP_DOOR_SILL, VITRINA_BOTTOM_RAIL, VITRINA_GLASS_BOTTOM, type ShopDoor } from "./shopDoors";
 import { inDoorBlock, inToiletBlock, isChuteLeaf, wallPieces } from "./walls.ts";
 import { BLOCK_LEAF, DOORS, LEAF_TO_DOOR, type DoorLeaf } from "./doors.ts";
+import { ANDEN_X0, ANDEN_X1, ANDEN_Y, ENTRY, FACADE_X1, P0, P1, RAMP, SIDEWALK_PTS, STEP_RISER, STREET_DROP, STREET_Y, rampZ, sidewalkZ } from "./front.ts";
 import { GARDEN_MATERIAL_NAMES, benchStrip, gardenBed, gardenMaterials, jasmineHang, setSwayTime } from "./garden.ts";
 import { makePBR, makeTextures, type PBR, type PBRSet, type TexSet } from "./textures";
 
@@ -70,6 +71,7 @@ const TILE: Record<string, number | [number, number]> = {
   wood: 1.2,
   shutter: 2.2,
   grass: 5,
+  rampGrip: 0.5,
 };
 
 const SHADOWLESS = new Set(["ceramic", "mirror", "wash", "halo", "plaza", "borde", "grate", "glass", "foliage", "foliageFlower", "frond", "water", "leaf", "leaf2", "grass", "paver", "adoquin", "asphalt", "lineWhite", "andenTile", "glow", "sign", "ledGreen", "ledAmber", "sage", ...GARDEN_MATERIAL_NAMES, "stem"]);
@@ -330,6 +332,8 @@ function materials(tex: TexSet, P: PBRSet): Record<string, THREE.Material> {
     epoxy: std("#6f757c", 0.28, { metalness: 0.08 }),
     rackBlack: std("#1b1d21", 0.48, { metalness: 0.45 }),
     panelGray: std("#8b9198", 0.38, { metalness: 0.55 }),
+    // Non-slip ramp finish: broom-finished concrete with transverse grooves every 12.5 cm.
+    rampGrip: std("#ffffff", 0.96, { map: gripTex() }),
     lacquer: std("#f0ebe0", 0.34), // warm-white lacquer jambs
     oakDoor: std("#fdf6ea", 0.42, { map: oakTex() }), // light oak veneer door leaf
     hpl: std("#e6dccb", 0.4), // HPL / phenolic panel, light oak tone
@@ -468,6 +472,34 @@ function oakTex() {
   }, 256, 256);
 }
 
+/** Non-slip ramp texture (0.5 m tile): light concrete, speckle and four transverse grooves. */
+function gripTex() {
+  const c = document.createElement("canvas");
+  c.width = 256;
+  c.height = 256;
+  const g = c.getContext("2d");
+  if (!g) throw new Error("2d");
+  g.fillStyle = "#bdb6a9";
+  g.fillRect(0, 0, 256, 256);
+  let sd = 7;
+  const rnd = () => ((sd = (sd * 9301 + 49297) % 233280) / 233280);
+  for (let i = 0; i < 2600; i++) {
+    g.fillStyle = rnd() < 0.5 ? "rgba(255,255,255,0.18)" : "rgba(60,55,48,0.16)";
+    g.fillRect(rnd() * 256, rnd() * 256, 2, 2);
+  }
+  for (let k = 0; k < 4; k++) {
+    g.fillStyle = "rgba(70,64,56,0.55)";
+    g.fillRect(0, k * 64 + 30, 256, 5);
+    g.fillStyle = "rgba(255,255,255,0.35)";
+    g.fillRect(0, k * 64 + 35, 256, 2);
+  }
+  const map = new THREE.CanvasTexture(c);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.anisotropy = 4;
+  return map;
+}
+
 /** Painted alpha cards for the plants (no image assets needed). */
 function foliageTex(kind: "shrub" | "flower" | "frond") {
   const c = document.createElement("canvas");
@@ -597,6 +629,19 @@ function signedArea(ring: number[][]) {
 }
 
 /** Vertical prism. Ring is plan [x, y]; world Z = plan y. Faces wound outward. */
+/**
+ * N1 floor plate with the entrance ramp cut out: the ramp climbs from the andén to N+0.00 through the
+ * arch and the vestibule (to RAMP.y1), so there is no slab under it. The DWG ring is otherwise untouched.
+ */
+const SLAB_RING: number[][] = (() => {
+  const out: number[][] = [];
+  for (const p of geom.slab as number[][]) {
+    out.push(p);
+    if (p[0] === 25.85 && p[1] === 0.0) out.push([ENTRY.x1, 0.0], [ENTRY.x1, RAMP.y1], [ENTRY.x0, RAMP.y1], [ENTRY.x0, 0.0]);
+  }
+  return out;
+})();
+
 function prism(ring: number[][], y0: number, y1: number) {
   let pts = ring.length > 1 && ring[0][0] === ring[ring.length - 1][0] && ring[0][1] === ring[ring.length - 1][1]
     ? ring.slice(0, -1)
@@ -1204,7 +1249,7 @@ function buildStructure(put: Put) {
   buildTechRoom(put);
   buildStairs(put);
 
-  put("plaza", prism(geom.slab, 0.0, 0.03));
+  put("plaza", prism(SLAB_RING, 0.0, 0.03));
   for (const room of geom.rooms) {
     put("tile", prism(room.polygon, 0.03, 0.06));
     put(
@@ -1804,7 +1849,7 @@ function buildParkFront(put: Put) {
   if (stx.length > 1 && wins[1]) potX.push((stx[stx.length - 1].x1 + wins[1].x0 - RO) / 2);
   for (const x of potX) {
     wallLantern(put, x, PARK.lantern - 0.1, faceY, -1, 0.8);
-    pottedPalm(put, x, -0.5);
+    pottedPalm(lifted(put, sidewalkZ(x - 0.37)), x, -0.5);
   }
 
   // Shop-number plates beside each shop front.
@@ -1818,18 +1863,17 @@ function buildParkFront(put: Put) {
     if (x !== null) pending.push(numberPlate(id, x, 1.8, faceY - 0.035, 0.28)); // fits the pier beside the quoins
   });
 
-  // Andén at +0.03 (1.81 m to the VIAS line) ending in a brick-faced plinth with a cream
-  // coping, then the dark asphalt of the park street with a brick gutter line (render (3)).
-  const andenY = -1.81;
-  put("andenTile", box(X0 - 0.3, -0.1, andenY, X1 + 2.2, 0.03, faceY));
-  put("brick", box(X0 - 0.3, -0.4, andenY - 0.12, X1 + 2.2, -0.02, andenY));
-  put("concrete", box(X0 - 0.3, -0.02, andenY - 0.14, X1 + 2.2, 0.04, andenY + 0.06));
+  // Andén along the park front (architect's SketchUp, 3-dic-2026): it follows the slope of the
+  // park, from P-0 (N+0.00, right) down to P-1 (N-1.00, left), with a two-step edge toward the
+  // street that follows the same slope, a stucco plinth under the facade, and the ramp (below).
+  buildSidewalk(put);
 
   // Low brick planters at the sides of the shop fronts and under the left arched window;
   // cream bowls with palms flanking the entry and the arched door (renders).
-  if (wins[0]) brickPlanter(put, X0 + 0.15, wins[0].x1 - 0.1, -0.95, faceY - 0.05, true);
+  // On the sloped andén the planters step up module by module (flat top, base on the andén).
+  if (wins[0]) steppedPlanter(put, X0 + 0.15, wins[0].x1 - 0.1, -0.95, faceY - 0.05, true);
   // Right shop: low brick planter with dense shrubs right in front of the glass (render frontal).
-  if (stores[1]) brickPlanter(put, stores[1].x0 + 0.1, stores[1].x1 - 0.1, -0.8, faceY - 0.04, true, true);
+  if (stores[1]) steppedPlanter(put, stores[1].x0 + 0.1, stores[1].x1 - 0.1, -0.8, faceY - 0.04, true, true);
 }
 
 /**
@@ -1894,8 +1938,12 @@ function entryVestibule(put: Put, x0: number, x1: number, spring: number) {
   const back = 1.75;
   const dl = audit.doors.filter((d) => d.bbox[1] < 3 && d.bbox[3] < 3).sort((p, q) => p.bbox[0] - q.bbox[0]);
   const [L, Rr] = dl;
-  put("concrete", box(x0, 0.0, -0.02, x1, 0.045, back));
+  // The vestibule floor is the ramp (buildSidewalk) up to RAMP.y1, then the floor slab; the jamb
+  // walls continue below N+0.00 down to the ramp (the andén is below the floor at the arch).
+  put("concrete", box(x0, 0.0, RAMP.y1, x1, 0.045, back));
   put("plaza", box(x0 + 0.05, 0.045, back - 0.02, x1 - 0.05, 0.055, back + 0.17)); // threshold
+  put("stucco", box(x0 - 0.15, -0.7, 0.0, x0, 0.0, back));
+  put("stucco", box(x1, -0.7, 0.0, x1 + 0.15, 0.0, back));
   put("stucco", extrudeZ(spandrel(x0, x1, spring, SOFFIT), back, back + 0.15));
   const r = (x1 - x0) / 2;
   // side jambs only (the middle element of the blocks is not built: no post)
@@ -1947,6 +1995,122 @@ function entryVestibule(put: Put, x0: number, x1: number, spring: number) {
   }
   put("lamp", box(cx - 0.12, SOFFIT - 0.05, 0.8, cx + 0.12, SOFFIT, 1.0));
   put("glow", box(cx - 0.09, SOFFIT - 0.09, 0.83, cx + 0.09, SOFFIT - 0.05, 0.97));
+}
+
+/** Put wrapper that lifts everything it receives by dy (objects modelled on a flat base). */
+function lifted(put: Put, dy: number): Put {
+  return (n, g) => {
+    g.translate(0, dy, 0);
+    put(n, g);
+  };
+}
+
+/** x breakpoints of the andén profile inside [xa, xb]. */
+function profileXs(xa: number, xb: number) {
+  return [xa, ...SIDEWALK_PTS.map((p) => p[0]).filter((x) => x > xa + 1e-6 && x < xb - 1e-6), xb];
+}
+
+/**
+ * Slab whose top follows the andén (minus `drop`, plus `lift`), `thick` thick, across plan y in
+ * [y0, y1]. The profile is a polygon in (x, height) extruded along y.
+ */
+function slopedSlab(put: Put, mat: string, xa: number, xb: number, y0: number, y1: number, drop: number, thick: number, lift = 0) {
+  const xs = profileXs(xa, xb);
+  const top = (x: number) => sidewalkZ(x) - drop + lift;
+  const s = new THREE.Shape();
+  s.moveTo(xs[0], top(xs[0]) - thick);
+  s.lineTo(xs[xs.length - 1], top(xs[xs.length - 1]) - thick);
+  for (let i = xs.length - 1; i >= 0; i--) s.lineTo(xs[i], top(xs[i]));
+  put(mat, extrudeZ(s, y0, y1, 1));
+}
+
+/** Plinth between the andén and N+0.00: top at 0, bottom `into` below the andén. */
+function plinth(put: Put, mat: string, xa: number, xb: number, y0: number, y1: number, into = 0.06) {
+  const xs = profileXs(xa, xb);
+  const s = new THREE.Shape();
+  s.moveTo(xs[0], sidewalkZ(xs[0]) - into);
+  s.lineTo(xs[xs.length - 1], sidewalkZ(xs[xs.length - 1]) - into);
+  s.lineTo(xs[xs.length - 1], 0);
+  s.lineTo(xs[0], 0);
+  put(mat, extrudeZ(s, y0, y1, 1));
+}
+
+/** Ramp top: warped ruled surface (z = andén * (1 - t)), flush with the andén at the toe, floor finish at the top. */
+function rampSurface(put: Put) {
+  const NX = 6;
+  const NY = 14;
+  const pos: number[] = [];
+  const idx: number[] = [];
+  for (let j = 0; j <= NY; j++) {
+    const y = RAMP.y0 + ((RAMP.y1 - RAMP.y0) * j) / NY;
+    for (let i = 0; i <= NX; i++) {
+      const x = RAMP.x0 + ((RAMP.x1 - RAMP.x0) * i) / NX;
+      pos.push(x, rampZ(x, y) + 0.045 * (j / NY), y);
+    }
+  }
+  for (let j = 0; j < NY; j++) {
+    for (let i = 0; i < NX; i++) {
+      const a = j * (NX + 1) + i;
+      const b = (j + 1) * (NX + 1) + i;
+      idx.push(a, b, a + 1, b, b + 1, a + 1);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  put("rampGrip", g);
+}
+
+/**
+ * Lateral curbs (bordillos) of the ramp, 0.10 m over its edge, in front of the facade; inside
+ * the arch the jamb walls are the sides.
+ */
+function rampCurbs(put: Put) {
+  for (const side of [-1, 1] as const) {
+    const xe = side < 0 ? RAMP.x0 : RAMP.x1;
+    const xo = xe + side * RAMP.curbW;
+    const surf = (y: number) => rampZ(xe, y) + 0.045 * ((y - RAMP.y0) / (RAMP.y1 - RAMP.y0)) + RAMP.curbH;
+    const base = sidewalkZ(xe) - 0.06;
+    // profile in (u = -y, v = h): CCW, then extruded across the curb width and turned to run along y
+    const s = new THREE.Shape();
+    s.moveTo(-RAMP.y0, base);
+    s.lineTo(0.0, base);
+    s.lineTo(0.0, surf(0));
+    s.lineTo(-RAMP.y0, surf(RAMP.y0));
+    const g = new THREE.ExtrudeGeometry(s, { depth: RAMP.curbW, bevelEnabled: false });
+    g.rotateY(Math.PI / 2);
+    g.translate(Math.min(xe, xo), 0, 0);
+    put("andenTile", g);
+  }
+}
+
+/** Andén, two steps, street, plinth, ramp and curbs of the park front. */
+function buildSidewalk(put: Put) {
+  // andén (paving) and the two risers (concrete) of the edge toward the street
+  slopedSlab(put, "andenTile", ANDEN_X0, ANDEN_X1, ANDEN_Y, 0, 0, 0.35);
+  slopedSlab(put, "andenTile", ANDEN_X0, ANDEN_X1, STREET_Y, ANDEN_Y, STEP_RISER, 0.35);
+  slopedSlab(put, "concrete", ANDEN_X0, ANDEN_X1, ANDEN_Y - 0.03, ANDEN_Y, 0, STEP_RISER);
+  slopedSlab(put, "concrete", ANDEN_X0, ANDEN_X1, STREET_Y - 0.03, STREET_Y, STEP_RISER, STEP_RISER);
+  // street: asphalt following the slope with a brick gutter line and the white edge line
+  slopedSlab(put, "asphalt", -10, W + 10, -26, STREET_Y - 0.45, STREET_DROP, 0.4);
+  slopedSlab(put, "brick", -10, W + 10, STREET_Y - 0.45, STREET_Y - 0.03, STREET_DROP, 0.4, 0.004);
+  slopedSlab(put, "lineWhite", -10, W + 10, -9.3, -9.18, STREET_DROP, 0.02, 0.008);
+  // plinth (stucco) under the facade and as the retaining face west of it; open at the arch
+  plinth(put, "stucco", 0, ENTRY.x0, -0.05, 0.15);
+  plinth(put, "stucco", ENTRY.x1, FACADE_X1, -0.05, 0.15);
+  // ramp to the entrance
+  rampSurface(put);
+  rampCurbs(put);
+}
+
+function steppedPlanter(put: Put, x0: number, x1: number, z0: number, z1: number, flowers: boolean, dense = false) {
+  const n = Math.max(1, Math.ceil((x1 - x0) / 1.3));
+  for (let i = 0; i < n; i++) {
+    const xa = x0 + ((x1 - x0) * i) / n;
+    const xb = x0 + ((x1 - x0) * (i + 1)) / n;
+    brickPlanter(lifted(put, sidewalkZ(xa)), xa, xb, z0, z1, flowers, dense);
+  }
 }
 
 /** Low brick planter with a cream coping, filled with shrubs (flowering ones in front). */
@@ -2763,13 +2927,14 @@ function platesForRooms() {
 
 function buildDressing(put: Put) {
   // Ground under the whole plate (patio west of 101 and the strips outside the slab outline).
-  put("stone", box(-0.02, -0.06, -0.02, W + 0.02, 0.0, D + 0.02));
+  // (open over the entrance ramp: the ramp runs below N+0.00 there)
+  put("stone", box(-0.02, -0.06, -0.02, ENTRY.x0, 0.0, D + 0.02));
+  put("stone", box(ENTRY.x1, -0.06, -0.02, W + 0.02, 0.0, D + 0.02));
+  put("stone", box(ENTRY.x0, -0.06, RAMP.y1, ENTRY.x1, 0.0, D + 0.02));
 
-  // Park street as in the renders: dark asphalt right at the andén plinth, a brick gutter
-  // line along the curb and a white edge line. No furniture, trees or cars (none in the renders).
-  put("asphalt", box(-10, -0.55, -26, W + 10, -0.35, -1.95));
-  put("brick", box(-10, -0.55, -2.37, W + 10, -0.345, -1.95));
-  put("lineWhite", box(-10, -0.35, -9.3, W + 10, -0.342, -9.18));
+  // Park street as in the renders (dark asphalt, brick gutter line, white edge line, no furniture,
+  // trees or cars) is built with the andén in buildSidewalk, sloped like the park.
+  // (the street, its gutter line and the edge line follow the park slope: see buildSidewalk)
   put("paver", box(W + 0.3, -0.02, -1.8, W + 2.8, 0.03, D + 1));
   put("asphalt", box(W + 2.8, -0.05, -6, W + 10, 0.0, D + 3));
   put("paver", box(-2.6, -0.9, 8, -0.15, -0.84, D - 1));
@@ -2841,7 +3006,7 @@ function buildTerrain(put: Put) {
  * looking underfoot (referencia Andrea 3-dic-2026). Hidden in safe/fast modes (main.ts).
  */
 function makeFloorReflector(): Reflector {
-  const ring = geom.slab as number[][];
+  const ring = SLAB_RING;
   const shape = new THREE.Shape(ring.map(([x, y]) => new THREE.Vector2(x, y)));
   const g = new THREE.ShapeGeometry(shape);
   const r = new Reflector(g, {
@@ -2969,7 +3134,48 @@ function buildGuides() {
     group.add(new THREE.Line(geo, new THREE.LineBasicMaterial({ color: "#8c3b2a" })));
     group.add(spriteLabel(`${g.id}  ${g.sill.toFixed(2)}`, g.mid, g.sill + 0.35, D + 7.2));
   }
+  addFrontDims(group);
   return group;
+}
+
+/** Dimension overlay of the park-front terrain (shown with the level guides): P-0, P-1, jambs, ramp, steps. */
+function addFrontDims(group: THREE.Group) {
+  const mat = new THREE.LineBasicMaterial({ color: "#b3261e", depthTest: false });
+  const line = (pts: number[]) => {
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(pts, 3));
+    const l = new THREE.Line(geo, mat);
+    l.renderOrder = 10;
+    group.add(l);
+  };
+  const lab = (t: string, x: number, y: number, z: number) => {
+    const sp = spriteLabel(t, x, y, z);
+    sp.material.depthTest = false;
+    sp.renderOrder = 11;
+    group.add(sp);
+  };
+  const yy = -0.06;
+  // P-0 (high end) and P-1 (low end) with their heights
+  line([P0.x, 0, yy, P0.x, 1.1, yy]);
+  lab("P-0  N+0.00", P0.x, 1.3, yy);
+  line([P1.x, -1, yy, P1.x, 1.1, yy]);
+  lab("P-1  N−1.00", P1.x, 1.3, yy);
+  line([P1.x, 0, yy, P0.x, 0, yy]); // N+0.00 reference along the facade
+  line([P1.x, -1, yy - 0.8, P0.x, 0, yy - 0.8]); // sloped andén: 6.2 %
+  lab(`andén ${((1 / 16.22) * 100).toFixed(1)} %`, 14.2, -0.1, yy - 0.8);
+  // jambs of the arch: gap andén → floor
+  for (const [x, h] of [
+    [ENTRY.x0, ENTRY.gapLeft],
+    [ENTRY.x1, ENTRY.gapRight],
+  ] as const) {
+    line([x, -h, yy - 0.05, x, 0, yy - 0.05]);
+    lab(`${h.toFixed(2)}`, x + (x < 17 ? -0.35 : 0.35), -h / 2, yy - 0.05);
+  }
+  // ramp slope
+  line([RAMP.x0, rampZ(RAMP.x0, RAMP.y0) + 0.01, RAMP.y0, RAMP.x0, 0, RAMP.y1]);
+  line([RAMP.x1, rampZ(RAMP.x1, RAMP.y0) + 0.01, RAMP.y0, RAMP.x1, 0, RAMP.y1]);
+  lab("rampa 16.25 %", (RAMP.x0 + RAMP.x1) / 2, 0.5, (RAMP.y0 + RAMP.y1) / 2);
+  lab("2 escalones", 22.5, -0.5, STREET_Y + 0.15);
 }
 
 function spriteLabel(text: string, x: number, y: number, z: number) {

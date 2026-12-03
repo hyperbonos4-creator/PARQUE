@@ -28,6 +28,8 @@ export interface CollisionGeom {
   obstacles?: Ring[];
   /** Proposed shop-door leaves; solid while closed, skipped when their id is in setOpen. */
   doorLeaves?: Array<Rect & { id: string }>;
+  /** The building barriers apply here whatever the ground height (the park-front andén is below N-0.15). */
+  solidZone?: Rect;
 }
 
 type Seg = [number, number, number, number];
@@ -100,7 +102,9 @@ export function makeCollider(g: CollisionGeom) {
   function pushOut(x: number, y: number, feet: number) {
     let cx = x;
     let cy = y;
-    if (feet > -0.15 && feet < 4.05) {
+    const zone = g.solidZone;
+    const inZone = zone !== undefined && cx >= zone.x0 && cx <= zone.x1 && cy >= zone.y0 && cy <= zone.y1;
+    if ((feet > -0.15 || inZone) && feet < 4.05) {
       for (let pass = 0; pass < 2; pass++) {
         const list = grid.get(`${Math.floor(cx / CELL)},${Math.floor(cy / CELL)}`) ?? [];
         const bump = (ax: number, ay: number, bx: number, by: number) => {

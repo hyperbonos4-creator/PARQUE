@@ -1,4 +1,5 @@
 import geom from "./data/nivel1.geometry.json";
+import { frontGround, P1 } from "./front.ts";
 
 /** Plan metres. +x high end of the rear street, +y toward that street. N+0 is y = 0. */
 
@@ -51,6 +52,10 @@ function inSpan(v: number, a: number, b: number) {
 }
 
 export function sampleGround(x: number, y: number): number {
+  // Park front: sloped andén, its two steps, the street that follows it and the entrance ramp.
+  const front = frontGround(x, y);
+  if (front !== null) return front;
+
   if (inSpan(x, entrance.x0 - 0.2, entrance.x1 + 0.2)) {
     if (inSpan(y, landY0 - 0.05, landY1)) return 0;
     if (inSpan(y, stepY0, stepY1 + 0.02)) {
@@ -73,10 +78,11 @@ export function sampleGround(x: number, y: number): number {
 
   if (x >= -0.05 && x <= W + 0.05 && y >= -0.2 && y <= faceN) return 0;
 
-  // Low-end cross street, about 0.86 m below the park (section AA).
+  // Low-end cross street: at the park corner it is level with P-1 (N-1.00, SketchUp 3-dic) and
+  // reaches the 0.86 m below the park of section AA toward the rear.
   if (x < -0.15 && x > -16 && y > -8 && y < faceN + 2) {
     const ramp = Math.min(1, Math.max(0, (y + 1.2) / 8));
-    return -0.86 * ramp;
+    return P1.z + (-0.86 - P1.z) * ramp;
   }
 
   // Park street (asphalt 0.35 m below the andén, renders) beyond the curb at y = -1.95.
