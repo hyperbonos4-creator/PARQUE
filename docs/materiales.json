@@ -96,6 +96,38 @@
     "albedo": "#b7b1ae",
     "decision": "Tableta 40 × 40 estándar; las fotos no muestran el despiece. También cubre el piso de la plazoleta."
   },
+  "plaza": {
+    "nombre": "Piso de la plazuela: porcelanato tipo piedra crema 60 × 30, trabado a soga",
+    "unidad": "60 × 30 cm, junta 3 mm",
+    "tile_m": [
+      1.206,
+      1.212
+    ],
+    "uso": "Plazuela, galería cubierta y pasaje desde el ingreso del parque",
+    "fuente": "Rayado del piso de la plazoleta en AR_02; tono crema de los pisos de los renders",
+    "paleta_albedo": [
+      "#ccbfb0",
+      "#c4b8a8",
+      "#d1c4b5",
+      "#bfb2a3"
+    ]
+  },
+  "borde": {
+    "nombre": "Cenefa de piedra gris-café 60 × 30 (bordes, perímetro del vacío y de la fuente)",
+    "unidad": "60 × 30 cm, junta 3 mm",
+    "tile_m": [
+      1.206,
+      1.212
+    ],
+    "uso": "Cenefas del piso de la plazuela, junto a muros y vitrinas, alrededor del vacío y de la fuente",
+    "fuente": "Mismo lenguaje de la piedra laja del zócalo (render N1)",
+    "paleta_albedo": [
+      "#665c52",
+      "#6e6359",
+      "#5e574f",
+      "#73695c"
+    ]
+  },
   "asfalto": {
     "nombre": "Asfalto (vía posterior y laterales)",
     "unidad": "Mezcla densa, sin despiece",

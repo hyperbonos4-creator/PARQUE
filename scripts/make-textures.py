@@ -97,7 +97,7 @@ def normal_map(height_mm, px_mm, strength=1.0):
     return ((n * 0.5 + 0.5) * 255).clip(0, 255).astype(np.uint8)
 
 
-HALF = {"estuco", "anden", "asfalto", "concreto"}  # low-frequency patterns: 512 px is enough
+HALF = {"estuco", "anden", "asfalto", "concreto", "plaza", "borde"}  # low-frequency patterns: 512 px is enough
 
 
 def save(name, albedo, normal, rough):
@@ -492,6 +492,34 @@ materials["anden"] = {
     "fuente": "render-posterior.jpeg (andén frente a la arcada); el render no muestra el despiece, se usa la tableta estándar",
     "ref": hexc(anden_ref),
     "albedo": hexc(anden_alb),
+}
+
+# ------------------------------------------------------------------ plazuela: piso en franjas y borde
+
+# Field: warm light porcelain/stone planks 60 x 30 cm laid in running bond along x, like the
+# horizontal hatch of the plazoleta on AR_02; colour in the cream range of the renders' floors.
+plaza_pal = np.array([[0.80, 0.75, 0.69], [0.77, 0.72, 0.66], [0.82, 0.77, 0.71], [0.75, 0.70, 0.64]])
+alb, nor, rgh, size = brick_texture("plaza", (600, 300), 3, 2, 4, plaza_pal, np.array([0.62, 0.58, 0.53]), px_mm=2.0)
+save("plaza", alb * 1.0, nor, np.clip(rgh * 0.85, 0, 1))
+materials["plaza"] = {
+    "nombre": "Piso de la plazuela: porcelanato tipo piedra crema 60 × 30, trabado a soga",
+    "unidad": "60 × 30 cm, junta 3 mm",
+    "tile_m": [round(size[0] * 2 / 1000, 3), round(size[1] * 2 / 1000, 3)],
+    "uso": "Plazuela, galería cubierta y pasaje desde el ingreso del parque",
+    "fuente": "Rayado del piso de la plazoleta en AR_02; tono crema de los pisos de los renders",
+    "paleta_albedo": [hexc(c) for c in plaza_pal],
+}
+# Border band: darker grey-brown stone (same family as the laja base) in 60 x 30 stack bond.
+borde_pal = np.array([[0.40, 0.36, 0.32], [0.43, 0.39, 0.35], [0.37, 0.34, 0.31], [0.45, 0.41, 0.36]])
+alb, nor, rgh, size = brick_texture("borde", (600, 300), 3, 2, 4, borde_pal, np.array([0.25, 0.23, 0.21]), px_mm=2.0, stagger=False)
+save("borde", alb, nor, np.clip(rgh * 0.85, 0, 1))
+materials["borde"] = {
+    "nombre": "Cenefa de piedra gris-café 60 × 30 (bordes, perímetro del vacío y de la fuente)",
+    "unidad": "60 × 30 cm, junta 3 mm",
+    "tile_m": [round(size[0] * 2 / 1000, 3), round(size[1] * 2 / 1000, 3)],
+    "uso": "Cenefas del piso de la plazuela, junto a muros y vitrinas, alrededor del vacío y de la fuente",
+    "fuente": "Mismo lenguaje de la piedra laja del zócalo (render N1)",
+    "paleta_albedo": [hexc(c) for c in borde_pal],
 }
 
 # ------------------------------------------------------------------ asfalto y concreto (sin referencia directa)

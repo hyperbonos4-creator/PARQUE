@@ -262,6 +262,8 @@ export function makePBR() {
     anden: pbr("anden", false),
     asfalto: pbr("asfalto", false),
     concreto: pbr("concreto", false),
+    plaza: pbr("plaza"),
+    borde: pbr("borde"),
   };
 }
 

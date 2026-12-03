@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import geom from "./data/nivel1.geometry.json";
 import { makeCollider, pointInRing, type CollisionGeom } from "./collision";
+import { plazaObstacles } from "./plaza";
 import { createScene } from "./scene";
 import { texturesReady } from "./textures";
 import { D, W, sampleGround } from "./site";
@@ -54,7 +55,7 @@ orbit.minDistance = 1.4;
 orbit.maxDistance = 110;
 orbit.update();
 
-const collider = makeCollider(geom as unknown as CollisionGeom);
+const collider = makeCollider({ ...(geom as unknown as CollisionGeom), obstacles: plazaObstacles() });
 
 // ------------------------------------------------------------------ presets
 
@@ -71,6 +72,8 @@ type Preset = {
   hidden?: boolean;
   /** Vertical field of view (default 48°); the render presets match the renders' lens. */
   fov?: number;
+  /** Vertical lens shift as a share of the frame height (architectural shift lens: straight verticals). */
+  shift?: number;
 };
 
 const presets: Preset[] = [
@@ -90,10 +93,10 @@ const presets: Preset[] = [
   },
   {
     id: "plazoleta",
-    label: "Plazoleta",
-    caption: "Recorrido desde la plazoleta: fuente, mesas y las vitrinas de los locales. Esc vuelve a la órbita.",
-    pos: [15.2, 1.62, 19.2],
-    target: [16.3, 1.35, 24],
+    label: "Plazuela",
+    caption: "Recorrido por la plazuela: fuente, bancas, jardineras, mesas, galería cubierta y las vitrinas de los locales. Esc vuelve a la órbita.",
+    pos: [18.3, 1.6, 18.7],
+    target: [15.2, 1.45, 24.6],
     walk: true,
   },
   {
@@ -120,9 +123,9 @@ const presets: Preset[] = [
   {
     id: "acceso",
     label: "Ingreso parque",
-    caption: "Recorrido desde el andén del parque hacia el ingreso en arco y el pasaje a la plazoleta.",
-    pos: [17.7, 1.62, -5.5],
-    target: [17.7, 1.5, 6],
+    caption: "Recorrido desde el ingreso del parque: el zaguán, el pasaje cubierto y al fondo la plazuela.",
+    pos: [17.7, 1.6, -1.3],
+    target: [17.7, 1.5, 12],
     walk: true,
   },
   {
@@ -137,9 +140,10 @@ const presets: Preset[] = [
     id: "render-frontal",
     label: "Render frontal",
     caption: "Encuadre del render frontal de la fachada al parque.",
-    pos: [19.2, 1.0, -8.6],
-    target: [18.6, 3.3, 0],
-    fov: 60,
+    pos: [19.9, 1.45, -12.6],
+    target: [17.4, 1.45, 0],
+    fov: 44,
+    shift: 0.2,
     hidden: true,
   },
   {
@@ -174,7 +178,9 @@ const toWorld = (p: [number, number, number]) => new THREE.Vector3(p[0], p[1], -
 
 let mode: "orbit" | "walk" = "orbit";
 let active = "parque";
-const walk = { x: 13.2, y: 13.2, yaw: 0.15, pitch: -0.04 };
+/** Eye height over the floor in walk mode. */
+const EYE = 1.6;
+const walk = { x: 13.2, y: 13.2, yaw: 0.15, pitch: -0.04, vx: 0, vy: 0, eye: Number.NaN };
 
 function fitOrtho() {
   const aspect = window.innerWidth / window.innerHeight;
@@ -203,9 +209,18 @@ function applyQuality() {
   });
 }
 
+let lensShift = 0;
+function applyShift() {
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  if (lensShift) persp.setViewOffset(w, h, 0, -lensShift * h, w, h);
+  else persp.clearViewOffset();
+}
+
 function resize() {
   renderer.setSize(window.innerWidth, window.innerHeight);
   persp.aspect = window.innerWidth / window.innerHeight;
+  applyShift();
   persp.updateProjectionMatrix();
   fitOrtho();
 }
@@ -220,6 +235,11 @@ function setPressed(btn: HTMLElement | null | undefined, on: boolean) {
 function setMode(next: "orbit" | "walk") {
   const was = mode;
   mode = next;
+  if (next === "walk" && lensShift) {
+    lensShift = 0;
+    applyShift();
+    persp.updateProjectionMatrix();
+  }
   orbit.enabled = next === "orbit" && active !== "planta";
   setPressed(orbitBtn, next === "orbit");
   for (const b of walkBtns) setPressed(b, next === "walk");
@@ -286,10 +306,10 @@ function applyPreset(p: Preset, opts: { caption?: boolean } = {}) {
   // Leave walk mode first, so its "orbit around where you stood" does not override the preset.
   if (!p.walk && mode === "walk") setMode("orbit");
   camera = persp;
-  if (persp.fov !== (p.fov ?? 48)) {
-    persp.fov = p.fov ?? 48;
-    persp.updateProjectionMatrix();
-  }
+  persp.fov = p.fov ?? 48;
+  lensShift = p.walk ? 0 : p.shift ?? 0;
+  applyShift();
+  persp.updateProjectionMatrix();
   if (!p.pos || !p.target) return;
   persp.position.copy(toWorld(p.pos));
   orbit.target.copy(toWorld(p.target));
@@ -297,6 +317,8 @@ function applyPreset(p: Preset, opts: { caption?: boolean } = {}) {
   if (p.walk) {
     walk.x = p.pos[0];
     walk.y = p.pos[2];
+    walk.vx = walk.vy = 0;
+    walk.eye = Number.NaN;
     const dx = p.target[0] - p.pos[0];
     const dz = p.target[2] - p.pos[2];
     walk.yaw = Math.atan2(dx, dz);
@@ -335,6 +357,8 @@ function enterWalk() {
   if (inside && persp.position.y < 6) {
     walk.x = x;
     walk.y = y;
+    walk.vx = walk.vy = 0;
+    walk.eye = Number.NaN;
     const dir = new THREE.Vector3().subVectors(orbit.target, persp.position);
     walk.yaw = Math.atan2(dir.x, -dir.z);
     walk.pitch = -0.05;
@@ -498,7 +522,7 @@ function frontageOf(room: Room) {
   };
   for (const f of geom.fronts) {
     if (!near(f)) continue;
-    sides.add(f.edge === "park" ? "parque" : f.edge === "rear" ? "calle posterior" : "pasaje / plazoleta");
+    sides.add(f.edge === "park" ? "parque" : f.edge === "rear" ? "calle posterior" : "pasaje / plazuela");
   }
   return [...sides];
 }
@@ -674,7 +698,7 @@ function drawMini() {
 function whereAmI(x: number, y: number) {
   for (const r of geom.rooms) if (pointInRing(x, y, r.polygon)) return [`Local ${r.id}`, "N+0.00"];
   const [px] = geom.landmarks.plazoleta;
-  if (Math.abs(x - px) < 6 && y > 17.8 && y < 27.6) return ["Plazoleta", "N+0.00 · fuente"];
+  if (Math.abs(x - px) < 6 && y > 17.8 && y < 27.6) return ["Plazuela", "N+0.00 · fuente"];
   if (y < 0 && y > -2) return ["Andén del parque", "N+0.00"];
   if (y < 0) return y < -1.97 ? ["Parque", "Calle del parque"] : ["Parque", "Andén de la fachada"];
   if (y > D) {
@@ -688,6 +712,7 @@ function whereAmI(x: number, y: number) {
 // ------------------------------------------------------------------ loop
 
 const clock = new THREE.Clock();
+let doorOpen = 0;
 let frames = 0;
 let fpsTime = 0;
 let slowFor = 0;
@@ -699,7 +724,14 @@ applyPreset(presets[0], { caption: false });
 
 function tick() {
   const dt = Math.min(0.05, clock.getDelta());
-  update(clock.elapsedTime);
+  // Park door: opens when the camera or the walker comes within 4 m, closes behind.
+  {
+    const dx = persp.position.x - 17.71;
+    const dy = -persp.position.z - 1.8;
+    const near = camera === persp && Math.hypot(dx, dy) < 4 ? 1 : 0;
+    doorOpen += (near - doorOpen) * (1 - Math.exp(-dt * 3));
+  }
+  update(clock.elapsedTime, doorOpen);
   if (mode === "walk") {
     const run = keys.has("ShiftLeft") || keys.has("ShiftRight");
     const speed = (run ? 6.5 : 3.2) * dt;
@@ -718,13 +750,20 @@ function tick() {
     const mx = sin * f + cos * s;
     const my = cos * f - sin * s;
     const len = Math.hypot(mx, my);
-    if (len > 0.01) {
-      const k = (Math.min(1, len) / len) * speed;
-      const next = collider.move(walk.x, walk.y, mx * k, my * k, (x, y) => sampleGround(x, y) + 0.4);
+    // Ease the velocity towards the input (about 0.15 s to full speed / to a stop).
+    const k = len > 0.01 ? (Math.min(1, len) / len) * speed : 0;
+    const ease = 1 - Math.exp(-dt * 14);
+    walk.vx += (mx * k - walk.vx) * ease;
+    walk.vy += (my * k - walk.vy) * ease;
+    if (Math.hypot(walk.vx, walk.vy) > 1e-4) {
+      const next = collider.move(walk.x, walk.y, walk.vx, walk.vy, (x, y) => sampleGround(x, y) + 0.4);
       walk.x = Math.max(-20, Math.min(W + 16, next.x));
       walk.y = Math.max(-24, Math.min(D + 18, next.y));
     }
-    const eye = sampleGround(walk.x, walk.y) + 1.62;
+    // Eye at 1.60 m over the floor, eased over steps and curbs.
+    const target = sampleGround(walk.x, walk.y) + EYE;
+    walk.eye = Number.isFinite(walk.eye) ? walk.eye + (target - walk.eye) * (1 - Math.exp(-dt * 10)) : target;
+    const eye = walk.eye;
     persp.position.set(walk.x, eye, -walk.y);
     const cp = Math.cos(walk.pitch);
     persp.lookAt(walk.x + Math.sin(walk.yaw) * cp, eye + Math.sin(walk.pitch), -(walk.y + Math.cos(walk.yaw) * cp));
@@ -765,6 +804,8 @@ function tick() {
   walkTo: (x: number, y: number, yaw: number, pitch = -0.05) => {
     walk.x = x;
     walk.y = y;
+    walk.vx = walk.vy = 0;
+    walk.eye = Number.NaN;
     walk.yaw = yaw;
     walk.pitch = pitch;
     setMode("walk");

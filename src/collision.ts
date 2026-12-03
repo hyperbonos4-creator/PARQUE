@@ -23,6 +23,8 @@ export interface CollisionGeom {
   partitions: Rect[];
   columns: number[][];
   gates: Array<{ x0: number; x1: number; sill: number; head: number }>;
+  /** Extra barriers: plazuela furniture (fountain, planters, benches, tables). */
+  obstacles?: Ring[];
 }
 
 type Seg = [number, number, number, number];
@@ -45,6 +47,7 @@ export function barrierRings(g: CollisionGeom): Ring[] {
     ...g.fronts.map(rectRing),
     ...g.partitions.map(rectRing),
     ...g.columns.map((c) => rectRing({ x0: c[0], y0: c[1], x1: c[2], y1: c[3] })),
+    ...(g.obstacles ?? []),
   ];
 }
 

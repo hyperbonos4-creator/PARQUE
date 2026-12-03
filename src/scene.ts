@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import geom from "./data/nivel1.geometry.json";
 import { D, STAIR_RISER, STAIR_STEPS, STAIR_TREAD, W, entrance, sampleGround } from "./site";
+import { BENCHES, CORE_STRIPS, COURT, DECK, FOUNTAIN, PASSAGE, PLANTERS, TABLES, VOID } from "./plaza";
 import { makePBR, makeTextures, type PBR, type PBRSet, type TexSet } from "./textures";
 
 const SLAB = geom.levels.slab;
@@ -21,7 +22,7 @@ const PARK = {
 export interface ParqueScene {
   scene: THREE.Scene;
   guides: THREE.Group;
-  update: (t: number) => void;
+  update: (t: number, doorOpen?: number) => void;
   setShadows: (on: boolean) => void;
 }
 
@@ -36,6 +37,9 @@ const TILE: Record<string, number | [number, number]> = {
   brick: [1.008, 0.576],
   brickRing: [0.252, 0.576],
   zocalo: [1.0, 0.5],
+  plaza: [1.206, 1.212],
+  borde: [1.206, 1.212],
+  grate: 0.32,
   paver: 1.6,
   adoquin: 1.6,
   stone: 1.8,
@@ -47,7 +51,7 @@ const TILE: Record<string, number | [number, number]> = {
   grass: 5,
 };
 
-const SHADOWLESS = new Set(["wash", "halo", "glass", "foliage", "foliageFlower", "frond", "water", "leaf", "leaf2", "grass", "paver", "adoquin", "asphalt", "lineWhite", "andenTile", "glow", "sign"]);
+const SHADOWLESS = new Set(["wash", "halo", "plaza", "borde", "grate", "glass", "foliage", "foliageFlower", "frond", "water", "leaf", "leaf2", "grass", "paver", "adoquin", "asphalt", "lineWhite", "andenTile", "glow", "sign"]);
 
 export function createScene(): ParqueScene {
   pending.length = 0;
@@ -69,16 +73,26 @@ export function createScene(): ParqueScene {
   buildParkFront(put);
   buildRearFront(put);
   buildDressing(put);
+  buildPlazuela(put);
+  pending.push(...platesForRooms());
   buildTerrain(put);
 
   const roofs: THREE.Mesh[] = [];
+  const leaves: THREE.Mesh[] = [];
   const casters: THREE.Mesh[] = [];
   for (const [name, geos] of bucket) {
-    const cleaned = geos.map((g) => sanitize(g, TILE[name] ?? 0));
+    const [part, matName] = name.includes(":") ? name.split(":") : [name, name];
+    const cleaned = geos.map((g) => sanitize(g, TILE[matName] ?? 0));
     const merged = cleaned.length === 1 ? cleaned[0] : mergeGeometries(cleaned, false);
-    const mesh = new THREE.Mesh(merged ?? cleaned[0], mats[name]);
+    const mesh = new THREE.Mesh(merged ?? cleaned[0], mats[matName]);
     mesh.name = name;
-    mesh.castShadow = !SHADOWLESS.has(name);
+    const hinge = DOOR_HINGES[part];
+    if (hinge) {
+      mesh.position.set(hinge[0], 0, hinge[1]);
+      mesh.userData.leafSign = hinge[2];
+      leaves.push(mesh);
+    }
+    mesh.castShadow = !SHADOWLESS.has(matName);
     mesh.receiveShadow = name !== "glow" && name !== "wash" && name !== "halo";
     if (mesh.castShadow) casters.push(mesh);
     if (name === "roof") {
@@ -86,7 +100,7 @@ export function createScene(): ParqueScene {
       roofs.push(mesh);
     }
     scene.add(mesh);
-    if (!merged) for (const extra of cleaned.slice(1)) scene.add(new THREE.Mesh(extra, mats[name]));
+    if (!merged) for (const extra of cleaned.slice(1)) scene.add(new THREE.Mesh(extra, mats[matName]));
   }
   scene.userData.roofs = roofs;
   for (const obj of pending) scene.add(obj);
@@ -114,10 +128,6 @@ export function createScene(): ParqueScene {
   const fill = new THREE.DirectionalLight(0xf2d6c8, 0.45);
   fill.position.set(W + 30, 12, -25);
   scene.add(fill);
-  const [fx, fz] = geom.landmarks.fuente;
-  const court = new THREE.PointLight(0xffe1c4, 1.3, 16, 1.6);
-  court.position.set(fx, 3.2, fz);
-  scene.add(court);
 
   // Plan coordinates are a math frame (x right, y up on the sheet). Everything above is
   // built with world z = plan y, which is a mirror image in three's right-handed frame,
@@ -137,7 +147,9 @@ export function createScene(): ParqueScene {
       sun.castShadow = on;
       for (const m of casters) m.castShadow = on;
     },
-    update(t: number) {
+    update(t: number, doorOpen = 0) {
+      // Park door leaves swing inward (towards +plan y) by up to 82°.
+      for (const m of leaves) m.rotation.y = -m.userData.leafSign * doorOpen * 1.43;
       if (!shader) {
         const water = scene.getObjectByName("water") as THREE.Mesh | undefined;
         const mat = water?.material as THREE.MeshPhysicalMaterial | undefined;
@@ -225,11 +237,30 @@ function materials(tex: TexSet, P: PBRSet): Record<string, THREE.Material> {
     glow: std("#ffd7ae", 0.4, { emissive: "#ffb068", emissiveIntensity: 1.3 }),
     dark: std("#1c1e22", 0.9),
     lineWhite: std("#e9e6df", 0.7),
+    // Plazuela floor: cream stone field, grey-brown borders, stainless perforated grates.
+    plaza: pbr(P.plaza, 0.7, 0.6),
+    borde: pbr(P.borde, 0.7, 0.7),
+    grate: std("#ffffff", 0.35, { map: grateTex(), metalness: 0.7 }),
     // Painted light: additive warm cards for downlight washes and lantern halos.
     wash: glowCard("wash"),
     halo: glowCard("halo"),
     pot: std("#8d4e34", 0.8),
   };
+}
+
+function grateTex() {
+  const c = document.createElement("canvas");
+  c.width = c.height = 128;
+  const g = c.getContext("2d");
+  if (!g) throw new Error("2d");
+  g.fillStyle = "#a9aaa8";
+  g.fillRect(0, 0, 128, 128);
+  g.fillStyle = "#1a1a19";
+  for (let y = 4; y < 128; y += 16) for (let x = 4; x < 128; x += 16) g.fillRect(x, y, 9, 9);
+  const map = new THREE.CanvasTexture(c);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  return map;
 }
 
 function glowCard(kind: "wash" | "halo") {
@@ -584,7 +615,11 @@ function buildStructure(put: Put) {
   for (const ring of geom.walls) put("stucco", prism(ring, 0, SLAB));
 
   // Columns of the sheet, to the underside of the slab.
-  for (const c of geom.columns) put("stucco", prism(rectRing({ x0: c[0], y0: c[1], x1: c[2], y1: c[3] }), 0, SOFFIT));
+  for (const c of geom.columns) {
+    // A column standing in a park shop opening sits just behind the continuous glass (render).
+    const inShop = c[1] < 0.05 && geom.parkOpenings.some((o) => o.kind === "store" && c[0] > o.x0 && c[2] < o.x1);
+    put("stucco", prism(rectRing({ x0: c[0], y0: inShop ? 0.12 : c[1], x1: c[2], y1: c[3] }), 0, SOFFIT));
+  }
 
   // Toilet partitions.
   for (const p of geom.partitions) put("stucco", prism(rectRing(p), 0, 2.2));
@@ -643,7 +678,7 @@ function buildStructure(put: Put) {
   // Shape Y is negated so rotateX(-90) maps plan +y onto world +Z.
   const roof = new THREE.Shape(geom.slab.map((p) => new THREE.Vector2(p[0], -p[1])));
   const hole = new THREE.Path();
-  const [hx0, hy0, hx1, hy1] = [9.95, 17.95, 21.64, 27.5];
+  const [hx0, hy0, hx1, hy1] = [VOID.x0, VOID.y0, VOID.x1, VOID.y1];
   hole.moveTo(hx0, -hy0);
   hole.lineTo(hx0, -hy1);
   hole.lineTo(hx1, -hy1);
@@ -654,15 +689,17 @@ function buildStructure(put: Put) {
   roofGeo.translate(0, 0, SOFFIT);
   roofGeo.rotateX(-Math.PI / 2);
   put("roof", roofGeo);
-  // Low parapet around the plazoleta void so the cut reads as the N+4.20 slab.
-  // In brick, like the slab band of the park front.
-  put("brick", box(hx0, SLAB, hy0, hx1, SLAB + 0.35, hy0 + 0.12));
-  put("brick", box(hx0, SLAB, hy1 - 0.12, hx1, SLAB + 0.35, hy1));
-  put("brick", box(hx0, SLAB, hy0, hx0 + 0.12, SLAB + 0.35, hy1));
-  put("brick", box(hx1 - 0.12, SLAB, hy0, hx1, SLAB + 0.35, hy1));
+  // Edge of the void over the plazuela: brick band on the slab edge (like the park front),
+  // running from just under the soffit to a low brick upstand on the N+4.20 slab.
+  put("brick", box(hx0, SOFFIT - 0.12, hy0, hx1, SLAB + 0.3, hy0 + 0.1));
+  put("brick", box(hx0, SOFFIT - 0.12, hy0 + 0.1, hx0 + 0.1, SLAB + 0.3, hy1));
+  put("brick", box(hx1 - 0.1, SOFFIT - 0.12, hy0 + 0.1, hx1, SLAB + 0.3, hy1));
+  put("concrete", box(hx0 - 0.02, SLAB + 0.3, hy0 - 0.02, hx1 + 0.02, SLAB + 0.34, hy0 + 0.14));
+  put("concrete", box(hx0 - 0.02, SLAB + 0.3, hy0 + 0.14, hx0 + 0.14, SLAB + 0.34, hy1));
+  put("concrete", box(hx1 - 0.14, SLAB + 0.3, hy0 + 0.14, hx1 + 0.02, SLAB + 0.34, hy1));
 
   // Plazoleta walls dressed like the park front: 0.9 m rustic clay plinth with a brick cap.
-  const court = [hx0, hy0, hx1, hy1];
+  const court = [COURT.x0, COURT.y0, COURT.x1, COURT.y1];
   const inside = (x: number, y: number, r: number[][]) => pointInRingLocal(x, y, r);
   for (const ring of geom.walls) {
     for (let i = 0; i < ring.length; i++) {
@@ -763,16 +800,23 @@ function vitrina(put: Put, f: { x0: number; y0: number; x1: number; y1: number; 
     along ? box(u0, h0, v0, u1, h1, v1) : box(v0, h0, u0, v1, h1, u1);
   const head = 2.95;
   const F = 0.035;
-  // Same language as the park shop fronts: one glass, thin dark frame, one vertical mullion.
-  put("frame", B(a0, 0.03, mid - 0.03, a1, 0.1, mid + 0.03));
-  put("glass", B(a0 + F, 0.1, mid - 0.008, a1 - F, head - F, mid + 0.008));
+  // Same language as the park shop fronts: brick sill with a stone coping, one glass,
+  // thin dark frame, one vertical mullion.
+  const S = 0.42;
+  put("brick", B(a0, 0.03, b0, a1, S - 0.04, b1));
+  put("concrete", B(a0, S - 0.04, b0 - 0.03, a1, S, b1 + 0.03));
+  put("frame", B(a0, S, mid - 0.03, a1, S + F, mid + 0.03));
+  put("glass", B(a0 + F, S + F, mid - 0.008, a1 - F, head - F, mid + 0.008));
   put("frame", B(a0, head - F, mid - 0.03, a1, head, mid + 0.03));
-  put("frame", B(a0, 0.03, mid - 0.03, a0 + F, head, mid + 0.03));
-  put("frame", B(a1 - F, 0.03, mid - 0.03, a1, head, mid + 0.03));
+  put("frame", B(a0, S, mid - 0.03, a0 + F, head, mid + 0.03));
+  put("frame", B(a1 - F, S, mid - 0.03, a1, head, mid + 0.03));
   put("stucco", B(a0, head, b0, a1, SOFFIT, b1));
+  // T layout like the park vitrinas: transom at 1/3 from the top, one mullion below it.
+  const T = head - (head - S) / 3;
+  put("frame", B(a0, T - 0.02, mid - 0.03, a1, T + 0.02, mid + 0.03));
   if (a1 - a0 > 1.6) {
     const u = (a0 + a1) / 2;
-    put("frame", B(u - 0.02, 0.1, mid - 0.03, u + 0.02, head, mid + 0.03));
+    put("frame", B(u - 0.02, S, mid - 0.03, u + 0.02, T, mid + 0.03));
   }
 }
 
@@ -795,14 +839,14 @@ function buildParkFront(put: Put) {
   for (const op of ops) {
     if (op.kind === "store") {
       put("stucco", box(op.x0, PARK.storeHead, 0, op.x1, SLAB, 0.15));
-      vitrina2(put, op.x0, op.x1, op.x0 > 18 ? 1.0 : 0.35);
+      vitrina2(put, op.x0, op.x1, op.x0 > 18 ? "planter" : "steps");
     } else {
       const spring = op.kind === "entry" ? PARK.entrySpring : PARK.windowSpring;
       put("stucco", extrudeZ(spandrel(op.x0, op.x1, spring, SLAB), 0, 0.15));
       // Soldier ring around the arch AND down both jambs to the base (renders).
       const base = op.kind === "window" && op.x0 < 15 ? PARK.sill : 0.0;
       brickRing(put, op.x0, op.x1, spring, RING, faceY - 0.035, faceY + 0.01, base);
-      if (base > 0) put("zocalo", box(op.x0, 0, faceY - 0.03, op.x1, base - 0.04, 0.15));
+      if (base > 0) put("brick", box(op.x0, 0, faceY - 0.03, op.x1, base - 0.04, 0.15));
       if (op.kind === "window") {
         archWindow(put, op.x0, op.x1, spring, base);
       } else {
@@ -819,7 +863,13 @@ function buildParkFront(put: Put) {
     cur = op.x1 + (op.kind === "store" ? 0 : RING);
   }
   if (X1 - cur > 0.05) piers.push([cur, X1]);
-  for (const [a, b] of piers) put("zocalo", box(a, 0, faceY - 0.03, b, PARK.plinth, faceY + 0.01));
+  // Continuous brick base along the bottom (render frontal), stone coping; laja above it on
+  // the two outer corner piers only.
+  piers.forEach(([a, b], k) => {
+    put("brick", box(a, 0, faceY - 0.03, b, PARK.sill - 0.04, faceY + 0.01));
+    put("concrete", box(a, PARK.sill - 0.04, faceY - 0.05, b, PARK.sill, faceY + 0.01));
+    if (k === 0 || k === piers.length - 1) put("zocalo", box(a, PARK.sill, faceY - 0.03, b, PARK.plinth, faceY + 0.01));
+  });
 
   // N+4.20 slab: white soffit cantilevering 0.75 m over the shop fronts with downlights
   // washing the wall, and the brick band on the slab edge (renders). Nothing above the slab:
@@ -840,11 +890,18 @@ function buildParkFront(put: Put) {
   // the narrow pier at the right of the first shop (renders (2) and (3)).
   const entry = ops.find((o) => o.kind === "entry");
   const wins = ops.filter((o) => o.kind === "window").sort((a, b) => a.x0 - b.x0);
-  const lanternX: number[] = [];
-  if (entry) lanternX.push(entry.x0 - RING - 0.22, entry.x1 + RING + 0.22);
-  if (wins[0]) lanternX.push(wins[0].x1 + RING + 0.18);
-  if (wins[1]) lanternX.push(wins[1].x0 - RING - 0.18);
-  for (const x of lanternX) wallLantern(put, x, 2.45, faceY);
+  // Pots with palms on the narrow piers flanking the door and the vitrinas, a black lantern
+  // above each pot (render frontal).
+  const stx = ops.filter((o) => o.kind === "store").sort((p, q) => p.x0 - q.x0);
+  const potX: number[] = [];
+  if (wins[0] && stx[0]) potX.push((wins[0].x1 + RING + stx[0].x0) / 2);
+  if (stx[0] && entry) potX.push((stx[0].x1 + entry.x0 - RING) / 2);
+  if (entry && stx[1]) potX.push((entry.x1 + RING + stx[1].x0) / 2);
+  if (stx.length > 1 && wins[1]) potX.push((stx[stx.length - 1].x1 + wins[1].x0 - RING) / 2);
+  for (const x of potX) {
+    wallLantern(put, x, 2.45, faceY);
+    pottedPalm(put, x, -0.5);
+  }
 
   // Shop-number plates beside each shop front.
   const stores = ops.filter((o) => o.kind === "store").sort((a, b) => a.x0 - b.x0);
@@ -854,7 +911,7 @@ function buildParkFront(put: Put) {
   ];
   ["101", "102"].forEach((id, i) => {
     const x = plateX[i];
-    if (x !== null) pending.push(numberPlate(id, x, 1.45, faceY - 0.035));
+    if (x !== null) pending.push(numberPlate(id, x, 1.8, faceY - 0.035));
   });
 
   // Andén at +0.03 (1.81 m to the VIAS line) ending in a brick-faced plinth with a cream
@@ -866,11 +923,9 @@ function buildParkFront(put: Put) {
 
   // Low brick planters at the sides of the shop fronts and under the left arched window;
   // cream bowls with palms flanking the entry and the arched door (renders).
-  if (wins[0]) brickPlanter(put, X0 + 0.15, wins[0].x1 + RING + 0.05, -0.95, faceY - 0.05, true);
-  if (stores[1]) brickPlanter(put, stores[1].x0 + 0.05, stores[1].x0 + 0.85, -0.85, faceY - 0.05, true);
-  if (stores[1]) brickPlanter(put, stores[1].x1 - 0.85, stores[1].x1 - 0.05, -0.85, faceY - 0.05, true);
-  if (entry) for (const x of [entry.x0 - RING - 0.45, entry.x1 + RING + 0.45]) pottedPalm(put, x, -0.55);
-  if (wins[1]) pottedPalm(put, wins[1].x0 - RING - 0.55, -0.6);
+  if (wins[0]) brickPlanter(put, X0 + 0.15, wins[0].x1 - 0.1, -0.95, faceY - 0.05, true);
+  // Right shop: low brick planter with dense shrubs right in front of the glass (render frontal).
+  if (stores[1]) brickPlanter(put, stores[1].x0 + 0.1, stores[1].x1 - 0.1, -0.8, faceY - 0.04, true, true);
 }
 
 /**
@@ -897,7 +952,7 @@ function lightCard(put: Put, kind: "wash" | "halo", u: number, yc: number, plane
 }
 
 /** One tall glass on a brick sill with a cream coping, a single vertical mullion, two steps. */
-function vitrina2(put: Put, x0: number, x1: number, inset: number) {
+function vitrina2(put: Put, x0: number, x1: number, front: "steps" | "planter") {
   const y = 0.075;
   const H = PARK.storeHead - 0.3;
   const S = PARK.sill;
@@ -910,59 +965,73 @@ function vitrina2(put: Put, x0: number, x1: number, inset: number) {
   put("frame", box(x1 - F, S, y - 0.03, x1, H, y + 0.03));
   put("frame", box(x0, S, y - 0.03, x1, S + F, y + 0.03));
   put("frame", box(x0, H - F, y - 0.03, x1, H, y + 0.03));
-  const m = x0 + (x1 - x0) * 0.56;
-  put("frame", box(m - 0.02, S, y - 0.03, m + 0.02, H, y + 0.03));
-  // Two steps up to the sill, cream treads on brick risers (render (3)).
-  const a = x0 + inset;
-  const b = x1 - inset;
-  for (const [h, d] of [[0.15, 0.62], [0.3, 0.31]] as const) {
-    put("brick", box(a, 0.0, -d, b, h - 0.03, -0.03));
-    put("concrete", box(a - 0.02, h - 0.03, -d - 0.02, b + 0.02, h, -0.03));
+  // T layout of the render: full-width transom at 1/3 from the top (fixed upper pane), the
+  // lower two thirds split by one vertical mullion in the centre.
+  const T = H - (H - S) / 3;
+  put("frame", box(x0, T - 0.02, y - 0.03, x1, T + 0.02, y + 0.03));
+  const m = (x0 + x1) / 2;
+  if (x1 - x0 > 2.4) put("frame", box(m - 0.02, S, y - 0.03, m + 0.02, T, y + 0.03));
+  if (front === "steps") {
+    // Two steps up to the sill, cream treads on brick risers.
+    const a = x0 + 0.35;
+    const b = x1 - 0.35;
+    for (const [h, d] of [[0.15, 0.62], [0.3, 0.31]] as const) {
+      put("brick", box(a, 0.0, -d, b, h - 0.03, -0.03));
+      put("concrete", box(a - 0.02, h - 0.03, -d - 0.02, b + 0.02, h, -0.03));
+    }
   }
 }
 
-/** Open entry arch: vestibule to the inner door, solid wood arched door (render (3)). */
+/** Hinges of the two park-door leaves (plan x, plan y); the leaves are animated meshes. */
+const DOOR_HINGES: Record<string, [number, number, number]> = {};
+
+/**
+ * Entry arch: recessed vestibule with a light stone floor and threshold, and at the inner
+ * door line a pair of warm wood leaves, each with a tall glass panel, under a fixed arched
+ * wood tympanum (render frontal). Closed by default; main.ts opens them as you approach.
+ */
 function entryVestibule(put: Put, x0: number, x1: number, spring: number) {
   const cx = (x0 + x1) / 2;
   const back = 1.75;
   put("concrete", box(x0, 0.0, -0.02, x1, 0.045, back));
-  // Inner wall with an arched opening of the same width, leaves open against the jambs.
+  put("plaza", box(x0 + 0.05, 0.045, back - 0.02, x1 - 0.05, 0.055, back + 0.17)); // threshold
   put("stucco", extrudeZ(spandrel(x0, x1, spring, SOFFIT), back, back + 0.15));
-  put("wood", extrudeZ(archSurround(x0 + 0.02, x1 - 0.02, spring, 0.08, 0.0), back - 0.02, back + 0.05, 20));
-  const leaf = (x1 - x0 - 0.2) / 2;
-  const r = (x1 - x0) / 2 - 0.1;
-  for (const side of [-1, 1]) {
-    // Solid plank leaves with a quarter-arch head, swung open against the vestibule walls.
-    const k = -side; // left leaf grows +x from its hinge, right leaf grows -x
-    const sh = new THREE.Shape();
-    sh.moveTo(0, 0.02);
-    sh.lineTo(k * leaf, 0.02);
-    sh.lineTo(k * leaf, spring);
-    for (let i = 0; i <= 10; i++) {
-      const t = (i / 10) * (Math.PI / 2);
-      sh.lineTo(k * (leaf - r + r * Math.cos(t)), spring + r * Math.sin(t));
-    }
-    sh.lineTo(0, spring + r * 0.98);
-    sh.lineTo(0, 0.02);
-    const geo = extrudeZ(sh, -0.025, 0.025, 10);
-    geo.rotateY(-side * Math.PI / 2);
-    geo.translate(side < 0 ? x0 + 0.06 : x1 - 0.06, 0, back - 0.05);
-    put("wood", geo);
+  put("wood", extrudeZ(archSurround(x0 + 0.06, x1 - 0.06, spring, 0.06, 0.0), back - 0.03, back + 0.08, 20));
+  // fixed tympanum over the leaves: wood with a thin bar at the spring
+  put("wood", extrudeZ(archShape(x0 + 0.06, x1 - 0.06, spring, spring), back + 0.0, back + 0.05, 20));
+  put("woodDark", box(x0 + 0.06, spring - 0.03, back - 0.01, x1 - 0.06, spring + 0.03, back + 0.06));
+  const leaf = (x1 - x0 - 0.12) / 2;
+  const hz = back + 0.025;
+  DOOR_HINGES.leafL = [x0 + 0.06, hz, 1];
+  DOOR_HINGES.leafR = [x1 - 0.06, hz, -1];
+  for (const [name, k] of [["leafL", 1], ["leafR", -1]] as const) {
+    const X = (a: number, b: number) => [Math.min(k * a, k * b), Math.max(k * a, k * b)] as const;
+    const P = (mat: string, a: number, y0: number, b: number, y1: number, d = 0.025) => {
+      const [u0, u1] = X(a, b);
+      put(`${name}:${mat}`, box(u0, y0, -d, u1, y1, d));
+    };
+    const top = spring - 0.03;
+    P("wood", 0, 0.02, 0.13, top); // hinge stile
+    P("wood", leaf - 0.11, 0.02, leaf, top); // meeting stile
+    P("wood", 0.13, 0.02, leaf - 0.11, 0.3); // bottom rail
+    P("wood", 0.13, top - 0.16, leaf - 0.11, top); // top rail
+    P("glass", 0.13, 0.3, leaf - 0.11, top - 0.16, 0.008);
+    P("woodDark", leaf - 0.16, 1.0, leaf - 0.13, 1.25, 0.05); // pull handle
   }
   put("lamp", box(cx - 0.12, SOFFIT - 0.05, 0.8, cx + 0.12, SOFFIT, 1.0));
   put("glow", box(cx - 0.09, SOFFIT - 0.09, 0.83, cx + 0.09, SOFFIT - 0.05, 0.97));
 }
 
 /** Low brick planter with a cream coping, filled with shrubs (flowering ones in front). */
-function brickPlanter(put: Put, x0: number, x1: number, z0: number, z1: number, flowers: boolean) {
+function brickPlanter(put: Put, x0: number, x1: number, z0: number, z1: number, flowers: boolean, dense = false) {
   put("brick", box(x0, 0.0, z0, x1, 0.4, z1));
   put("concrete", box(x0 - 0.02, 0.4, z0 - 0.02, x1 + 0.02, 0.44, z1 + 0.02));
   put("soil", box(x0 + 0.08, 0.44, z0 + 0.08, x1 - 0.08, 0.45, z1 - 0.08));
-  const n = Math.max(2, Math.round((x1 - x0) / 0.42));
+  const n = Math.max(2, Math.round((x1 - x0) / (dense ? 0.3 : 0.42)));
   for (let i = 0; i < n; i++) {
     const x = x0 + 0.2 + ((x1 - x0 - 0.4) * (i + 0.5)) / n;
     const z = (z0 + z1) / 2 + 0.08 * Math.sin(i * 2.1);
-    shrub(put, x, z, 0.44, 0.27, 0.5 + 0.12 * Math.abs(Math.sin(i * 1.7)), flowers && i % 2 === 0, i * 13 + Math.round(x * 10));
+    shrub(put, x, z, 0.44, dense ? 0.3 : 0.27, (dense ? 0.42 : 0.5) + 0.12 * Math.abs(Math.sin(i * 1.7)), flowers && i % 2 === 0, i * 13 + Math.round(x * 10));
   }
 }
 
@@ -1206,71 +1275,300 @@ function buildStair(put: Put) {
 }
 
 
-function buildDressing(put: Put) {
-  // Ground under the whole plate (patio west of 101 and the strips outside the slab outline).
-  put("stone", box(-0.02, -0.06, -0.02, W + 0.02, 0.0, D + 0.02));
+/** Put wrapper that rotates geometry about Y (plan frame) and moves it to (x, z). */
+function placed(put: Put, x: number, z: number, angle: number): Put {
+  return (n, g) => {
+    g.rotateY(angle);
+    g.translate(x, 0, z);
+    put(n, g);
+  };
+}
 
-  // Plazoleta: square fountain of the sheet (2.90 m basin, 1.76 m bowl).
-  const [fx, fz] = geom.landmarks.fuente;
-  put("stone", box(fx - 1.45, 0.03, fz - 1.45, fx + 1.45, 0.42, fz - 1.3));
-  put("stone", box(fx - 1.45, 0.03, fz + 1.3, fx + 1.45, 0.42, fz + 1.45));
-  put("stone", box(fx - 1.45, 0.03, fz - 1.3, fx - 1.3, 0.42, fz + 1.3));
-  put("stone", box(fx + 1.3, 0.03, fz - 1.3, fx + 1.45, 0.42, fz + 1.3));
-  put("stone", box(fx - 1.3, 0.03, fz - 1.3, fx + 1.3, 0.12, fz + 1.3));
-  put("stone", box(fx - 0.88, 0.12, fz - 0.88, fx + 0.88, 0.7, fz + 0.88));
-  put("stone", box(fx - 0.2, 0.7, fz - 0.2, fx + 0.2, 0.95, fz + 0.2));
-  const waterMat = new THREE.MeshPhysicalMaterial({
-    color: "#6ea8b2",
-    roughness: 0.08,
-    transmission: 0.55,
-    thickness: 0.2,
-    transparent: true,
-  });
-  const water = new THREE.PlaneGeometry(2.6, 2.6, 16, 16);
+/** Coach lantern on any vertical face; (nx, nz) is the outward normal in plan (z = plan y). */
+function lanternAt(put: Put, x: number, y: number, z: number, nx: number, nz: number) {
+  wallLantern(placed(put, x, z, Math.atan2(-nx, -nz)), 0, y, 0, -1);
+}
+
+/** Chair whose back faces away from the table; angle 0 = back towards +z. */
+function chairAt(put: Put, x: number, z: number, angle: number) {
+  const p = placed(put, x, z, angle);
+  p("woodDark", box(-0.21, 0.46, -0.2, 0.21, 0.5, 0.2));
+  for (let i = 0; i < 4; i++) p("woodDark", box(-0.2, 0.56 + i * 0.1, 0.17, 0.2, 0.62 + i * 0.1, 0.2));
+  for (const [dx, dz] of [[-0.18, -0.17], [0.18, -0.17], [-0.18, 0.17], [0.18, 0.17]]) {
+    p("lamp", box(dx - 0.012, 0.045, dz - 0.012, dx + 0.012, dz > 0 ? 0.98 : 0.46, dz + 0.012));
+  }
+}
+
+/** Soffit downlight in a covered area: disc in the ceiling and a warm pool on the floor. */
+function ceilingLight(put: Put, x: number, z: number) {
+  const disc = new THREE.CylinderGeometry(0.075, 0.075, 0.015, 18);
+  disc.translate(x, SOFFIT - 0.008, z);
+  put("glow", disc);
+  const ring = new THREE.TorusGeometry(0.085, 0.008, 4, 18);
+  ring.rotateX(Math.PI / 2);
+  ring.translate(x, SOFFIT - 0.012, z);
+  put("frame", ring);
+  const pool = new THREE.PlaneGeometry(1.9, 1.9);
+  pool.rotateX(-Math.PI / 2);
+  pool.translate(x, 0.052, z);
+  pool.userData.uvDone = true;
+  put("halo", pool);
+}
+
+/** Linear drainage channel with a slotted stainless grate, along x or y. */
+function grate(put: Put, a: number, b: number, at: number, axis: "x" | "y", w = 0.16) {
+  const g = axis === "x" ? box(a, 0.03, at - w / 2, b, 0.047, at + w / 2) : box(at - w / 2, 0.03, a, at + w / 2, 0.047, b);
+  put("grate", g);
+}
+
+function floorBand(put: Put, x0: number, y0: number, x1: number, y1: number, mat = "borde") {
+  if (x1 - x0 < 0.01 || y1 - y0 < 0.01) return;
+  put(mat, box(x0, 0.03, y0, x1, mat === "borde" ? 0.048 : 0.046, y1));
+}
+
+/** Plants of a planter bed: palms, ferns and flowering shrubs mixed along its length. */
+function plantBed(put: Put, r: { x0: number; y0: number; x1: number; y1: number }, top: number, seed: number) {
+  const along = r.x1 - r.x0 >= r.y1 - r.y0;
+  const len = along ? r.x1 - r.x0 : r.y1 - r.y0;
+  const n = Math.max(2, Math.round(len / 0.45));
+  for (let i = 0; i < n; i++) {
+    const t = (i + 0.5) / n;
+    const x = along ? r.x0 + t * (r.x1 - r.x0) : (r.x0 + r.x1) / 2;
+    const z = along ? (r.y0 + r.y1) / 2 : r.y0 + t * (r.y1 - r.y0);
+    const k = (i + seed) % 4;
+    if (k === 0) palmFronds(put, x, z, top, 0.9, seed + i);
+    else if (k === 2) palmFronds(put, x, z, top, 0.5, seed + i, true);
+    else shrub(put, x, z, top, 0.24, 0.55, k === 3, seed * 7 + i);
+  }
+}
+
+/** Areca palm (tall) or fern (low, drooping) of bent frond cards, no pot. */
+function palmFronds(put: Put, x: number, z: number, y0: number, size: number, seed: number, fern = false) {
+  const fronds = fern ? 12 : 11;
+  for (let i = 0; i < fronds; i++) {
+    const a = (i / fronds) * Math.PI * 2 + seed * 0.7 + 0.4 * Math.sin(i * 3.7);
+    const L = size * (0.75 + 0.3 * Math.abs(Math.sin(i * 2.3 + seed)));
+    const e0 = fern ? 0.75 + 0.25 * Math.cos(i * 1.9) : 1.2 + 0.25 * Math.cos(i * 1.9);
+    const g = new THREE.PlaneGeometry(fern ? 0.22 : 0.3, L, 1, 8);
+    const p = g.attributes.position as THREE.BufferAttribute;
+    for (let k = 0; k < p.count; k++) {
+      const lx = p.getX(k);
+      const s = p.getY(k) + L / 2;
+      let yy = 0;
+      let zz = 0;
+      for (let q = 0; q < 8; q++) {
+        const sq = (s * (q + 0.5)) / 8;
+        const th = e0 - (fern ? 1.9 : 1.5) * (sq / L) * (sq / L);
+        yy += Math.sin(th) * (s / 8);
+        zz += Math.cos(th) * (s / 8);
+      }
+      p.setXYZ(k, lx * (1 - 0.45 * (s / L)), yy, zz);
+    }
+    g.rotateY(a);
+    g.translate(x, y0 + (fern ? 0.02 : 0.15), z);
+    g.userData.uvDone = true;
+    put("frond", g);
+  }
+  if (!fern) put("trunk", new THREE.CylinderGeometry(0.025, 0.035, 0.2, 6).translate(x, y0 + 0.08, z));
+}
+
+/**
+ * Plazuela of Nivel 1 (AR_02 layout, render language): cream stone floor in running bond with
+ * grey-brown borders, a drainage channel under the drip line of the void, the fountain on its
+ * stone ring, the deck, L bench and fountain bench, brick planters with palms, ferns and
+ * flowering shrubs, café tables, lanterns on the columns, downlights in the covered gallery and
+ * the passage, shop-number plates over every vitrina.
+ */
+function buildPlazuela(put: Put) {
+  const V = VOID;
+  const C = COURT;
+  // Field paving.
+  for (const r of [C, PASSAGE, ...CORE_STRIPS]) put("plaza", box(r.x0, 0.03, r.y0, r.x1, 0.045, r.y1));
+  // Borders along the gallery walls/vitrinas and the passage sides.
+  const B = 0.3;
+  floorBand(put, C.x0, C.y0, C.x1, C.y0 + B);
+  floorBand(put, C.x0, C.y1 - B, C.x1, C.y1);
+  floorBand(put, C.x0, C.y0, C.x0 + B, C.y1);
+  floorBand(put, C.x1 - B, C.y0, C.x1, C.y1);
+  floorBand(put, PASSAGE.x0, PASSAGE.y0, PASSAGE.x0 + B, C.y0);
+  floorBand(put, PASSAGE.x1 - B, PASSAGE.y0, PASSAGE.x1, C.y0);
+  // Cross bands in the passage every 3 m (one per column bay).
+  for (let y = 4.5; y < C.y0 - 1; y += 3.0) floorBand(put, PASSAGE.x0 + B, y, PASSAGE.x1 - B, y + 0.15);
+  // Drip line of the void: linear grate on the edge, a border inside it (not against the core).
+  grate(put, V.x0, V.x1, V.y0, "x");
+  grate(put, V.y0, V.y1, V.x0, "y");
+  grate(put, V.y0, V.y1, V.x1, "y");
+  floorBand(put, V.x0 + 0.08, V.y0 + 0.08, V.x1 - 0.08, V.y0 + 0.38);
+  floorBand(put, V.x0 + 0.08, V.y0 + 0.38, V.x0 + 0.38, V.y1 - B);
+  floorBand(put, V.x1 - 0.38, V.y0 + 0.38, V.x1 - 0.08, V.y1 - B);
+  // Point drains at the inner corners of the void.
+  for (const [x, y] of [[V.x0 + 0.6, V.y0 + 0.6], [V.x1 - 0.6, V.y0 + 0.6], [V.x0 + 0.6, V.y1 - 0.6], [V.x1 - 0.6, V.y1 - 0.6]]) {
+    put("grate", box(x - 0.15, 0.03, y - 0.15, x + 0.15, 0.049, y + 0.15));
+  }
+
+  // Fountain: grey-brown ring on the floor, laja-clad basin with a stone coping, inner bowl
+  // in brick with a coping, spout and water.
+  const F = FOUNTAIN;
+  const o = F.outer;
+  floorBand(put, F.cx - o - 0.3, F.cy - o - 0.3, F.cx + o + 0.3, F.cy + o + 0.3);
+  // axial bands from the ring to the void border (frame of the plaza)
+  floorBand(put, F.cx - 0.15, V.y0 + 0.38, F.cx + 0.15, F.cy - o - 0.3);
+  floorBand(put, V.x0 + 0.38, F.cy - 0.15, F.cx - o - 0.3, F.cy + 0.15);
+  floorBand(put, F.cx + o + 0.3, F.cy - 0.15, V.x1 - 0.38, F.cy + 0.15);
+  const W2 = 0.2;
+  for (const [x0, y0, x1, y1] of [
+    [F.cx - o, F.cy - o, F.cx + o, F.cy - o + W2],
+    [F.cx - o, F.cy + o - W2, F.cx + o, F.cy + o],
+    [F.cx - o, F.cy - o + W2, F.cx - o + W2, F.cy + o - W2],
+    [F.cx + o - W2, F.cy - o + W2, F.cx + o, F.cy + o - W2],
+  ]) {
+    put("zocalo", box(x0, 0.03, y0, x1, 0.42, y1));
+  }
+  put("concrete", box(F.cx - o - 0.04, 0.42, F.cy - o - 0.04, F.cx + o + 0.04, 0.48, F.cy - o + W2 + 0.02));
+  put("concrete", box(F.cx - o - 0.04, 0.42, F.cy + o - W2 - 0.02, F.cx + o + 0.04, 0.48, F.cy + o + 0.04));
+  put("concrete", box(F.cx - o - 0.04, 0.42, F.cy - o + W2 + 0.02, F.cx - o + W2 + 0.02, 0.48, F.cy + o - W2 - 0.02));
+  put("concrete", box(F.cx + o - W2 - 0.02, 0.42, F.cy - o + W2 + 0.02, F.cx + o + 0.04, 0.48, F.cy + o - W2 - 0.02));
+  put("dark", box(F.cx - o + W2, 0.03, F.cy - o + W2, F.cx + o - W2, 0.1, F.cy + o - W2));
+  const i = F.inner;
+  put("brick", box(F.cx - i, 0.1, F.cy - i, F.cx + i, 0.74, F.cy + i));
+  put("concrete", box(F.cx - i - 0.04, 0.74, F.cy - i - 0.04, F.cx + i + 0.04, 0.8, F.cy + i + 0.04));
+  put("zocalo", box(F.cx - 0.16, 0.8, F.cy - 0.16, F.cx + 0.16, 1.05, F.cy + 0.16));
+  put("concrete", box(F.cx - 0.2, 1.05, F.cy - 0.2, F.cx + 0.2, 1.09, F.cy + 0.2));
+  const waterMat = new THREE.MeshPhysicalMaterial({ color: "#5d8f97", roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.82 });
+  const water = new THREE.PlaneGeometry(2 * (o - W2), 2 * (o - W2), 16, 16);
   water.rotateX(-Math.PI / 2);
   const waterMesh = new THREE.Mesh(water, waterMat);
   waterMesh.name = "water";
-  waterMesh.position.set(fx, 0.34, fz);
+  waterMesh.position.set(F.cx, 0.36, F.cy);
   pending.push(waterMesh);
-  const bowl = new THREE.PlaneGeometry(1.6, 1.6);
+  const bowl = new THREE.PlaneGeometry(2 * i - 0.12, 2 * i - 0.12);
   bowl.rotateX(-Math.PI / 2);
   const bowlMesh = new THREE.Mesh(bowl, waterMat);
-  bowlMesh.position.set(fx, 0.71, fz);
+  bowlMesh.position.set(F.cx, 0.77, F.cy);
   pending.push(bowlMesh);
-  const jet = new THREE.CylinderGeometry(0.035, 0.06, 0.7, 8);
-  jet.translate(0, 0.35, 0);
-  const jetMesh = new THREE.Mesh(jet, new THREE.MeshPhysicalMaterial({ color: "#d5eef2", transparent: true, opacity: 0.55, roughness: 0.15 }));
+  const jet = new THREE.CylinderGeometry(0.02, 0.05, 0.55, 10);
+  jet.translate(0, 0.275, 0);
+  const jetMesh = new THREE.Mesh(jet, new THREE.MeshPhysicalMaterial({ color: "#e4f4f6", transparent: true, opacity: 0.5, roughness: 0.1 }));
   jetMesh.name = "jet";
-  jetMesh.position.set(fx, 0.95, fz);
+  jetMesh.position.set(F.cx, 1.09, F.cy);
   pending.push(jetMesh);
-
-  // Tables of the sheet, four chairs each.
-  for (const [tx, tz] of [
-    [13.03, 25.7],
-    [16.78, 26.4],
-    [19.17, 26.4],
-    [13.03, 22.88],
-    [19.27, 23.55],
-    [17.84, 21.06],
-    [13.89, 20.33],
-  ] as Array<[number, number]>) {
-    const top = new THREE.CylinderGeometry(0.42, 0.42, 0.04, 20);
-    top.translate(tx, 0.76, tz);
-    put("wood", top);
-    put("metal", box(tx - 0.03, 0.06, tz - 0.03, tx + 0.03, 0.74, tz + 0.03));
-    put("metal", box(tx - 0.25, 0.06, tz - 0.25, tx + 0.25, 0.08, tz + 0.25));
-    chair(put, tx - 0.72, tz);
-    chair(put, tx + 0.72, tz);
+  // underwater warm light at the bowl rim (painted)
+  for (const [dx, dz] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+    put("glow", box(F.cx + dx * (i + 0.05) - 0.04, 0.12, F.cy + dz * (i + 0.05) - 0.04, F.cx + dx * (i + 0.05) + 0.04, 0.14, F.cy + dz * (i + 0.05) + 0.04));
   }
-  // Deck and planter strip on the west side of the plazoleta (rectangle of the sheet).
-  put("wood", box(12.01, 0.03, 21.64, 13.71, 0.09, 26.63));
-  put("pot", box(10.95, 0.03, 21.4, 11.45, 0.5, 26.9));
-  put("soil", box(11.0, 0.5, 21.45, 11.4, 0.54, 26.85));
-  for (let z = 21.7; z < 26.8; z += 0.45) shrub(put, 11.2, z, 0.54, 0.24, 0.55, Math.round(z * 2) % 3 === 0, Math.round(z * 7));
-  planter(put, 15.7, 26.6, 0.35);
-  planter(put, 20.6, 24.4, 0.35);
-  planter(put, 11.3, 19.4, 0.4);
-  planter(put, 20.8, 19.0, 0.4);
+
+  // Deck: cedar planks on a laja kerb.
+  const Dk = DECK;
+  put("zocalo", box(Dk.x0, 0.03, Dk.y0, Dk.x1, 0.1, Dk.y1));
+  for (let x = Dk.x0 + 0.02; x < Dk.x1 - 0.05; x += 0.145) put("wood", box(x, 0.1, Dk.y0 + 0.02, Math.min(Dk.x1 - 0.02, x + 0.13), 0.13, Dk.y1 - 0.02));
+
+  // Benches: laja base, cedar slats, rounded front edge.
+  for (const b of BENCHES) {
+    put("zocalo", box(b.x0 + 0.04, 0.03, b.y0 + 0.04, b.x1 - 0.04, 0.4, b.y1 - 0.04));
+    const along = b.x1 - b.x0 >= b.y1 - b.y0;
+    const n = 5;
+    for (let k = 0; k < n; k++) {
+      const t0 = k / n;
+      const t1 = (k + 0.82) / n;
+      if (along) put("wood", box(b.x0, 0.4, b.y0 + (b.y1 - b.y0) * t0, b.x1, 0.46, b.y0 + (b.y1 - b.y0) * t1));
+      else put("wood", box(b.x0 + (b.x1 - b.x0) * t0, 0.4, b.y0, b.x0 + (b.x1 - b.x0) * t1, 0.46, b.y1));
+    }
+  }
+
+  // Planters: brick, stone coping, planted.
+  PLANTERS.forEach((p, k) => {
+    put("brick", box(p.x0, 0.03, p.y0, p.x1, 0.52, p.y1));
+    put("concrete", box(p.x0 - 0.03, 0.52, p.y0 - 0.03, p.x1 + 0.03, 0.57, p.y1 + 0.03));
+    put("soil", box(p.x0 + 0.06, 0.52, p.y0 + 0.06, p.x1 - 0.06, 0.575, p.y1 - 0.06));
+    plantBed(put, { x0: p.x0 + 0.1, y0: p.y0 + 0.1, x1: p.x1 - 0.1, y1: p.y1 - 0.1 }, 0.56, k * 3 + 1);
+  });
+  // Cream bowls with palms at the passage mouth and at the stair door (render language).
+  pottedPalm(put, PASSAGE.x0 + 0.55, C.y0 + 0.55);
+  pottedPalm(put, PASSAGE.x1 - 0.55, C.y0 + 0.75);
+  pottedPalm(put, 10.6, 27.0);
+
+  // Café tables: stone top on a black pedestal, cedar-and-iron chairs.
+  for (const t of TABLES) {
+    const top = new THREE.CylinderGeometry(0.4, 0.4, 0.035, 28);
+    top.translate(t.x, 0.76, t.y);
+    put("concrete", top);
+    put("lamp", new THREE.CylinderGeometry(0.03, 0.03, 0.7, 10).translate(t.x, 0.41, t.y));
+    put("lamp", new THREE.CylinderGeometry(0.24, 0.26, 0.025, 20).translate(t.x, 0.06, t.y));
+    const sides: Record<string, [number, number, number]> = { N: [0, 0.68, 0], S: [0, -0.68, Math.PI], E: [0.68, 0, Math.PI / 2], W: [-0.68, 0, -Math.PI / 2] };
+    for (const c of t.chairs) {
+      const [dx, dy, a] = sides[c];
+      chairAt(put, t.x + dx, t.y + dy, a);
+    }
+  }
+
+  // Lanterns on the columns that face the plazuela and flanking the lift doors.
+  const faceOf = (cx: number, cy: number) => {
+    const c = geom.columns.find((q) => Math.abs((q[0] + q[2]) / 2 - cx) < 0.1 && Math.abs((q[1] + q[3]) / 2 - cy) < 0.1);
+    return c;
+  };
+  for (const [cx, cy, nx, ny] of [
+    [15.79, 17.76, 0, 1],
+    [21.64, 17.76, 0, 1],
+    [10.21, 18.06, 0, 1],
+    [21.63, 24.11, -1, 0],
+    [9.94, 24.33, 1, 0],
+  ] as Array<[number, number, number, number]>) {
+    const c = faceOf(cx, cy);
+    if (!c) continue;
+    const x = nx > 0 ? c[2] : nx < 0 ? c[0] : (c[0] + c[2]) / 2;
+    const y = ny > 0 ? c[3] : ny < 0 ? c[1] : (c[1] + c[3]) / 2;
+    lanternAt(put, x, 2.45, y, nx, ny);
+  }
+  for (const x of [15.95, 18.18, 20.4]) lanternAt(put, x, 2.45, 27.5, 0, -1);
+
+  // Downlights in the covered gallery and along the passage.
+  for (let y = C.y0 + 1.2; y < C.y1 - 0.5; y += 2.4) ceilingLight(put, (C.x0 + V.x0) / 2, y);
+  for (let y = C.y0 + 1.2; y < C.y1 - 0.5; y += 2.4) ceilingLight(put, (V.x1 + C.x1) / 2, y);
+  for (let x = C.x0 + 2.6; x < C.x1 - 1.5; x += 2.4) ceilingLight(put, x, (C.y0 + V.y0) / 2);
+  for (let y = PASSAGE.y0 + 1.4; y < C.y0 - 0.6; y += 2.5) ceilingLight(put, (PASSAGE.x0 + PASSAGE.x1) / 2, y);
+  for (const s of CORE_STRIPS) ceilingLight(put, (s.x0 + s.x1) / 2, (s.y0 + s.y1) / 2);
+
+  // Waste chutes (shut de basura): stainless access hatches on their corridor face.
+  for (const x of [23.513, 24.363]) {
+    put("metal", box(x - 0.25, 0.9, 25.06, x + 0.25, 1.55, 25.08));
+    put("frame", box(x - 0.28, 0.87, 25.055, x + 0.28, 1.58, 25.065));
+  }
+}
+
+/** Bronze number plate over a vitrina; (nx, ny) outward normal in plan. */
+function platesForRooms() {
+  const out: THREE.Object3D[] = [];
+  for (const room of geom.rooms) {
+    if (room.id === "101" || room.id === "102") continue;
+    let best: { f: (typeof geom.fronts)[number]; nx: number; ny: number; len: number } | null = null;
+    for (const f of geom.fronts) {
+      if ((f as { edge?: string }).edge) continue;
+      const along = f.axis === "x";
+      const len = along ? f.x1 - f.x0 : f.y1 - f.y0;
+      const mx = (f.x0 + f.x1) / 2;
+      const my = (f.y0 + f.y1) / 2;
+      for (const sg of [-1, 1]) {
+        const nx = along ? 0 : sg;
+        const ny = along ? sg : 0;
+        const inRoom = pointInRingLocal(mx - nx * 0.3, my - ny * 0.3, room.polygon);
+        const outside = !geom.rooms.some((r) => pointInRingLocal(mx + nx * 0.3, my + ny * 0.3, r.polygon));
+        if (inRoom && outside && (!best || len > best.len)) best = { f, nx, ny, len };
+      }
+    }
+    if (!best) continue;
+    const { f, nx, ny } = best;
+    const x = (f.x0 + f.x1) / 2 + nx * 0.09;
+    const y = (f.y0 + f.y1) / 2 + ny * 0.09;
+    const plate = numberPlate(room.id, nx ? (nx > 0 ? f.x1 : f.x0) + nx * 0.012 : x, 3.3, ny ? (ny > 0 ? f.y1 : f.y0) + ny * 0.012 : y);
+    plate.rotation.y = Math.atan2(nx, ny);
+    out.push(plate);
+  }
+  return out;
+}
+
+function buildDressing(put: Put) {
+  // Ground under the whole plate (patio west of 101 and the strips outside the slab outline).
+  put("stone", box(-0.02, -0.06, -0.02, W + 0.02, 0.0, D + 0.02));
 
   // Park street as in the renders: dark asphalt right at the andén plinth, a brick gutter
   // line along the curb and a white edge line. No furniture, trees or cars (none in the renders).
@@ -1281,20 +1579,6 @@ function buildDressing(put: Put) {
   put("asphalt", box(W + 2.8, -0.05, -6, W + 10, 0.0, D + 3));
   put("paver", box(-2.6, -0.9, 8, -0.15, -0.84, D - 1));
   put("asphalt", box(-11, -0.92, 8, -2.6, -0.86, D));
-}
-
-function chair(put: Put, x: number, z: number, y = 0.03) {
-  put("woodDark", box(x - 0.2, y + 0.43, z - 0.2, x + 0.2, y + 0.47, z + 0.2));
-  put("woodDark", box(x - 0.2, y + 0.47, z + 0.16, x + 0.2, y + 0.9, z + 0.2));
-  for (const [dx, dz] of [[-0.17, -0.17], [0.17, -0.17], [-0.17, 0.17], [0.17, 0.17]]) {
-    put("metal", box(x + dx - 0.015, y, z + dz - 0.015, x + dx + 0.015, y + 0.43, z + dz + 0.015));
-  }
-}
-
-function planter(put: Put, x: number, z: number, s: number) {
-  put("pot", box(x - s, 0.05, z - s, x + s, 0.48, z + s));
-  put("soil", box(x - s + 0.08, 0.48, z - s + 0.08, x + s - 0.08, 0.55, z + s - 0.08));
-  shrub(put, x, z, 0.55, s * 0.9, s * 1.6, false, Math.round(x * 13 + z));
 }
 
 function buildTerrain(put: Put) {

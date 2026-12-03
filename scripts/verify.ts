@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { barrierRings, makeCollider, pointInRing, type CollisionGeom } from "../src/collision.ts";
+import { FOUNTAIN, plazaObstacles } from "../src/plaza.ts";
 
 const geom = JSON.parse(
   readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../src/data/nivel1.geometry.json"), "utf8"),
@@ -78,7 +79,7 @@ for (const room of geom.rooms) {
 }
 
 // Walk-mode collision: nobody leaves a local, the two doors stay passable.
-const collider = makeCollider(geom as CollisionGeom);
+const collider = makeCollider({ ...(geom as CollisionGeom), obstacles: plazaObstacles() });
 const flat = () => 0.4;
 let escapes = 0;
 for (const room of geom.rooms) {
@@ -113,10 +114,13 @@ const walkPath = (pts: number[][]) => {
   }
   return p;
 };
-const fromPark = walkPath([[17.7, -3], [17.7, 21], [16.3, 21.2]]);
-if (Math.hypot(fromPark.x - 16.3, fromPark.y - 21.2) > 0.3) fail(`park entrance blocked, stopped at ${fromPark.x.toFixed(2)}, ${fromPark.y.toFixed(2)}`);
+// Park entrance -> passage -> plazuela, round the bench and the café table to the fountain.
+const fromPark = walkPath([[17.7, -3], [17.9, 19.95], [16.6, 20.3], [16.3, 21.4]]);
+if (Math.hypot(fromPark.x - 16.3, fromPark.y - 21.4) > 0.3) fail(`park entrance blocked, stopped at ${fromPark.x.toFixed(2)}, ${fromPark.y.toFixed(2)}`);
 const fromRear = walkPath([[19.28, 43.9], [19.28, 33.5], [21.05, 31.2], [21.05, 25.5], [19, 25]]);
 if (Math.hypot(fromRear.x - 19, fromRear.y - 25) > 0.3) fail(`rear entrance blocked, stopped at ${fromRear.x.toFixed(2)}, ${fromRear.y.toFixed(2)}`);
+const intoFountain = walkPath([[16.3, 21.4], [FOUNTAIN.cx, FOUNTAIN.cy]]);
+if (intoFountain.y > FOUNTAIN.cy - FOUNTAIN.outer - 0.2) fail(`walked into the fountain to ${intoFountain.y.toFixed(2)}`);
 const through101 = walkPath([[13, -3], [13, 7]]);
 if (through101.y > -0.1) fail(`walked through the 101 shop front to ${through101.y.toFixed(2)}`);
 console.log(
