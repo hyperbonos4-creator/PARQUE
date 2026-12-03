@@ -3,7 +3,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { barrierRings, makeCollider, pointInRing, type CollisionGeom } from "../src/collision.ts";
 import { SHOP_DOORS, SHOP_DOOR_WIDTH, VITRINA_GLASS_BOTTOM, VITRINA_BOTTOM_RAIL, gappedFronts, shopDoorClosedRect } from "../src/shopDoors.ts";
-import { BENCHES, CHAIRS, DECK, FIELD, FOUNTAIN, PLANTERS, STAIRS, TABLES, VOID, plazaObstacles } from "../src/plaza.ts";
+import { BENCHES, CHAIRS, DECK, FIELD, FOUNTAIN, PLANTERS, STAIRS, TABLES, VOID, TECH_ROOM, TECH_RACKS, plazaObstacles, walkablePartitions } from "../src/plaza.ts";
 
 const geom = JSON.parse(
   readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../src/data/nivel1.geometry.json"), "utf8"),
@@ -80,7 +80,7 @@ for (const room of geom.rooms) {
 }
 
 // Walk-mode collision: nobody leaves a local, the two doors stay passable.
-const collider = makeCollider({ ...(geom as CollisionGeom), fronts: gappedFronts(geom.fronts), obstacles: plazaObstacles(), doorLeaves: SHOP_DOORS.map((d) => ({ id: d.id, ...shopDoorClosedRect(d) })) });
+const collider = makeCollider({ ...(geom as CollisionGeom), fronts: gappedFronts(geom.fronts), partitions: walkablePartitions((geom as CollisionGeom).partitions), obstacles: plazaObstacles(), doorLeaves: SHOP_DOORS.map((d) => ({ id: d.id, ...shopDoorClosedRect(d) })) });
 const flat = () => 0.4;
 let escapes = 0;
 for (const room of geom.rooms) {
@@ -310,6 +310,37 @@ for (const h of chuteHatches) {
   if (Math.abs(h.x1 - h.x0 - 0.5) > 0.01) fail(`chute hatch width ${h.x1 - h.x0}, expected 0.50 m`);
 }
 console.log("shuts de basura (definido por el cliente 3-dic-2026): 2 ductos 0,70 m, trampillas 0,50 m");
+
+// Cuarto técnico (client 3-dic-2026): double *U829 steel door, racks inside the DWG pocket.
+const techDoors = (audit.doors as Array<{ block: string; bbox: number[]; leafOpen: number[] }>).filter((d) => d.block === "*U829");
+checks++;
+if (techDoors.length !== 2) fail(`expected 2 cuarto-técnico door blocks (*U829), got ${techDoors.length}`);
+const techVano = Math.max(...techDoors.map((d) => d.bbox[2])) - Math.min(...techDoors.map((d) => d.bbox[0]));
+near("cuarto técnico, vano doble", techVano, 1.527);
+checks++;
+if (TECH_RACKS.length !== 2) fail(`expected 2 network racks, got ${TECH_RACKS.length}`);
+for (const r of TECH_RACKS) {
+  checks++;
+  if (r.x0 < TECH_ROOM.x0 - 1e-6 || r.x1 > TECH_ROOM.x1 + 1e-6 || r.y0 < TECH_ROOM.y0 - 1e-6 || r.y1 > TECH_ROOM.y1 + 1e-6) {
+    fail(`rack ${r.x0},${r.y0}-${r.x1},${r.y1} is outside the DWG cuarto técnico`);
+  }
+  checks++;
+  if (Math.abs(r.x1 - r.x0 - 0.6) > 0.02) fail(`rack width ${r.x1 - r.x0}, expected 0.60 m`);
+  checks++;
+  if (r.y0 < 26.84) fail("rack intersects the *U829 leaves drawn open at y = 26.84");
+}
+// The leftover door-line partition must not block the walk into the room.
+const enter = collider.move(24.42, 25.85, 0, 1.15, flat);
+checks++;
+if (enter.y < 26.2) fail(`could not walk into the cuarto técnico (y=${enter.y.toFixed(3)})`);
+// Racks are solid: a step from in front of the west rack must not pass through it.
+const rack = TECH_RACKS[0];
+const midX = (rack.x0 + rack.x1) / 2;
+const blocked = collider.move(midX, rack.y0 - 0.55, 0, 1.0, flat);
+checks++;
+if (blocked.y > rack.y0 - 0.2) fail(`walk went through the network rack (y=${blocked.y.toFixed(3)})`);
+console.log("cuarto técnico (definido por el cliente 3-dic-2026): puerta doble *U829 de acero, 2 racks 42U, colisión");
+
 
 // Locale access doors: the DWG still has no door block on any shop front (confirmed below).
 // Each local has exactly one proposed 0.90 m door (propuesta, no está en el plano).

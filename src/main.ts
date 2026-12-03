@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import geom from "./data/nivel1.geometry.json";
 import { makeCollider, pointInRing, type CollisionGeom } from "./collision";
-import { plazaObstacles } from "./plaza";
+import { plazaObstacles, walkablePartitions } from "./plaza";
 import { gappedFronts, SHOP_DOORS, shopDoorApproach, shopDoorClosedRect } from "./shopDoors";
 import { createScene } from "./scene";
 import { texturesReady } from "./textures";
@@ -59,6 +59,7 @@ orbit.update();
 const collider = makeCollider({
   ...(geom as unknown as CollisionGeom),
   fronts: gappedFronts(geom.fronts),
+  partitions: walkablePartitions(geom.partitions),
   obstacles: plazaObstacles(),
   doorLeaves: SHOP_DOORS.map((d) => ({ id: d.id, ...shopDoorClosedRect(d) })),
 });

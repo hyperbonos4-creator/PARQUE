@@ -125,5 +125,33 @@ export function plazaObstacles(): number[][][] {
   for (const s of STAIRS) out.push(ring({ x0: s.x0, y0: s.divider, x1: s.nosings[0], y1: s.y1 }));
   for (const w of audit.fixtures.wc) out.push(ring({ x0: w.bbox[0], y0: w.bbox[1], x1: w.bbox[2], y1: Math.min(w.bbox[3], 27.624) }));
   for (const c of audit.fixtures.counter) out.push(ring({ x0: c[0], y0: c[1], x1: c[2], y1: c[3] }));
+  for (const r of TECH_RACKS) out.push(ring(r));
   return out;
+}
+
+/**
+ * Cuarto técnico next to the bathrooms (DWG double door *U829, client 3-dic-2026).
+ * Interior is the DWG pocket: west partition 24.035, east wall ~25.548, door at
+ * y = 26.077, north wall 27.624. Two 0.60 × 0.50 m 42U racks sit against the
+ * north wall, clear of the leaves drawn open 90° (tips at y = 26.84).
+ */
+export const TECH_ROOM: Rect = { x0: 24.035, y0: 26.077, x1: 25.54, y1: 27.624 };
+export const TECH_RACKS: Rect[] = [
+  { x0: 24.157, y0: 27.124, x1: 24.757, y1: 27.624 },
+  { x0: 24.817, y0: 27.124, x1: 25.417, y1: 27.624 },
+];
+
+/** Drop extraction leftovers that sit in a door opening (the *U829 door line). */
+export function walkablePartitions(partitions: Rect[]): Rect[] {
+  const doors = audit.doors as Array<{ bbox: number[] }>;
+  return partitions.filter((p) => {
+    const hit = doors.filter((d) => p.x0 < d.bbox[2] && p.x1 > d.bbox[0] && p.y0 < d.bbox[3] && p.y1 > d.bbox[1]);
+    if (!hit.length) return true;
+    const u0 = Math.min(...hit.map((d) => d.bbox[0]));
+    const u1 = Math.min(...hit.map((d) => d.bbox[1]));
+    const u2 = Math.max(...hit.map((d) => d.bbox[2]));
+    const u3 = Math.max(...hit.map((d) => d.bbox[3]));
+    const inOpening = p.x0 >= u0 - 0.02 && p.x1 <= u2 + 0.02 && p.y0 >= u1 - 0.02 && p.y1 <= u3 + 0.11;
+    return !inOpening;
+  });
 }
