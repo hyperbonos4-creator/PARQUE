@@ -22,7 +22,8 @@
       "#a2684b",
       "#b87e5e"
     ],
-    "mortero": "#ccc2b5"
+    "mortero": "#ccc2b5",
+    "decision": "Tolete prensado: es el que mejor casa con las fotos (cara lisa de arista viva, 6,5 cm de alto, junta rehundida, tonos de naranja a pardo). Sin código comercial."
   },
   "zocalo": {
     "nombre": "Zócalo en enchape rústico de arcilla (tipo piedra)",
@@ -46,7 +47,8 @@
       "#7c4329",
       "#995f47",
       "#723418"
-    ]
+    ],
+    "decision": "Enchape rústico de arcilla en tono ladrillo oscuro, como el zócalo del render del Nivel 1; también se usa en los muros de la plazoleta, donde las fotos no dicen nada y se mantiene el mismo lenguaje."
   },
   "estuco": {
     "nombre": "Revoque liso pintado, rosa palo (vinilo mate)",
@@ -59,7 +61,8 @@
     "fuente": "render-fachada-parque-n1.jpeg (paño sobre la vitrina, luz cálida) y fotomontaje-parque.jpeg (de día); tono intermedio a luz de día",
     "ref": "#e4c8b4",
     "ref_dia": "#b7a89e",
-    "albedo": "#e8cdba"
+    "albedo": "#f5c4a3",
+    "decision": "Se conserva el rosa palo medido en los renders. Descripción: vinilo mate rosa palo claro (blanco rosado cálido) sobre revoque liso. No se asigna código de marca. En pantalla se satura más que el valor medido porque la luz del visor es fría."
   },
   "adoquin": {
     "nombre": "Adoquín de concreto gris, 20 × 10 cm, aparejo a soga",
@@ -83,7 +86,8 @@
       "#8e8982",
       "#7c7d7c",
       "#9e9f91"
-    ]
+    ],
+    "decision": "Se conserva el adoquín de concreto gris 20 × 10 de la foto real del parque."
   },
   "anden": {
     "nombre": "Andén en tableta de concreto 40 × 40 cm",
@@ -95,7 +99,8 @@
     "uso": "Andenes del parque y laterales, zaguán",
     "fuente": "render-posterior.jpeg (andén frente a la arcada); el render no muestra el despiece, se usa la tableta estándar",
     "ref": "#a7978f",
-    "albedo": "#b7b1ae"
+    "albedo": "#b7b1ae",
+    "decision": "Tableta 40 × 40 estándar; las fotos no muestran el despiece. También cubre el piso de la plazoleta."
   },
   "asfalto": {
     "nombre": "Asfalto (vía posterior y laterales)",
@@ -126,7 +131,8 @@
     "ref": "#6b5145",
     "albedo": "#543f36",
     "metalness": 0.55,
-    "roughness": 0.4
+    "roughness": 0.4,
+    "decision": "Bronce hacia el parque, como en el render del Nivel 1 y el fotomontaje (marcos terracota oscuro)."
   },
   "carpinteria_negra": {
     "nombre": "Carpintería de aluminio negro mate",
@@ -135,7 +141,8 @@
     "ref": "#67564e",
     "albedo": "#2a2725",
     "metalness": 0.4,
-    "roughness": 0.5
+    "roughness": 0.5,
+    "decision": "Negra en la fachada posterior, como en el render posterior. Las fotos son consistentes: no se unifica."
   },
   "hierro_negro": {
     "nombre": "Faroles y baranda en hierro negro",
@@ -162,5 +169,13 @@
     "ref": "#928363",
     "albedo": "#b7a28c",
     "roughness": 0.85
+  },
+  "senalizacion": {
+    "nombre": "senalizacion",
+    "decision": "Los renders y el fotomontaje no muestran avisos sobre las vitrinas (vidrio limpio hasta la cabeza). Se agrega solo una placa discreta de bronce con el número del local (101, 102) en el machón junto a cada vitrina, bajo el farol. Sin avisos comerciales."
+  },
+  "acceso_parqueadero": {
+    "nombre": "acceso_parqueadero",
+    "decision": "El SketchUp nuevo menciona otro ingreso de parqueadero que no está en el DWG; se sigue el DWG (tres puertas vehiculares S1–S3)."
   }
 }

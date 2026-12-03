@@ -305,7 +305,9 @@ h_, l_, s_ = colorsys.rgb_to_hls(*stucco_ref)
 fm = load("entregar/fotomontaje-parque.jpeg")
 stucco_day = crop_pixels(fm, (330, 420, 360, 470)).mean(0)
 hd, ld, sd = colorsys.rgb_to_hls(*stucco_day)
-stucco_alb = np.array(colorsys.hls_to_rgb((h_ + hd) / 2, 0.82, (s_ + sd) / 2 * 1.6))
+# The viewer's sky/fill light is cool and ACES desaturates, so a measured albedo reads grey-white
+# on screen. Saturation is raised until the lit wall matches the render's rosa palo (#e4c8b3).
+stucco_alb = np.array(colorsys.hls_to_rgb((h_ + hd) / 2, 0.80, 0.80))
 
 
 def stucco_texture():
@@ -526,6 +528,24 @@ materials["matera"] = {
     "fuente": "render-fachada-parque-n1.jpeg",
     "ref": hexc(sample(n1, (820, 600, 880, 640))), "albedo": "#b7a28c", "roughness": 0.85,
 }
+
+# Design decisions taken from the photos (the architect has no further specification).
+DECISIONES = {
+    "ladrillo": "Tolete prensado: es el que mejor casa con las fotos (cara lisa de arista viva, 6,5 cm de alto, junta rehundida, tonos de naranja a pardo). Sin código comercial.",
+    "zocalo": "Enchape rústico de arcilla en tono ladrillo oscuro, como el zócalo del render del Nivel 1; también se usa en los muros de la plazoleta, donde las fotos no dicen nada y se mantiene el mismo lenguaje.",
+    "estuco": "Se conserva el rosa palo medido en los renders. Descripción: vinilo mate rosa palo claro (blanco rosado cálido) sobre revoque liso. No se asigna código de marca. En pantalla se satura más que el valor medido porque la luz del visor es fría.",
+    "adoquin": "Se conserva el adoquín de concreto gris 20 × 10 de la foto real del parque.",
+    "anden": "Tableta 40 × 40 estándar; las fotos no muestran el despiece. También cubre el piso de la plazoleta.",
+    "carpinteria_bronce": "Bronce hacia el parque, como en el render del Nivel 1 y el fotomontaje (marcos terracota oscuro).",
+    "carpinteria_negra": "Negra en la fachada posterior, como en el render posterior. Las fotos son consistentes: no se unifica.",
+    "senalizacion": "Los renders y el fotomontaje no muestran avisos sobre las vitrinas (vidrio limpio hasta la cabeza). Se agrega solo una placa discreta de bronce con el número del local (101, 102) en el machón junto a cada vitrina, bajo el farol. Sin avisos comerciales.",
+    "acceso_parqueadero": "El SketchUp nuevo menciona otro ingreso de parqueadero que no está en el DWG; se sigue el DWG (tres puertas vehiculares S1–S3).",
+}
+for k, v in DECISIONES.items():
+    if k in materials:
+        materials[k]["decision"] = v
+    else:
+        materials[k] = {"nombre": k, "decision": v}
 
 with open(os.path.join(ROOT, "docs", "materiales.json"), "w") as f:
     json.dump(materials, f, ensure_ascii=False, indent=2)

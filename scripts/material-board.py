@@ -85,9 +85,10 @@ def wrap(text, width, f, d):
 
 
 S = 250
+ROWH = S + 70
 rows = [k for k in CROPS if k in mats]
 W = 2200
-H = 170 + len(rows) * (S + 40) + 80 + (S // 2 + 160) + 60
+H = 170 + len(rows) * ROWH + 80 + (S // 2 + 160) + 60
 board = Image.new("RGB", (W, H), "#f4f1ec")
 d = ImageDraw.Draw(board)
 d.text((60, 40), "Edificio Parque · Tablero de materiales del Nivel 1", fill="#2b2622", font=font(40, True))
@@ -103,7 +104,7 @@ for k in rows:
     x = 60 + 2 * S + 70
     d.text((x, y), m["nombre"], fill="#2b2622", font=font(28, True))
     ty = y + 44
-    for label, key in (("Unidad", "unidad"), ("Uso", "uso"), ("Fuente", "fuente")):
+    for label, key in (("Unidad", "unidad"), ("Uso", "uso"), ("Fuente", "fuente"), ("Decisión", "decision")):
         for i, line in enumerate(wrap(m.get(key, ""), W - x - 80 - 110, font(19), d)):
             if i == 0:
                 d.text((x, ty), label, fill="#8a8178", font=font(19, True))
@@ -114,7 +115,7 @@ for k in rows:
     for i, c in enumerate(pal):
         d.rectangle([x + i * 120, ty, x + i * 120 + 100, ty + 40], fill=c, outline="#d8d2ca")
         d.text((x + i * 120, ty + 44), c, fill="#5b544d", font=font(15))
-    y += S + 40
+    y += ROWH
 
 d.text((60, y + 10), "Colores lisos (sin textura)", fill="#2b2622", font=font(28, True))
 y += 60

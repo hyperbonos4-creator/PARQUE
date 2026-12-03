@@ -12,7 +12,7 @@
 
 ## Abierto
 
-- Preguntas a la arquitecta sobre materiales: referencia comercial del ladrillo (¿tolete prensado o tablón?) y del enchape del zócalo; color exacto del revoque (código de pintura); color de la carpintería (bronce o negro, ¿uno solo para todo el edificio?); adoquín del parque (¿lo cambia el proyecto?); si las vitrinas llevan aviso.
+- Materiales: la arquitecta no tiene más especificación; las decisiones (tolete prensado, zócalo rústico, rosa palo, bronce/negro, adoquín, placas de número) se tomaron de las fotos y están en `docs/materiales.json`. Si llega una especificación, cambia `scripts/make-textures.py`.
 - La fachada posterior del plano tiene cuatro arcos y una puerta recta; los renders, cuatro arcos. Se sigue el plano.
 - El video menciona en el SketchUp un ingreso nuevo a otro parqueadero que el DWG no tiene.
 

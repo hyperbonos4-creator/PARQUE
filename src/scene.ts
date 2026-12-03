@@ -413,6 +413,47 @@ function brickRing(put: Put, x0: number, x1: number, spring: number, ring: numbe
   put("brickRing", ringUV(extrudeZ(archSurround(x0, x1, spring, ring, base), z0, z1, 24), x0, x1, spring, ring));
 }
 
+function pointInRingLocal(x: number, y: number, ring: number[][]) {
+  let c = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, yi] = ring[i];
+    const [xj, yj] = ring[j];
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) c = !c;
+  }
+  return c;
+}
+
+/** Discreet bronze plate with the shop number (the renders show no commercial signs). */
+function numberPlate(text: string, x: number, y: number, z: number) {
+  const c = document.createElement("canvas");
+  c.width = 256;
+  c.height = 128;
+  const g = c.getContext("2d");
+  if (!g) throw new Error("2d");
+  g.fillStyle = "#4a352d";
+  g.fillRect(0, 0, 256, 128);
+  g.strokeStyle = "#b08d6d";
+  g.lineWidth = 5;
+  g.strokeRect(10, 10, 236, 108);
+  g.fillStyle = "#ecd9c3";
+  g.font = '600 78px Georgia, "Times New Roman", serif';
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  g.fillText(text, 128, 68);
+  const map = new THREE.CanvasTexture(c);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 8;
+  const mesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.36, 0.18),
+    new THREE.MeshStandardMaterial({ map, roughness: 0.5, metalness: 0.4 }),
+  );
+  mesh.rotation.y = Math.PI;
+  mesh.scale.x = -1;
+  mesh.position.set(x, y, z);
+  mesh.name = "plate";
+  return mesh;
+}
+
 function buildStructure(put: Put) {
   for (const ring of geom.walls) put("stucco", prism(ring, 0, SLAB));
 
@@ -454,7 +495,7 @@ function buildStructure(put: Put) {
     }
   }
 
-  put("stone", prism(geom.slab, 0.0, 0.03));
+  put("andenTile", prism(geom.slab, 0.0, 0.03));
   for (const room of geom.rooms) {
     put("tile", prism(room.polygon, 0.03, 0.06));
     put(
@@ -487,10 +528,44 @@ function buildStructure(put: Put) {
   roofGeo.rotateX(-Math.PI / 2);
   put("roof", roofGeo);
   // Low parapet around the plazoleta void so the cut reads as the N+4.20 slab.
-  put("slabEdge", box(hx0, SLAB, hy0, hx1, SLAB + 0.35, hy0 + 0.12));
-  put("slabEdge", box(hx0, SLAB, hy1 - 0.12, hx1, SLAB + 0.35, hy1));
-  put("slabEdge", box(hx0, SLAB, hy0, hx0 + 0.12, SLAB + 0.35, hy1));
-  put("slabEdge", box(hx1 - 0.12, SLAB, hy0, hx1, SLAB + 0.35, hy1));
+  // In brick, like the slab band of the park front.
+  put("brick", box(hx0, SLAB, hy0, hx1, SLAB + 0.35, hy0 + 0.12));
+  put("brick", box(hx0, SLAB, hy1 - 0.12, hx1, SLAB + 0.35, hy1));
+  put("brick", box(hx0, SLAB, hy0, hx0 + 0.12, SLAB + 0.35, hy1));
+  put("brick", box(hx1 - 0.12, SLAB, hy0, hx1, SLAB + 0.35, hy1));
+
+  // Plazoleta walls dressed like the park front: 0.9 m rustic clay plinth with a brick cap.
+  const court = [hx0, hy0, hx1, hy1];
+  const inside = (x: number, y: number, r: number[][]) => pointInRingLocal(x, y, r);
+  for (const ring of geom.walls) {
+    for (let i = 0; i < ring.length; i++) {
+      const [ax, ay] = ring[i];
+      const [bx, by] = ring[(i + 1) % ring.length];
+      const dx = bx - ax;
+      const dy = by - ay;
+      const len = Math.hypot(dx, dy);
+      if (len < 0.25 || (Math.abs(dx) > 1e-3 && Math.abs(dy) > 1e-3)) continue;
+      const mx = (ax + bx) / 2;
+      const my = (ay + by) / 2;
+      const nx = Math.abs(dy) > 1e-3 ? 1 : 0;
+      const ny = 1 - nx;
+      for (const sg of [-1, 1]) {
+        const px = mx + nx * sg * 0.15;
+        const py = my + ny * sg * 0.15;
+        if (px < court[0] || px > court[2] || py < court[1] || py > court[3]) continue;
+        if (geom.walls.some((r) => inside(mx + nx * sg * 0.04, my + ny * sg * 0.04, r))) continue;
+        const [x0, x1] = [Math.min(ax, bx), Math.max(ax, bx)];
+        const [y0, y1] = [Math.min(ay, by), Math.max(ay, by)];
+        const t = 0.03;
+        const bx0 = nx ? (sg > 0 ? x0 : x0 - t) : x0;
+        const bx1 = nx ? (sg > 0 ? x1 + t : x1) : x1;
+        const by0 = ny ? (sg > 0 ? y0 : y0 - t) : y0;
+        const by1 = ny ? (sg > 0 ? y1 + t : y1) : y1;
+        put("zocalo", box(bx0, 0.03, by0, bx1, 0.9, by1));
+        put("brick", box(bx0 - (nx ? 0.01 : 0), 0.9, by0 - (ny ? 0.01 : 0), bx1 + (nx ? 0.01 : 0), 0.975, by1 + (ny ? 0.01 : 0)));
+      }
+    }
+  }
 
   // Lift doors on the south face of the two shafts.
   for (const cx of [17.065, 19.295]) {
@@ -649,6 +724,12 @@ function buildParkFront(put: Put) {
   // Round sand-coloured planters with palms beside the entry arch (render N1).
   const entry = ops.find((o) => o.kind === "entry");
   if (entry) for (const x of [entry.x0 - 0.42, entry.x1 + 0.42]) pottedPalm(put, x, -0.5);
+
+  // Shop-number plates on the narrow pier beside each shop front, under the lantern.
+  const stores = ops.filter((o) => o.kind === "store").sort((a, b) => a.x0 - b.x0);
+  ["101", "102"].forEach((id, i) => {
+    if (stores[i]) pending.push(numberPlate(id, i ? stores[i].x1 + 0.25 : stores[i].x0 - 0.25, 1.55, faceY - 0.062));
+  });
 
   // Andén (1.81 m to the VIAS line), sardinel, then the adoquín of the park street.
   const andenY = -1.81;
