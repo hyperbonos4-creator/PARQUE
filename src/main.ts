@@ -3,6 +3,7 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import geom from "./data/nivel1.geometry.json";
 import { makeCollider, pointInRing, type CollisionGeom } from "./collision";
 import { createScene } from "./scene";
+import { texturesReady } from "./textures";
 import { D, W, sampleGround } from "./site";
 
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector<T>(sel);
@@ -728,7 +729,10 @@ function tick() {
   tags: () => tagEls.filter((t) => t.el.style.display !== "none").map((t) => t.room.id),
 };
 
-requestAnimationFrame(() => {
-  (window as unknown as { __PARQUE_READY?: boolean }).__PARQUE_READY = true;
-});
+// Ready once the generated textures are in (they load asynchronously from ./tex/).
+texturesReady.then(() =>
+  requestAnimationFrame(() => {
+    (window as unknown as { __PARQUE_READY?: boolean }).__PARQUE_READY = true;
+  }),
+);
 tick();

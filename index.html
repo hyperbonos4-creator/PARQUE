@@ -69,9 +69,9 @@
 
     <footer class="glass">
       <div class="lg" aria-label="Leyenda">
-        <span><b style="background:#f3ece2"></b>Muro (A-MUROS + capas de muro)</span>
-        <span><b style="background:#8fb3c2"></b>Vitrina (PS-ARQ-PUERTAS)</span>
-        <span><b style="background:#b4583a"></b>Ladrillo</span>
+        <span><b style="background:#e8cdba"></b>Estuco rosa palo</span>
+        <span><b style="background:#7b8887"></b>Vitrina (PS-ARQ-PUERTAS)</span>
+        <span><b style="background:#8f593d"></b>Ladrillo tolete</span>
         <span><b style="background:#ffd27a;box-shadow:0 0 8px #ffb547"></b>Local</span>
       </div>
       <div class="disc">Modelo informativo basado en el DWG y las láminas AR_02 y AR_06 (26-06-26). No apto para construcción. Pisos 2 a 7 y sótanos no se modelan en esta fase.</div>
@@ -86,15 +86,16 @@
         <h2 id="approxTitle">Qué viene del plano y qué es aproximado</h2>
         <h3>Del plano</h3>
         <ul>
-          <li><b>Muros:</b> todas las capas de muro del DWG en la planta Nivel 1 (A-MUROS, MUROS, PS-ARQ-MUROS) más las vitrinas y tabiques de PS-ARQ-PUERTAS. Las dos paredes de la escalera y las 40 columnas (0,45 × 0,50 m) salen de la lámina AR_02 vectorial.</li>
+          <li><b>Muros:</b> todas las capas de muro del DWG en la planta Nivel 1 (A-MUROS, MUROS, PS-ARQ-MUROS) más las vitrinas y tabiques de PS-ARQ-PUERTAS. Las dos paredes de la escalera salen de la lámina AR_02 vectorial.</li>
+          <li><b>Columnas:</b> las 40 del bloque estructural <i>columnas</i> del DWG (capa 30_COLUMNA; 0,45 × 0,50 y 1,00 × 0,50 m), con error de posición ≤ 2 mm.</li>
           <li><b>Registro con la lámina:</b> escala con las 18 áreas rotuladas y traslación con los dos ductos de 0,70 m (shut de basura). Residual &lt; 1 cm; ver <i>docs/verificacion/06</i>.</li>
           <li><b>Locales 101–118:</b> polígono y área del DWG (90,08 a 15,73 m²).</li>
-          <li><b>Fachada al parque:</b> vanos del DWG; alturas de vitrinas, arcos y faja de aviso leídas en la fachada frontal (AR_06).</li>
-          <li><b>Calle posterior:</b> umbrales S3 N−9.00, S2 N−6.00 y S1 N−3.00; perfil por los tres umbrales.</li>
+          <li><b>Fachada al parque:</b> vanos del DWG; alturas de vitrinas y arcos leídas en la fachada frontal (AR_06).</li>
+          <li><b>Calle posterior:</b> tres sótanos y tres puertas vehiculares del plano vigente (S3 N−9.00, S2 N−6.00, S1 N−3.00 con rampa); perfil por los tres umbrales. Los renders son anteriores y muestran menos accesos.</li>
         </ul>
         <h3>Aproximado</h3>
         <ul>
-          <li>Materiales (ladrillo, estuco, adoquín) según los renders y el fotomontaje, no según especificación.</li>
+          <li>Materiales según el lenguaje de los renders, el fotomontaje y la foto del parque (tablero de materiales): estuco rosa palo, ladrillo tolete a soga, anillos a sardinel, zócalo rústico, carpintería bronce al parque y negra atrás, adoquín gris. Color y despiece medidos en las imágenes, no en una especificación.</li>
           <li>Espesor de losa 0,32 m (constante editable; el plano no lo da).</li>
           <li>Mobiliario de la plazoleta, materas, árboles, sombrillas y carros son referenciales.</li>
           <li>N+0.00 es el cero arquitectónico; no está amarrado a la topografía (V-NODE Z 992–1016).</li>

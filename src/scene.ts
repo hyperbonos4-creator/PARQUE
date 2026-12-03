@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import geom from "./data/nivel1.geometry.json";
 import { D, STAIR_RISER, STAIR_STEPS, STAIR_TREAD, W, entrance, sampleGround } from "./site";
-import { makeTextures, type TexSet } from "./textures";
+import { makePBR, makeTextures, type PBR, type PBRSet, type TexSet } from "./textures";
 
 const SLAB = geom.levels.slab;
 const SOFFIT = geom.levels.soffit;
@@ -29,14 +29,17 @@ type Bucket = Map<string, THREE.BufferGeometry[]>;
 const pending: THREE.Object3D[] = [];
 
 /** Texture tile size in metres per material (world-space box UVs). */
-const TILE: Record<string, number> = {
-  stucco: 2.2,
-  brick: 0.9,
+const TILE: Record<string, number | [number, number]> = {
+  // Real-world tile sizes of the generated textures (docs/materiales.json).
+  stucco: 2.0,
+  brick: [1.02, 0.6],
+  brickRing: [0.255, 0.6],
+  zocalo: [1.2, 0.6],
   paver: 1.6,
   adoquin: 1.6,
   stone: 1.8,
   andenTile: 1.6,
-  asphalt: 5,
+  asphalt: 4,
   concrete: 2.4,
   wood: 1.2,
   shutter: 2.2,
@@ -48,7 +51,7 @@ const SHADOWLESS = new Set(["glass", "water", "leaf", "leaf2", "grass", "paver",
 export function createScene(): ParqueScene {
   pending.length = 0;
   const tex = makeTextures();
-  const mats = materials(tex);
+  const mats = materials(tex, makePBR());
   const bucket: Bucket = new Map();
   const put: Put = (name, geo) => {
     const list = bucket.get(name);
@@ -156,34 +159,48 @@ export function createScene(): ParqueScene {
   };
 }
 
-function materials(tex: TexSet): Record<string, THREE.Material> {
+function materials(tex: TexSet, P: PBRSet): Record<string, THREE.Material> {
   // FrontSide by default: every solid here is closed and wound outward.
   const std = (color: string, roughness: number, extra: Partial<THREE.MeshStandardMaterialParameters> = {}) =>
     new THREE.MeshStandardMaterial({ color, roughness, metalness: 0, ...extra });
+  // Generated PBR set: albedo carries the colour, roughness map (if any) is multiplied by 1.
+  const pbr = (set: PBR, roughness: number, normal = 1) =>
+    std("#ffffff", set.roughnessMap ? 1 : roughness, {
+      map: set.map,
+      normalMap: set.normalMap,
+      normalScale: new THREE.Vector2(normal, normal),
+      roughnessMap: set.roughnessMap ?? null,
+    });
   return {
-    stucco: std("#f6efe4", 0.88, { map: tex.stucco }),
+    // Revoque pintado rosa palo, ladrillo tolete, zócalo rústico: render-fachada-parque-n1 / render-posterior.
+    stucco: pbr(P.estuco, 0.9, 0.5),
     tile: std("#e7d3b4", 0.72),
     stone: std("#ffffff", 0.82, { map: tex.stone }),
-    andenTile: std("#ffffff", 0.86, { map: tex.andenTile }),
-    brick: std("#ffffff", 0.8, { map: tex.brick }),
-    paver: std("#ffffff", 0.84, { map: tex.paver }),
-    adoquin: std("#ffffff", 0.88, { map: tex.adoquin }),
-    asphalt: std("#ffffff", 0.92, { map: tex.asphalt }),
-    concrete: std("#ffffff", 0.86, { map: tex.concrete }),
+    andenTile: pbr(P.anden, 0.9, 0.8),
+    brick: pbr(P.ladrillo, 0.85, 1.1),
+    brickRing: pbr(P.sardinel, 0.85, 1.1),
+    zocalo: pbr(P.zocalo, 0.9, 1.3),
+    paver: pbr(P.anden, 0.9, 0.8),
+    // Adoquín de concreto gris del parque (foto real WhatsApp 1.40.56).
+    adoquin: pbr(P.adoquin, 0.9, 1.0),
+    asphalt: pbr(P.asfalto, 0.92, 0.8),
+    concrete: pbr(P.concreto, 0.88, 0.7),
     roof: std("#e7e2da", 0.88),
     slabEdge: std("#d8d0c4", 0.85),
     wood: std("#ffffff", 0.62, { map: tex.wood }),
     woodDark: std("#4a2f1c", 0.55),
-    frame: std("#3a2a1f", 0.45, { metalness: 0.35 }),
+    // Carpintería bronce (parque) y negra (posterior), hierro de faroles: renders.
+    frame: std("#543f36", 0.4, { metalness: 0.55 }),
+    frameBlack: std("#2a2725", 0.5, { metalness: 0.4 }),
     metal: std("#2c2c2c", 0.4, { metalness: 0.65 }),
     shutter: std("#ffffff", 0.48, { map: tex.shutter, metalness: 0.35 }),
     sign: std("#2a2420", 0.6),
     glass: new THREE.MeshStandardMaterial({
-      color: "#b9cfd6",
-      roughness: 0.06,
-      metalness: 0.3,
+      color: "#7b8887",
+      roughness: 0.03,
+      metalness: 0.55,
       transparent: true,
-      opacity: 0.38,
+      opacity: 0.4,
       side: THREE.DoubleSide,
       depthWrite: false,
     }),
@@ -192,7 +209,8 @@ function materials(tex: TexSet): Record<string, THREE.Material> {
     trunk: std("#6a5038", 0.9),
     soil: std("#5d4532", 0.95),
     grass: std("#ffffff", 0.95, { map: tex.grass }),
-    lamp: std("#1a1a1a", 0.45, { metalness: 0.4 }),
+    lamp: std("#1d1b19", 0.45, { metalness: 0.6 }),
+    matera: std("#b7a28c", 0.85),
     glow: std("#ffd7ae", 0.4, { emissive: "#ffb068", emissiveIntensity: 1.3 }),
     cloth: std("#f6f4ef", 0.8, { side: THREE.DoubleSide }),
     dark: std("#1c1e22", 0.9),
@@ -203,11 +221,18 @@ function materials(tex: TexSet): Record<string, THREE.Material> {
 }
 
 /** Non-indexed, flat normals, world-space box-projected UVs (tile metres per texture repeat). */
-function sanitize(geo: THREE.BufferGeometry, tile: number) {
+function sanitize(geo: THREE.BufferGeometry, tileSize: number | [number, number]) {
+  const keepUV = Boolean(geo.userData.uvDone);
   const g = geo.getIndex() ? geo.toNonIndexed() : geo;
+  const [tu, tv] = typeof tileSize === "number" ? [tileSize, tileSize] : tileSize;
+  const tile = tu;
   if (!g.getAttribute("normal")) g.computeVertexNormals();
   const pos = g.getAttribute("position");
   const nor = g.getAttribute("normal");
+  if (keepUV) {
+    g.deleteAttribute("color");
+    return g;
+  }
   const uv = new Float32Array(pos.count * 2);
   if (tile > 0) {
     for (let i = 0; i < pos.count; i++) {
@@ -226,8 +251,8 @@ function sanitize(geo: THREE.BufferGeometry, tile: number) {
         u = pos.getX(i);
         v = pos.getY(i);
       }
-      uv[i * 2] = u / tile;
-      uv[i * 2 + 1] = v / tile;
+      uv[i * 2] = u / tu;
+      uv[i * 2 + 1] = v / tv;
     }
   }
   g.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
@@ -347,6 +372,47 @@ function archSurround(x0: number, x1: number, spring: number, ring: number, base
   return s;
 }
 
+/**
+ * Soldier-course UVs for an archSurround extrusion: one brick across the ring (u), courses
+ * following the ring centreline (v), so the voussoirs read radial like the renders.
+ */
+function ringUV(geo: THREE.BufferGeometry, x0: number, x1: number, spring: number, ring: number) {
+  const r = (x1 - x0) / 2;
+  const cx = (x0 + x1) / 2;
+  const Rm = r + ring / 2;
+  const [tu, tv] = TILE.brickRing as [number, number];
+  const g = geo.getIndex() ? geo.toNonIndexed() : geo;
+  const pos = g.getAttribute("position");
+  const nor = g.getAttribute("normal");
+  const uv = new Float32Array(pos.count * 2);
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const dx = x - cx;
+    const dy = y - spring;
+    let t: number;
+    let sArc: number;
+    if (dy >= 0) {
+      t = Math.hypot(dx, dy) - r;
+      sArc = spring + Math.atan2(dy, dx) * Rm;
+    } else {
+      t = Math.abs(dx) - r;
+      sArc = dx > 0 ? y : spring + Math.PI * Rm + (spring - y);
+    }
+    const cap = Math.abs(nor.getZ(i)) > 0.5;
+    uv[i * 2] = cap ? Math.min(1, Math.max(0, t / ring)) : (pos.getZ(i) / tu) % 1;
+    uv[i * 2 + 1] = sArc / tv;
+  }
+  g.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+  g.userData.uvDone = true;
+  return g;
+}
+
+/** Arched brick ring (soldier course) between depths z0 and z1. */
+function brickRing(put: Put, x0: number, x1: number, spring: number, ring: number, z0: number, z1: number, base = 0.02) {
+  put("brickRing", ringUV(extrudeZ(archSurround(x0, x1, spring, ring, base), z0, z1, 24), x0, x1, spring, ring));
+}
+
 function buildStructure(put: Put) {
   for (const ring of geom.walls) put("stucco", prism(ring, 0, SLAB));
 
@@ -444,9 +510,16 @@ function buildStructure(put: Put) {
   const wallY1 = D + 0.22;
   const cuts = [...geom.gates].sort((a, b) => a.x0 - b.x0);
   let cursor = 0;
+  // Street face of the basements: painted render like the building, brick coping under the
+  // terrace railing (render-posterior), concrete lintels over the three garage doors.
+  const wallPiece = (x0: number, y0: number, x1: number, y1: number) => {
+    if (x1 - x0 < 0.01 || y1 - y0 < 0.01) return;
+    put("stucco", box(x0, y0, wallY0, x1, Math.min(y1, -0.3), wallY1));
+    if (y1 > -0.3) put("brick", box(x0, Math.max(y0, -0.3), wallY0 - 0.01, x1, y1, wallY1 + 0.03));
+  };
   for (const g of cuts) {
-    put("concrete", box(cursor, -9.45, wallY0, g.x0, 0.08, wallY1));
-    put("concrete", box(g.x0 - 0.08, g.head, wallY0, g.x1 + 0.08, 0.08, wallY1));
+    wallPiece(cursor, -9.45, g.x0, 0.08);
+    wallPiece(g.x0 - 0.08, g.head, g.x1 + 0.08, 0.08);
     const shutterBottom = g.id === "S1" ? g.head - 0.7 : g.sill + 0.04;
     put("shutter", box(g.x0 + 0.08, shutterBottom, wallY0 + 0.04, g.x1 - 0.08, g.head, wallY0 + 0.12));
     put("concrete", box(g.x0 - 0.12, g.head, wallY0 - 0.02, g.x1 + 0.12, g.head + 0.16, wallY1 + 0.04));
@@ -471,7 +544,7 @@ function buildStructure(put: Put) {
     }
     cursor = g.x1;
   }
-  put("concrete", box(cursor, -9.45, wallY0, W, 0.08, wallY1));
+  wallPiece(cursor, -9.45, W, 0.08);
 
   buildStair(put);
 }
@@ -519,7 +592,8 @@ function buildParkFront(put: Put) {
     } else {
       const spring = op.kind === "entry" ? PARK.entrySpring : PARK.windowSpring;
       put("stucco", extrudeZ(spandrel(op.x0, op.x1, spring, SLAB), 0, 0.15));
-      put("brick", extrudeZ(archSurround(op.x0, op.x1, spring, op.kind === "entry" ? 0.2 : 0.13), faceY - 0.08, faceY + 0.01));
+      // Ring of one tolete length (24.5 cm + junta) set as a soldier course (render N1).
+      brickRing(put, op.x0, op.x1, spring, 0.255, faceY - 0.06, faceY + 0.01);
       if (op.kind === "window") {
         archWindow(put, op.x0, op.x1, spring);
       } else {
@@ -532,7 +606,8 @@ function buildParkFront(put: Put) {
     }
   }
 
-  // Brick zócalo on the wall piers between openings, and corner pilasters.
+  // Zócalo of rustic clay veneer on the wall piers between openings (render N1). No pilasters:
+  // the renders keep the corners in plain stucco.
   const piers: Array<[number, number]> = [];
   let cur = X0;
   for (const op of [...ops].sort((a, b) => a.x0 - b.x0)) {
@@ -540,12 +615,12 @@ function buildParkFront(put: Put) {
     cur = op.x1;
   }
   if (X1 - cur > 0.05) piers.push([cur, X1]);
-  for (const [a, b] of piers) put("brick", box(a, 0, faceY - 0.05, b, PARK.plinth, faceY + 0.01));
-  for (const [a, b] of [[X0 - 0.06, X0 + 0.42], [X1 - 0.42, X1 + 0.06]] as Array<[number, number]>) {
-    put("brick", box(a, 0, faceY - 0.1, b, PARK.band0, faceY + 0.02));
+  for (const [a, b] of piers) {
+    put("zocalo", box(a, 0, faceY - 0.04, b, PARK.plinth, faceY + 0.01));
+    put("brick", box(a - 0.005, PARK.plinth, faceY - 0.055, b + 0.005, PARK.plinth + 0.075, faceY + 0.01));
   }
-  // Brick band and cornice at the slab, the base of the floors above (not modelled).
-  put("brick", box(X0 - 0.12, PARK.band0, faceY - 0.14, X1 + 0.12, SLAB, faceY + 0.02));
+  // Brick band at the slab, the base of the balconies above (not modelled), as in the render.
+  put("brick", box(X0 - 0.06, PARK.band0, faceY - 0.1, X1 + 0.06, SLAB, faceY + 0.02));
   put("slabEdge", box(X0 - 0.16, SLAB, faceY - 0.2, X1 + 0.16, SLAB + 0.1, faceY + 0.4));
 
   // Colonial wall lanterns on the piers between openings (elevation AR_06).
@@ -571,10 +646,37 @@ function buildParkFront(put: Put) {
     }
   }
 
+  // Round sand-coloured planters with palms beside the entry arch (render N1).
+  const entry = ops.find((o) => o.kind === "entry");
+  if (entry) for (const x of [entry.x0 - 0.42, entry.x1 + 0.42]) pottedPalm(put, x, -0.5);
+
   // Andén (1.81 m to the VIAS line), sardinel, then the adoquín of the park street.
   const andenY = -1.81;
   put("andenTile", box(X0 - 0.3, -0.1, andenY, X1 + 2.2, 0.03, faceY));
   put("concrete", box(X0 - 0.3, -0.16, andenY - 0.16, X1 + 2.2, 0.04, andenY));
+}
+
+function pottedPalm(put: Put, x: number, z: number) {
+  const pot = new THREE.CylinderGeometry(0.3, 0.24, 0.5, 20);
+  pot.translate(x, 0.28, z);
+  put("matera", pot);
+  const rim = new THREE.TorusGeometry(0.29, 0.03, 6, 20);
+  rim.rotateX(Math.PI / 2);
+  rim.translate(x, 0.53, z);
+  put("matera", rim);
+  put("soil", new THREE.CylinderGeometry(0.27, 0.27, 0.02, 16).translate(x, 0.5, z));
+  for (let i = 0; i < 9; i++) {
+    const a = (i / 9) * Math.PI * 2 + 0.3;
+    const len = 0.55 + 0.15 * Math.sin(i * 2.3);
+    const frond = new THREE.IcosahedronGeometry(0.5, 0);
+    frond.scale(0.07, 0.03, len);
+    frond.translate(0, 0, len * 0.9);
+    frond.rotateX(-0.75 - 0.25 * Math.cos(i * 1.7));
+    frond.rotateY(a);
+    frond.translate(x, 0.75 + 0.08 * Math.sin(i), z);
+    put(i % 2 ? "leaf" : "leaf2", frond);
+  }
+  put("trunk", new THREE.CylinderGeometry(0.03, 0.04, 0.3, 6).translate(x, 0.65, z));
 }
 
 function storefront(put: Put, x0: number, x1: number) {
@@ -592,9 +694,12 @@ function storefront(put: Put, x0: number, x1: number) {
     const u = x0 + ((x1 - x0) * i) / n;
     put("frame", box(u - 0.035, 0.12, y - 0.05, u + 0.035, T, y + 0.05));
   }
-  // Faja de aviso: dark sign panel set back in the transom, with a warm light strip.
-  put("sign", box(x0 + 0.07, T + 0.03, y - 0.02, x1 - 0.07, H - 0.06, y + 0.02));
-  put("glow", box(x0 + 0.3, H - 0.13, y - 0.07, x1 - 0.3, H - 0.09, y - 0.03));
+  // Transom glazed to the head, as in the render (the sign goes on the glass, not in a box).
+  put("glass", box(x0 + 0.04, T + 0.03, y - 0.012, x1 - 0.04, H - 0.06, y + 0.012));
+  for (let i = 1; i < n; i++) {
+    const u = x0 + ((x1 - x0) * i) / n;
+    put("frame", box(u - 0.03, T, y - 0.04, u + 0.03, H - 0.06, y + 0.04));
+  }
 }
 
 function archWindow(put: Put, x0: number, x1: number, spring: number) {
@@ -627,42 +732,115 @@ function fanlight(put: Put, x0: number, x1: number, spring: number) {
   }
 }
 
-function wallLantern(put: Put, x: number, y: number, face: number) {
-  put("lamp", box(x - 0.05, y + 0.25, face - 0.2, x + 0.05, y + 0.3, face));
-  put("lamp", box(x - 0.13, y - 0.05, face - 0.32, x + 0.13, y, face - 0.08));
-  put("lamp", box(x - 0.1, y + 0.32, face - 0.29, x + 0.1, y + 0.37, face - 0.11));
+/** Colonial wall lantern; dir = -1 sticks out towards -z (park), +1 towards +z (rear). */
+function wallLantern(put: Put, x: number, y: number, face: number, dir = -1) {
+  const Z = (k: number) => face - dir * k;
+  put("lamp", box(x - 0.05, y + 0.25, Z(-0.2), x + 0.05, y + 0.3, Z(0)));
+  put("lamp", box(x - 0.13, y - 0.05, Z(-0.32), x + 0.13, y, Z(-0.08)));
+  put("lamp", box(x - 0.1, y + 0.32, Z(-0.29), x + 0.1, y + 0.37, Z(-0.11)));
   const cone = new THREE.ConeGeometry(0.15, 0.14, 4);
   cone.rotateY(Math.PI / 4);
-  cone.translate(x, y + 0.44, face - 0.2);
+  cone.translate(x, y + 0.44, Z(-0.2));
   put("lamp", cone);
-  put("glow", box(x - 0.08, y, face - 0.27, x + 0.08, y + 0.32, face - 0.13));
+  put("glow", box(x - 0.08, y, Z(-0.27), x + 0.08, y + 0.32, Z(-0.13)));
   for (const [dx, dz] of [[-0.1, -0.29], [0.1, -0.29], [-0.1, -0.11], [0.1, -0.11]]) {
-    put("lamp", box(x + dx - 0.012, y, face + dz - 0.012, x + dx + 0.012, y + 0.33, face + dz + 0.012));
+    put("lamp", box(x + dx - 0.012, y, Z(dz) - 0.012, x + dx + 0.012, y + 0.33, Z(dz) + 0.012));
   }
 }
 
-/** Rear arcade: spandrels over the four arches and the door, brick rings. */
+/**
+ * Rear front of Nivel 1 after render-posterior: the whole face in tolete brick with the four
+ * arched windows (black frames) and the straight door of the plan (AR_02 / AR_06), a soldier
+ * ring on each arch, and the 1 m terrace over the retaining wall with a black iron railing
+ * and a brick planter.
+ */
 function buildRearFront(put: Put) {
   const rearY = geom.rearBays[0]?.y ?? D - 1.15;
-  const door = geom.rearBays.find((b) => b.kind === "door");
-  const plinth: Array<[number, number]> = door ? [[-0.05, door.x0], [door.x1, W + 0.05]] : [[-0.05, W + 0.05]];
-  for (const [a, b] of plinth) put("brick", box(a, 0, rearY - 0.02, b, 0.55, rearY + 0.2));
-  put("brick", box(-0.1, 3.5, rearY - 0.04, W + 0.1, SLAB + 0.02, rearY + 0.22));
+  const face = rearY + 0.15; // outer face of the rear piers
+  const sill = 0.55;
+  const xa = 1.23;
+  const xb = 25.55;
+  // Brick veneer with the openings cut out.
+  const veneer = new THREE.Shape();
+  veneer.moveTo(xa, 0);
+  veneer.lineTo(xb, 0);
+  veneer.lineTo(xb, SLAB);
+  veneer.lineTo(xa, SLAB);
+  veneer.lineTo(xa, 0);
+  for (const bay of geom.rearBays) {
+    const hole = new THREE.Path();
+    if (bay.kind === "arch") {
+      const r = (bay.x1 - bay.x0) / 2;
+      const spring = 3.5 - r - 0.02;
+      const cx = (bay.x0 + bay.x1) / 2;
+      hole.moveTo(bay.x0, sill);
+      hole.lineTo(bay.x1, sill);
+      hole.lineTo(bay.x1, spring);
+      hole.absarc(cx, spring, r, 0, Math.PI, false);
+      hole.lineTo(bay.x0, sill);
+    } else {
+      hole.moveTo(bay.x0, 0.02);
+      hole.lineTo(bay.x1, 0.02);
+      hole.lineTo(bay.x1, 2.7);
+      hole.lineTo(bay.x0, 2.7);
+      hole.lineTo(bay.x0, 0.02);
+    }
+    veneer.holes.push(hole);
+  }
+  put("brick", extrudeZ(veneer, face, face + 0.07, 24));
+  put("brick", box(xa - 0.02, SLAB - 0.3, face, xb + 0.02, SLAB + 0.06, face + 0.12));
+
   for (const bay of geom.rearBays) {
     const y = bay.y;
     if (bay.kind === "arch") {
       const r = (bay.x1 - bay.x0) / 2;
       const spring = 3.5 - r - 0.02;
       put("stucco", extrudeZ(spandrel(bay.x0, bay.x1, spring, 3.5), y, y + 0.15));
-      put("brick", extrudeZ(archSurround(bay.x0, bay.x1, spring, 0.16, 0.55), y + 0.15, y + 0.27));
-      put("glass", extrudeZ(archShape(bay.x0 + 0.06, bay.x1 - 0.06, 0.55, spring), y + 0.06, y + 0.09, 18));
-      put("frame", box(bay.x0 + 0.04, 0.55, y + 0.04, bay.x1 - 0.04, 0.62, y + 0.11));
+      brickRing(put, bay.x0, bay.x1, spring, 0.255, face, face + 0.1, sill);
+      put("glass", extrudeZ(archShape(bay.x0 + 0.05, bay.x1 - 0.05, sill, spring), y + 0.08, y + 0.1, 24));
+      // Black aluminium: perimeter, one transom at the spring, three mullions.
+      put("frameBlack", extrudeZ(archSurround(bay.x0 + 0.05, bay.x1 - 0.05, spring, 0.05, sill), y + 0.06, y + 0.12, 24));
+      put("frameBlack", box(bay.x0 + 0.04, sill, y + 0.06, bay.x1 - 0.04, sill + 0.06, y + 0.12));
+      put("frameBlack", box(bay.x0 + 0.05, spring - 0.02, y + 0.06, bay.x1 - 0.05, spring + 0.02, y + 0.12));
       const cx = (bay.x0 + bay.x1) / 2;
-      put("frame", box(cx - 0.03, 0.55, y + 0.04, cx + 0.03, spring + r - 0.06, y + 0.11));
+      put("frameBlack", box(cx - 0.025, sill, y + 0.06, cx + 0.025, spring + r - 0.05, y + 0.12));
+      for (const f of [0.25, 0.75]) {
+        const x = bay.x0 + (bay.x1 - bay.x0) * f;
+        put("frameBlack", box(x - 0.02, sill, y + 0.06, x + 0.02, spring, y + 0.12));
+      }
+      put("brick", box(bay.x0 - 0.02, sill - 0.08, face, bay.x1 + 0.02, sill, face + 0.14));
     } else {
       put("stucco", box(bay.x0, 2.7, y, bay.x1, 3.5, y + 0.15));
-      put("metal", box(bay.x0, 0.05, y - 0.02, bay.x0 + 0.06, 2.7, y + 0.08));
-      put("metal", box(bay.x1 - 0.06, 0.05, y - 0.02, bay.x1, 2.7, y + 0.08));
+      put("frameBlack", box(bay.x0, 0.02, y + 0.04, bay.x0 + 0.06, 2.7, y + 0.14));
+      put("frameBlack", box(bay.x1 - 0.06, 0.02, y + 0.04, bay.x1, 2.7, y + 0.14));
+      put("frameBlack", box(bay.x0, 2.64, y + 0.04, bay.x1, 2.7, y + 0.14));
+    }
+  }
+  for (const bay of geom.rearBays.filter((b) => b.kind === "arch")) {
+    const x = bay.x1 + 0.22;
+    if (x < xb - 0.3) wallLantern(put, x, 2.3, face + 0.07, 1);
+  }
+
+  // Terrace railing over the retaining wall, open in front of the door.
+  const door = geom.rearBays.find((b) => b.kind === "door");
+  const railY = D - 0.12;
+  const runs: Array<[number, number]> = door ? [[xa, door.x0 - 0.4], [door.x1 + 0.4, xb]] : [[xa, xb]];
+  for (const [a, b] of runs) {
+    put("lamp", box(a, 0.98, railY - 0.025, b, 1.02, railY + 0.025));
+    put("lamp", box(a, 0.12, railY - 0.015, b, 0.15, railY + 0.015));
+    for (let x = a; x <= b + 1e-6; x += 0.12) put("lamp", box(x - 0.008, 0.12, railY - 0.008, x + 0.008, 0.98, railY + 0.008));
+    for (let x = a; x <= b + 1e-6; x += Math.max(0.6, (b - a) / Math.ceil((b - a) / 1.5))) {
+      put("lamp", box(x - 0.025, 0.0, railY - 0.025, x + 0.025, 1.04, railY + 0.025));
+    }
+    // Brick planter at the foot of the railing, with hanging plants (render).
+    put("brick", box(a, 0.0, railY - 0.5, b, 0.42, railY - 0.06));
+    put("soil", box(a + 0.06, 0.42, railY - 0.44, b - 0.06, 0.45, railY - 0.12));
+    for (let x = a + 0.3; x < b - 0.2; x += 0.55) {
+      const sz = 0.18 + 0.06 * Math.abs(Math.sin(x * 3.1));
+      const geo = new THREE.IcosahedronGeometry(sz, 1);
+      geo.scale(1.2, 0.8, 0.9);
+      geo.translate(x, 0.5 + sz * 0.4, railY - 0.28);
+      put(Math.sin(x * 7) > 0 ? "leaf" : "leaf2", geo);
     }
   }
 }

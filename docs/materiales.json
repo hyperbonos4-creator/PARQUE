@@ -1,0 +1,166 @@
+{
+  "ladrillo": {
+    "nombre": "Ladrillo tolete de fachada, aparejo a soga",
+    "unidad": "24,5 × 6,5 cm de cara (tolete 24,5 × 12 × 6,5), junta 10 mm rehundida, mortero gris claro",
+    "tile_m": [
+      1.02,
+      0.6
+    ],
+    "uso": "Anillos de los arcos (a sardinel, radial), faja de la losa N+4,20, jardineras, muro posterior completo del Nivel 1",
+    "fuente": "render-posterior.jpeg (muro de la arcada) y render-fachada-parque-n1.jpeg (anillo del arco)",
+    "paleta_ref": [
+      "#452f24",
+      "#5f4131",
+      "#7c5643",
+      "#946a54",
+      "#af856e"
+    ],
+    "paleta_albedo": [
+      "#613a26",
+      "#764730",
+      "#8f593d",
+      "#a2684b",
+      "#b87e5e"
+    ],
+    "mortero": "#ccc2b5"
+  },
+  "zocalo": {
+    "nombre": "Zócalo en enchape rústico de arcilla (tipo piedra)",
+    "unidad": "Piezas de 18–42 × 7–10 cm, hiladas de altura variable, junta 12 mm profunda",
+    "tile_m": [
+      1.2,
+      0.6
+    ],
+    "uso": "Zócalo de 0,90 m en los machones de la fachada al parque",
+    "fuente": "render-fachada-parque-n1.jpeg, zócalo a la derecha de la puerta en arco",
+    "paleta_ref": [
+      "#845b48",
+      "#784f3d",
+      "#694230",
+      "#906552",
+      "#58311f"
+    ],
+    "paleta_albedo": [
+      "#8f573e",
+      "#874e34",
+      "#7c4329",
+      "#995f47",
+      "#723418"
+    ]
+  },
+  "estuco": {
+    "nombre": "Revoque liso pintado, rosa palo (vinilo mate)",
+    "unidad": "Revoque fino con textura de llana muy suave",
+    "tile_m": [
+      2.0,
+      2.0
+    ],
+    "uso": "Muros exteriores e interiores del Nivel 1",
+    "fuente": "render-fachada-parque-n1.jpeg (paño sobre la vitrina, luz cálida) y fotomontaje-parque.jpeg (de día); tono intermedio a luz de día",
+    "ref": "#e4c8b4",
+    "ref_dia": "#b7a89e",
+    "albedo": "#e8cdba"
+  },
+  "adoquin": {
+    "nombre": "Adoquín de concreto gris, 20 × 10 cm, aparejo a soga",
+    "unidad": "20 × 10 × 6 cm con chaflán de 5 mm, junta de arena 4 mm",
+    "tile_m": [
+      1.6,
+      1.6
+    ],
+    "uso": "Calle peatonal del parque (frente a los locales)",
+    "fuente": "WhatsApp 1.40.56 (foto real del parque Cocorná), paño al sol",
+    "paleta_ref": [
+      "#e5ded0",
+      "#efeadd",
+      "#d2cdc3",
+      "#aeb1af",
+      "#f6f6f2"
+    ],
+    "paleta_albedo": [
+      "#9a9283",
+      "#a09985",
+      "#8e8982",
+      "#7c7d7c",
+      "#9e9f91"
+    ]
+  },
+  "anden": {
+    "nombre": "Andén en tableta de concreto 40 × 40 cm",
+    "unidad": "40 × 40 cm, junta 3 mm",
+    "tile_m": [
+      1.6,
+      1.6
+    ],
+    "uso": "Andenes del parque y laterales, zaguán",
+    "fuente": "render-posterior.jpeg (andén frente a la arcada); el render no muestra el despiece, se usa la tableta estándar",
+    "ref": "#a7978f",
+    "albedo": "#b7b1ae"
+  },
+  "asfalto": {
+    "nombre": "Asfalto (vía posterior y laterales)",
+    "unidad": "Mezcla densa, sin despiece",
+    "tile_m": [
+      4.0,
+      4.0
+    ],
+    "uso": "Vías vehiculares",
+    "fuente": "Sin referencia de material: el render posterior muestra la vía en gris oscuro liso",
+    "albedo": "#333334"
+  },
+  "concreto": {
+    "nombre": "Concreto a la vista (sardinel, placas)",
+    "unidad": "Concreto liso con poros",
+    "tile_m": [
+      2.4,
+      2.4
+    ],
+    "uso": "Sardineles, dinteles de las puertas de sótano, rampa",
+    "fuente": "Sin referencia de material directa",
+    "albedo": "#a8a49e"
+  },
+  "carpinteria_bronce": {
+    "nombre": "Carpintería de aluminio color bronce",
+    "uso": "Vitrinas, ventanas y puerta-ventana en arco de la fachada al parque",
+    "fuente": "render-fachada-parque-n1.jpeg, marco de la puerta en arco",
+    "ref": "#6b5145",
+    "albedo": "#543f36",
+    "metalness": 0.55,
+    "roughness": 0.4
+  },
+  "carpinteria_negra": {
+    "nombre": "Carpintería de aluminio negro mate",
+    "uso": "Ventanales en arco de la fachada posterior",
+    "fuente": "render-posterior.jpeg, marcos de los arcos",
+    "ref": "#67564e",
+    "albedo": "#2a2725",
+    "metalness": 0.4,
+    "roughness": 0.5
+  },
+  "hierro_negro": {
+    "nombre": "Faroles y baranda en hierro negro",
+    "uso": "Faroles coloniales de pared, baranda",
+    "fuente": "render-fachada-parque-n1.jpeg y render-posterior.jpeg",
+    "ref": "#76655b",
+    "albedo": "#1d1b19",
+    "metalness": 0.6,
+    "roughness": 0.45
+  },
+  "vidrio": {
+    "nombre": "Vidrio claro templado, reflejo neutro",
+    "uso": "Vitrinas y ventanas",
+    "fuente": "render-fachada-parque-n1.jpeg y render-posterior.jpeg (reflejo gris neutro)",
+    "albedo": "#7b8887",
+    "opacity": 0.4,
+    "roughness": 0.03,
+    "metalness": 0.55
+  },
+  "matera": {
+    "nombre": "Matera redonda en concreto arena",
+    "uso": "Materas con palmas junto a los accesos",
+    "fuente": "render-fachada-parque-n1.jpeg",
+    "ref": "#928363",
+    "albedo": "#b7a28c",
+    "roughness": 0.85
+  }
+}
