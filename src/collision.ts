@@ -1,0 +1,138 @@
+/**
+ * Walk-mode collision for Nivel 1. Pure functions, no three.js, so
+ * scripts/verify.ts can run the same code under node.
+ *
+ * Barriers: every wall ring, the shop fronts (vitrinas) and partitions of
+ * PS-ARQ-PUERTAS, and the 40 columns of the sheet. The two pedestrian doors
+ * (park and rear) stay open so the walk can enter the plazoleta.
+ */
+
+export type Ring = number[][];
+
+export interface Rect {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+}
+
+export interface CollisionGeom {
+  footprint: { width: number; depth: number };
+  walls: Ring[];
+  fronts: Rect[];
+  partitions: Rect[];
+  columns: number[][];
+  gates: Array<{ x0: number; x1: number; sill: number; head: number }>;
+}
+
+type Seg = [number, number, number, number];
+
+export const BODY_RADIUS = 0.28;
+const MAX_STEP = 0.07;
+
+function rectRing(r: Rect): Ring {
+  return [
+    [r.x0, r.y0],
+    [r.x1, r.y0],
+    [r.x1, r.y1],
+    [r.x0, r.y1],
+  ];
+}
+
+export function barrierRings(g: CollisionGeom): Ring[] {
+  return [
+    ...g.walls,
+    ...g.fronts.map(rectRing),
+    ...g.partitions.map(rectRing),
+    ...g.columns.map((c) => rectRing({ x0: c[0], y0: c[1], x1: c[2], y1: c[3] })),
+  ];
+}
+
+export function makeCollider(g: CollisionGeom) {
+  const segs: Seg[] = [];
+  for (const ring of barrierRings(g)) {
+    for (let i = 0; i < ring.length; i++) {
+      const a = ring[i];
+      const b = ring[(i + 1) % ring.length];
+      if ((b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2 > 1e-8) segs.push([a[0], a[1], b[0], b[1]]);
+    }
+  }
+  const D = g.footprint.depth;
+
+  // Uniform grid so each step only tests nearby segments.
+  const CELL = 1;
+  const grid = new Map<string, Seg[]>();
+  for (const s of segs) {
+    const x0 = Math.floor((Math.min(s[0], s[2]) - BODY_RADIUS) / CELL);
+    const x1 = Math.floor((Math.max(s[0], s[2]) + BODY_RADIUS) / CELL);
+    const y0 = Math.floor((Math.min(s[1], s[3]) - BODY_RADIUS) / CELL);
+    const y1 = Math.floor((Math.max(s[1], s[3]) + BODY_RADIUS) / CELL);
+    for (let ix = x0; ix <= x1; ix++) {
+      for (let iy = y0; iy <= y1; iy++) {
+        const k = `${ix},${iy}`;
+        const list = grid.get(k);
+        if (list) list.push(s);
+        else grid.set(k, [s]);
+      }
+    }
+  }
+
+  function pushOut(x: number, y: number, feet: number) {
+    let cx = x;
+    let cy = y;
+    if (feet > -0.15 && feet < 4.05) {
+      for (let pass = 0; pass < 2; pass++) {
+        const list = grid.get(`${Math.floor(cx / CELL)},${Math.floor(cy / CELL)}`);
+        if (!list) break;
+        for (const [ax, ay, bx, by] of list) {
+          const dx = bx - ax;
+          const dy = by - ay;
+          const len2 = dx * dx + dy * dy;
+          let t = ((cx - ax) * dx + (cy - ay) * dy) / len2;
+          t = Math.max(0, Math.min(1, t));
+          const px = ax + dx * t;
+          const py = ay + dy * t;
+          const ox = cx - px;
+          const oy = cy - py;
+          const dist = Math.hypot(ox, oy);
+          if (dist < BODY_RADIUS && dist > 1e-6) {
+            cx = px + (ox / dist) * BODY_RADIUS;
+            cy = py + (oy / dist) * BODY_RADIUS;
+          }
+        }
+      }
+    }
+    // Retaining wall along the rear face, open at the garage doors.
+    if (cy > D - 0.3 && cy < D + 0.6 && feet < 0.2) {
+      const inDoor = g.gates.some((d) => cx > d.x0 + 0.2 && cx < d.x1 - 0.2 && feet > d.sill + 0.2 && feet < d.head - 0.15);
+      if (!inDoor) cy = cy > D ? D + 0.45 : D - 0.45;
+    }
+    return { x: cx, y: cy };
+  }
+
+  /** Move from (x, y) by (mx, my) in sub-steps no longer than MAX_STEP, so thin walls cannot be skipped. */
+  function move(x: number, y: number, mx: number, my: number, feetAt: (x: number, y: number) => number) {
+    const dist = Math.hypot(mx, my);
+    const n = Math.max(1, Math.ceil(dist / MAX_STEP));
+    let cx = x;
+    let cy = y;
+    for (let i = 0; i < n; i++) {
+      const next = pushOut(cx + mx / n, cy + my / n, feetAt(cx, cy));
+      cx = next.x;
+      cy = next.y;
+    }
+    return { x: cx, y: cy };
+  }
+
+  return { move, pushOut, segmentCount: segs.length };
+}
+
+export function pointInRing(x: number, y: number, ring: Ring) {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, yi] = ring[i];
+    const [xj, yj] = ring[j];
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
