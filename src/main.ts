@@ -20,7 +20,7 @@ renderer.toneMappingExposure = 0.85;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
-const { scene, guides, update, setShadows } = createScene();
+const { scene, guides, update, setShadows, reflector } = createScene();
 
 // Warm late-afternoon sky (scripts/make-sky.py): background and image-based light, so the
 // glass reflects the pink-lit clouds like the renders.
@@ -101,7 +101,7 @@ const presets: Preset[] = [
   {
     id: "plazoleta",
     label: "Plazuela",
-    caption: "Recorrido por la plazuela: fuente, bancas, jardineras, mesas, galería cubierta y las vitrinas de los locales. Esc vuelve a la órbita.",
+    caption: "Recorrido por la plazuela: piso de porcelanato pulido con reflejo, fuente, bancas-jardinera, jardineras, mesas bistró, sombrillas, galería cubierta y las vitrinas de los locales. Esc vuelve a la órbita.",
     pos: [18.3, 1.6, 18.7],
     target: [15.2, 1.45, 24.6],
     walk: true,
@@ -214,6 +214,7 @@ function applyQuality() {
   const fast = quality === "fast";
   pixelRatio = fast ? 1 : Math.min(window.devicePixelRatio, quality === "high" ? 2 : 1.75);
   renderer.setPixelRatio(pixelRatio);
+  syncReflector();
   renderer.setSize(window.innerWidth, window.innerHeight);
   const shadows = !fast && (shadowChk?.checked ?? true);
   renderer.shadowMap.enabled = shadows;
@@ -232,7 +233,15 @@ function applyShift() {
   else persp.clearViewOffset();
 }
 
+const noReflection = new URLSearchParams(location.search).has("sinreflejo");
+/** Floor-reflection target: ~0.7x the drawing buffer width, square, clamped (porcelain floor). */
+function syncReflector() {
+  const n = Math.min(1600, Math.max(640, Math.round(window.innerWidth * pixelRatio * 0.7)));
+  reflector.getRenderTarget().setSize(n, n);
+}
+
 function resize() {
+  syncReflector();
   renderer.setSize(window.innerWidth, window.innerHeight);
   persp.aspect = window.innerWidth / window.innerHeight;
   applyShift();
@@ -805,6 +814,8 @@ function tick() {
     orbit.update();
   }
   updateTags();
+  // Polished-porcelain reflection: perspective views only, off in fast quality and safe modes.
+  reflector.visible = camera === persp && quality !== "fast" && safeLevel < 2 && !noReflection;
   renderer.render(scene, camera);
 
   frames++;
@@ -826,6 +837,7 @@ function tick() {
 
 // Hooks for the headless screenshot script (scripts/shots.mjs).
 (window as unknown as { __parque: unknown }).__parque = {
+  reflector,
   preset: (id: string) => {
     const p = presets.find((q) => q.id === id);
     if (p) applyPreset(p, { caption: false });

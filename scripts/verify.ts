@@ -3,7 +3,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { barrierRings, makeCollider, pointInRing, type CollisionGeom } from "../src/collision.ts";
 import { SHOP_DOORS, SHOP_DOOR_WIDTH, VITRINA_GLASS_BOTTOM, VITRINA_BOTTOM_RAIL, gappedFronts, shopDoorClosedRect } from "../src/shopDoors.ts";
-import { BENCHES, CHAIRS, DECK, FIELD, FOUNTAIN, PLANTERS, STAIRS, TABLES, VOID, TECH_ROOM, TECH_RACKS, plazaObstacles, walkablePartitions } from "../src/plaza.ts";
+import { BENCHES, CHAIRS, COURT, DECK, FIELD, FOUNTAIN, INLAY, PASSAGE, PLANTERS, POTS, STAIRS, TABLES, TABLE_STYLES, UMBRELLAS, VOID, TECH_ROOM, TECH_RACKS, plazaObstacles, walkablePartitions } from "../src/plaza.ts";
 
 const geom = JSON.parse(
   readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../src/data/nivel1.geometry.json"), "utf8"),
@@ -340,6 +340,60 @@ const blocked = collider.move(midX, rack.y0 - 0.55, 0, 1.0, flat);
 checks++;
 if (blocked.y > rack.y0 - 0.2) fail(`walk went through the network rack (y=${blocked.y.toFixed(3)})`);
 console.log("cuarto técnico (definido por el cliente 3-dic-2026): puerta doble *U829 de acero, 2 racks 42U, colisión");
+
+
+// Acabados comerciales (referencia Andrea 3-dic-2026): porcelanato, mobiliario, macetas y sombrillas.
+// The DWG footprints and positions of tables, chairs, planters and benches must not move.
+checks++;
+if (TABLES.length !== 7 || CHAIRS.length !== audit.plazoleta.chairs.length || TABLE_STYLES.length !== TABLES.length) fail("tables/chairs/styles no longer match the DWG");
+checks++;
+if (PLANTERS.length !== 4 || BENCHES.length !== 2) fail("planter/bench count changed from the DWG");
+// Umbrellas stay inside the plazuela court, clear of the south wall lanterns (y 27.5, 0.2 m deep).
+for (const u of UMBRELLAS) {
+  checks++;
+  if (u.x - u.r < COURT.x0 || u.x + u.r > COURT.x1 || u.y - u.r < COURT.y0 || u.y + u.r > COURT.y1 - 0.2) fail(`umbrella ${u.x.toFixed(2)},${u.y.toFixed(2)} r ${u.r} leaves the plazuela`);
+}
+// Sage inlay (diamond around the fountain) must stay inside the paving field.
+checks++;
+if (INLAY.cx - INLAY.outer < FIELD.x0 || INLAY.cx + INLAY.outer > FIELD.x1 || INLAY.cy - INLAY.outer < FIELD.y0 || INLAY.cy + INLAY.outer > FIELD.y1) fail("sage inlay leaves the paving field");
+// Rolling pots in the passage: inside it, >= 1.4 m of clear width beside each one, >= 1.2 m from every other pot, not at a shop door.
+for (const q of POTS) {
+  checks++;
+  const left = q.x - q.r - PASSAGE.x0;
+  const right = PASSAGE.x1 - (q.x + q.r);
+  if (q.y < PASSAGE.y0 + 1 || q.y > PASSAGE.y1 - 1) fail(`pot ${q.x},${q.y} outside the passage run`);
+  if (Math.max(left, right) < 1.4) fail(`pot ${q.x},${q.y} leaves only ${Math.max(left, right).toFixed(2)} m clear`);
+  for (const d of SHOP_DOORS) {
+    const [dx0, dy0, dx1, dy1] = d.bbox;
+    if (q.x + q.r > dx0 - 0.7 && q.x - q.r < dx1 + 0.7 && q.y + q.r > dy0 - 0.7 && q.y - q.r < dy1 + 0.7) fail(`pot ${q.x},${q.y} blocks the door of ${d.local}`);
+  }
+  // solid: a walker stepping into the pot is stopped outside its rim
+  const out = collider.move(q.x - q.r - 0.6, q.y, 1.2, 0, flat);
+  checks++;
+  if (out.x > q.x - q.r + 0.05) fail(`walk went into the pot at ${q.x},${q.y} (x=${out.x.toFixed(3)})`);
+}
+for (const u of UMBRELLAS.filter((q) => q.pole)) {
+  checks++;
+  const out = collider.move(u.x - 0.7, u.y, 1.4, 0, flat);
+  if (out.x > u.x - 0.1) fail(`walk went through the umbrella pole (x=${out.x.toFixed(3)})`);
+}
+for (const t of TABLES) {
+  checks++;
+  const out = collider.move(t.x - t.r - 0.7, t.y, 1.4, 0, flat);
+  if (out.x > t.x - t.r + 0.1) fail(`walk went through table ${t.x},${t.y}`);
+}
+// New finishes are documented with their source.
+{
+  const mat = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../docs/materiales.json"), "utf8"));
+  const text = JSON.stringify(mat);
+  for (const k of ["porcelano_comercial", "porcelano_borde", "porcelano_salvia", "mobiliario_ratan", "mobiliario_nogal", "mobiliario_roble", "concreto_claro_mobiliario", "lona_crema", "terracota_maceta", "plantas_tropicales"]) {
+    checks++;
+    if (!(k in mat)) fail(`docs/materiales.json lacks ${k}`);
+  }
+  checks++;
+  if (!text.includes("referencia Andrea 3-dic-2026")) fail("materiales.json: missing 'referencia Andrea 3-dic-2026' source");
+}
+console.log(`acabados comerciales (referencia Andrea 3-dic-2026): porcelanato pulido, ${TABLES.length} mesas bistró, ${CHAIRS.length} sillas de ratán, ${UMBRELLAS.length} sombrillas, ${POTS.length} macetas rodantes, colisión`);
 
 
 // Locale access doors: the DWG still has no door block on any shop front (confirmed below).

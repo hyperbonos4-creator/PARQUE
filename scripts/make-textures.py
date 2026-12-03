@@ -631,6 +631,15 @@ for k, v in DECISIONES.items():
     else:
         materials[k] = {"nombre": k, "decision": v}
 
+# Keep the entries added by scripts/make-porcelain.py and scripts/add-materiales-andrea.py
+# (referencia Andrea 3-dic-2026): this script only owns the older materials.
+_prev = os.path.join(ROOT, "docs", "materiales.json")
+if os.path.exists(_prev):
+    with open(_prev) as f:
+        for k, v in json.load(f).items():
+            if k not in materials and "referencia Andrea" in json.dumps(v, ensure_ascii=False):
+                materials[k] = v
+
 with open(os.path.join(ROOT, "docs", "materiales.json"), "w") as f:
     json.dump(materials, f, ensure_ascii=False, indent=2)
 print(json.dumps({k: v.get("paleta_albedo", v.get("albedo")) for k, v in materials.items()}, ensure_ascii=False, indent=1))

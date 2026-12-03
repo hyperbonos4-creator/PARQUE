@@ -253,7 +253,18 @@ function pbr(name: string, rough = true): PBR {
 }
 
 export function makePBR() {
+  // Commercial porcelain (referencia Andrea 3-dic-2026): one normal/roughness set, three colours.
+  const porcelano = pbr("porcelano");
+  const base = `${import.meta.env.BASE_URL}tex/porcelano`;
+  const variant = (suffix: string): PBR => ({
+    map: loadTex(`${base}_${suffix}_albedo.jpg`, true),
+    normalMap: porcelano.normalMap,
+    roughnessMap: porcelano.roughnessMap,
+  });
   return {
+    porcelano,
+    porcelanoBorde: variant("borde"),
+    porcelanoSalvia: variant("salvia"),
     ladrillo: pbr("ladrillo"),
     sardinel: pbr("sardinel"),
     zocalo: pbr("zocalo"),

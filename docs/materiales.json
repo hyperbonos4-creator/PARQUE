@@ -81,7 +81,7 @@
       "#7c7e7d",
       "#8c8982"
     ],
-    "decision": "Los renders muestran la calle del parque en asfalto gris oscuro con una línea de sardinel en ladrillo y línea blanca; se sigue el render (la foto real muestra hoy adoquín; la textura de adoquín queda disponible)."
+    "decision": "Los renders muestran la calle del parque en asfalto gris oscuro con una línea de sardinel en ladrillo y línea blanca; se sigue el render (la foto real muestra hoy adoquín; la textura de adoquín queda disponible). | Piso interior sustituido el 3-dic-2026 por porcelanato pulido comercial (ver porcelano_comercial, porcelano_borde, porcelano_salvia; referencia Andrea 3-dic-2026). El adoquín queda solo en la calle y el andén exterior."
   },
   "anden": {
     "nombre": "Andén en tableta de concreto 40 × 40 cm",
@@ -94,7 +94,7 @@
     "fuente": "render-posterior.jpeg (andén frente a la arcada); el render no muestra el despiece, se usa la tableta estándar",
     "ref": "#a7978f",
     "albedo": "#b7b1ae",
-    "decision": "Tableta 40 × 40 estándar; las fotos no muestran el despiece. También cubre el piso de la plazoleta."
+    "decision": "Tableta 40 × 40 estándar; las fotos no muestran el despiece. También cubre el piso de la plazoleta. | Piso interior sustituido el 3-dic-2026 por porcelanato pulido comercial (ver porcelano_comercial, porcelano_borde, porcelano_salvia; referencia Andrea 3-dic-2026). El adoquín queda solo en la calle y el andén exterior."
   },
   "plaza": {
     "nombre": "Piso de la plazuela: porcelanato tipo piedra crema 60 × 30, trabado a soga",
@@ -110,7 +110,8 @@
       "#c4b8a8",
       "#d1c4b5",
       "#bfb2a3"
-    ]
+    ],
+    "decision": "Piso interior sustituido el 3-dic-2026 por porcelanato pulido comercial (ver porcelano_comercial, porcelano_borde, porcelano_salvia; referencia Andrea 3-dic-2026). El adoquín queda solo en la calle y el andén exterior."
   },
   "borde": {
     "nombre": "Cenefa de piedra gris-café 60 × 30 (bordes, perímetro del vacío y de la fuente)",
@@ -126,7 +127,8 @@
       "#6e6359",
       "#5e574f",
       "#73695c"
-    ]
+    ],
+    "decision": "Piso interior sustituido el 3-dic-2026 por porcelanato pulido comercial (ver porcelano_comercial, porcelano_borde, porcelano_salvia; referencia Andrea 3-dic-2026). El adoquín queda solo en la calle y el andén exterior."
   },
   "asfalto": {
     "nombre": "Asfalto (vía posterior y laterales)",
@@ -203,5 +205,134 @@
   "acceso_parqueadero": {
     "nombre": "acceso_parqueadero",
     "decision": "El SketchUp nuevo menciona otro ingreso de parqueadero que no está en el DWG; se sigue el DWG (tres puertas vehiculares S1–S3)."
+  },
+  "porcelano_comercial": {
+    "nombre": "Porcelanato pulido de acabado comercial, crema marfil con veteado suave",
+    "unidad": "Formato grande rectificado 80 × 80 cm, junta de 3 mm color arena; el 60 × 120 se lee igual a esta escala",
+    "tile_m": [
+      2.4,
+      2.4
+    ],
+    "uso": "Piso del pasaje, la plazuela y los corredores interiores del Nivel 1 (no los locales, que siguen vacíos)",
+    "fuente": "referencia Andrea 3-dic-2026 (foto 1: pasillo de centro comercial)",
+    "paleta_ref": [
+      "#b09f89",
+      "#c2b09c",
+      "#9c8971",
+      "#d2cbc0"
+    ],
+    "paleta_albedo": [
+      "#d6c7b4",
+      "#ddcebb",
+      "#e2d2be",
+      "#dacbb8"
+    ],
+    "acabado": "Brillo alto: rugosidad 0,10, juntas mate 0,78; reflejo plano de las luces y vitrinas (Reflector de three.js) mezclado con Fresnel, y capa de barniz con mapa de entorno si el reflejo se apaga (modo seguro)",
+    "decision": "Crema marfil cálido tomado del piso de la foto, bajado a albedo de luz de día; veteado procedural con una orientación distinta por pieza. Sustituye el adoquín gris y la cenefa gris oscura del piso interior."
+  },
+  "porcelano_borde": {
+    "nombre": "Cenefa de porcelanato beige más oscuro a lo largo de las vitrinas",
+    "unidad": "Franja de 0,28 m del mismo formato y brillo",
+    "tile_m": [
+      2.4,
+      2.4
+    ],
+    "uso": "Borde de los locales, del pasaje y de la plazuela (y línea de 0,10 m en el borde del campo)",
+    "fuente": "referencia Andrea 3-dic-2026 (foto 1: franja oscura junto a los locales)",
+    "paleta_albedo": [
+      "#c4ac8d"
+    ],
+    "decision": "Beige taupe un poco más oscuro que el campo, igual brillo."
+  },
+  "porcelano_salvia": {
+    "nombre": "Incrustación en verde salvia apagado (anillo en rombo alrededor de la fuente)",
+    "unidad": "Piezas del mismo porcelanato, juntas de 3 mm",
+    "tile_m": [
+      2.4,
+      2.4
+    ],
+    "uso": "Plazuela: anillo a 45° de 0,45 m de ancho centrado en la fuente",
+    "fuente": "referencia Andrea 3-dic-2026 (foto 1: figura angular verde en el centro del pasillo)",
+    "paleta_ref": [
+      "#779377"
+    ],
+    "paleta_albedo": [
+      "#98a498"
+    ],
+    "decision": "Salvia apagada (sat. reducida) para que se lea sutil, como pidió la arquitecta; el centro del piso queda libre de figuras."
+  },
+  "mobiliario_ratan": {
+    "nombre": "Sillón de ratán natural con espaldar abierto tejido",
+    "unidad": "Asiento 0,45 x 0,41 m, altura de asiento 0,42 m, espaldar envolvente hasta 0,86 m; patas de varilla negra tipo horquilla; cojín crema 5 cm",
+    "uso": "Todas las sillas de la plazuela (mismas posiciones del DWG, 0,40 m de radio de mesa)",
+    "fuente": "referencia Andrea 3-dic-2026 (fotos 3 y 4: sillones de ratán con patas negras y cojín crema)",
+    "paleta_albedo": [
+      "#d9b27a",
+      "#f1e9d8"
+    ],
+    "decision": "Geometría real (aros y costillas de tubo), no una textura: el espaldar queda abierto como en las fotos. Sustituye las sillas de listones de madera oscura."
+  },
+  "mobiliario_nogal": {
+    "nombre": "Mesa bistró cuadrada con tapa de nogal sobre pedestal negro redondo",
+    "unidad": "Tapa 0,74 x 0,74 m, espesor 3 cm, altura 0,75 m; pedestal de acero negro Ø 6,4 cm con base Ø 0,44 m",
+    "uso": "4 de las 7 mesas de la plazuela (las otras 3 son redondas, tapa de roble claro sobre pedestal de concreto crema)",
+    "fuente": "referencia Andrea 3-dic-2026 (foto 4: mesas cuadradas de nogal con pedestal negro)",
+    "paleta_albedo": [
+      "#6a4630"
+    ],
+    "decision": "Veta de nogal procedural a lo largo de la tapa. La huella de 0,74 m cabe dentro de la mesa redonda de 0,80 m del DWG, sin mover posiciones."
+  },
+  "mobiliario_roble": {
+    "nombre": "Listones de roble aceitado (bancas, jardineras con ruedas y deck de la plazuela)",
+    "unidad": "Listón 6,5 cm de ancho con junta de 8 mm, canto de 2,8 cm",
+    "uso": "Asiento de las bancas-jardinera, revestimiento de las 4 jardineras, deck de la plazuela",
+    "fuente": "referencia Andrea 3-dic-2026 (fotos 1 y 2: bancas de concreto con listones de roble, jardineras revestidas en madera)",
+    "paleta_albedo": [
+      "#cf9d5d"
+    ],
+    "decision": "Miel claro aceitado, veta procedural orientada al largo del listón. El deck pasa de cedro oscuro a roble para quedar en la misma familia."
+  },
+  "concreto_claro_mobiliario": {
+    "nombre": "Concreto fundido gris claro y concreto crema liso",
+    "unidad": "Módulos de banca 1,5 m (huella del DWG 0,435 m de fondo), jardineras, pedestal redondo Ø 0,32 m con tapa Ø 0,80 m",
+    "uso": "Cajones de las bancas-jardinera y de las jardineras (gris claro); pedestal de las mesas redondas y fuente (crema)",
+    "fuente": "referencia Andrea 3-dic-2026 (foto 2: bancas de concreto gris claro; foto 3: pedestal cilíndrico crema)",
+    "paleta_albedo": [
+      "#e6e9e0",
+      "#f4e8d2"
+    ],
+    "decision": "Mapa de concreto existente aclarado (tinte mayor que 1) para que se lea claro y no gris oscuro. Fuente: tazón y muros en concreto crema con remate de porcelanato, en lugar de ladrillo."
+  },
+  "lona_crema": {
+    "nombre": "Sombrilla de mercado de lona crema con volante festoneado",
+    "unidad": "Ø 3,4 m (2) y Ø 2,6 m (1), borde a 2,16 m, punta a 2,8 m, 16 gajos y 8 costillas",
+    "uso": "3 sombrillas sobre las mesas del sur y oriente de la plazuela, con guirnalda de luz cálida en el borde",
+    "fuente": "referencia Andrea 3-dic-2026 (foto 3: sombrillas grandes de lona crema con volante festoneado)",
+    "paleta_albedo": [
+      "#f0e7d2"
+    ],
+    "decision": "Radios elegidos para no tocar los faroles del muro sur ni los pilares; los mástiles libres cuentan como obstáculo en el recorrido."
+  },
+  "terracota_maceta": {
+    "nombre": "Maceta redonda grande de terracota sobre base rodante negra",
+    "unidad": "Ø 0,76 m, altura 0,70 m sobre base negra de 0,12 m con 4 ruedas",
+    "uso": "4 macetas escalonadas en el pasaje de ingreso, dejando mínimo 1,40 m de paso libre y lejos de las puertas de locales",
+    "fuente": "referencia Andrea 3-dic-2026 (foto 1: macetas redondas de terracota sobre ruedas junto al pasillo)",
+    "paleta_albedo": [
+      "#8d5240"
+    ],
+    "decision": "No están en el plano: son una propuesta de la arquitecta, marcada como tal."
+  },
+  "plantas_tropicales": {
+    "nombre": "Plantas de hoja grande: filodendro, monstera y cordyline roja",
+    "unidad": "Tarjetas de hoja con alfa (no masas), peciolos de varilla; claros de 0,8 a 1,15 m de alto",
+    "uso": "Las 4 jardineras de la plazuela y las 4 macetas rodantes del pasaje",
+    "fuente": "referencia Andrea 3-dic-2026 (fotos 1 y 2: follaje tropical abundante y cordyline roja)",
+    "paleta_albedo": [
+      "#2f7a3a",
+      "#43904a",
+      "#7a1b27"
+    ],
+    "decision": "Hojas pintadas con nervaduras y las aberturas de la monstera; reemplazan las palmeras y arbustos florales anteriores en la plazuela."
   }
 }

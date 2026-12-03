@@ -111,6 +111,33 @@ function ring(r: Rect, pad = 0): number[][] {
   ];
 }
 
+/**
+ * Finishes of the architect's references (Andrea, 3-dic-2026): bistro sets, umbrellas, rolling
+ * pots and the commercial porcelain floor. Table and chair positions stay as drawn in the DWG.
+ */
+/** Table style per entry of TABLES: walnut square on a black pedestal (photo 4) or round cream (photo 3). */
+export const TABLE_STYLES: Array<"square" | "round"> = ["square", "square", "round", "round", "round", "square", "square"];
+/** Side of the square walnut tops; the DWG round table (r = 0.40) keeps its 0.80 m footprint. */
+export const SQUARE_TABLE = 0.74;
+/** Large cream market umbrellas; `pole` = a free-standing pole between two tables (else through a table). */
+export const UMBRELLAS: Array<{ x: number; y: number; r: number; pole: boolean }> = [
+  { x: TABLES[1].x, y: TABLES[1].y, r: 1.7, pole: false },
+  { x: TABLES[0].x, y: TABLES[0].y, r: 1.7, pole: false },
+  // Free pole between the two south tables; radius kept clear of the south wall lanterns.
+  { x: (TABLES[2].x + TABLES[5].x) / 2, y: 25.95, r: 1.3, pole: true },
+];
+/** Large terracotta pots on rolling stands, staggered along the passage (path stays >= 1.4 m wide). */
+export const POTS: Array<{ x: number; y: number; r: number }> = [
+  { x: 17.0, y: 4.6, r: 0.38 },
+  { x: 18.4, y: 9.6, r: 0.38 },
+  { x: 17.0, y: 12.0, r: 0.38 },
+  { x: 18.4, y: 14.2, r: 0.38 },
+];
+/** Commercial porcelain: rectified 80 x 80 cm, 3 mm joint, 2.4 m texture repeat; storefront strip width. */
+export const PORCELAIN = { tile: 0.8, jointMm: 3, repeat: 2.4, border: 0.28, fieldLine: 0.1 };
+/** Sage inlay: a 45° diamond ring around the fountain (outer half-diagonal, band width). */
+export const INLAY = { cx: FOUNTAIN.cx, cy: FOUNTAIN.cy, outer: 3.9, width: 0.45 };
+
 /** Walk barriers of the furniture, the stair flights and the toilet fixtures (plan rings). */
 export function plazaObstacles(): number[][][] {
   const f = FOUNTAIN.outerRect;
@@ -126,6 +153,8 @@ export function plazaObstacles(): number[][][] {
   for (const w of audit.fixtures.wc) out.push(ring({ x0: w.bbox[0], y0: w.bbox[1], x1: w.bbox[2], y1: Math.min(w.bbox[3], 27.624) }));
   for (const c of audit.fixtures.counter) out.push(ring({ x0: c[0], y0: c[1], x1: c[2], y1: c[3] }));
   for (const r of TECH_RACKS) out.push(ring(r));
+  for (const p of POTS) out.push(ring({ x0: p.x - p.r, y0: p.y - p.r, x1: p.x + p.r, y1: p.y + p.r }));
+  for (const u of UMBRELLAS) if (u.pole) out.push(ring({ x0: u.x - 0.14, y0: u.y - 0.14, x1: u.x + 0.14, y1: u.y + 0.14 }));
   return out;
 }
 

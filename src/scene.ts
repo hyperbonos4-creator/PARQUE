@@ -2,7 +2,8 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import geom from "./data/nivel1.geometry.json";
 import { D, STAIR_RISER, STAIR_STEPS, STAIR_TREAD, W, entrance, sampleGround } from "./site";
-import { BENCHES, CHAIRS, CORE_STRIPS, COURT, DECK, FIELD, FOUNTAIN, PASSAGE, PLANTERS, STAIRS, STAIR_RISE, TABLES, TECH_RACKS, TECH_ROOM, VOID } from "./plaza";
+import { BENCHES, CHAIRS, CORE_STRIPS, COURT, DECK, FIELD, FOUNTAIN, INLAY, PASSAGE, PLANTERS, PORCELAIN, POTS, SQUARE_TABLE, STAIRS, STAIR_RISE, TABLES, TABLE_STYLES, TECH_RACKS, TECH_ROOM, UMBRELLAS, VOID } from "./plaza";
+import { Reflector } from "three/examples/jsm/objects/Reflector.js";
 import audit from "./data/nivel1.audit.json";
 import { doorOnFront, SHOP_DOORS, SHOP_DOOR_HEAD, SHOP_DOOR_SILL, VITRINA_BOTTOM_RAIL, VITRINA_GLASS_BOTTOM, type ShopDoor } from "./shopDoors";
 import { makePBR, makeTextures, type PBR, type PBRSet, type TexSet } from "./textures";
@@ -33,6 +34,8 @@ export interface ParqueScene {
   guides: THREE.Group;
   update: (t: number, doorOpen?: number, shopOpen?: Record<string, number>) => void;
   setShadows: (on: boolean) => void;
+  /** Planar reflection overlay of the porcelain floor (main.ts toggles/resizes it). */
+  reflector: Reflector;
 }
 
 type Put = (n: string, g: THREE.BufferGeometry) => void;
@@ -46,8 +49,13 @@ const TILE: Record<string, number | [number, number]> = {
   brick: [1.008, 0.576],
   brickRing: [0.252, 0.576],
   zocalo: [1.0, 0.5],
-  plaza: [1.206, 1.212],
-  borde: [1.206, 1.212],
+  // Commercial porcelain, 2.4 m repeat = 3 x 3 tiles of 80 cm (referencia Andrea, 3-dic-2026).
+  plaza: 2.4,
+  borde: 2.4,
+  sage: 2.4,
+  castConcrete: 2.4,
+  creamConcrete: 2.4,
+  walnut: 0.9,
   grate: 0.32,
   paver: 1.6,
   adoquin: 1.6,
@@ -60,7 +68,7 @@ const TILE: Record<string, number | [number, number]> = {
   grass: 5,
 };
 
-const SHADOWLESS = new Set(["ceramic", "mirror", "wash", "halo", "plaza", "borde", "grate", "glass", "foliage", "foliageFlower", "frond", "water", "leaf", "leaf2", "grass", "paver", "adoquin", "asphalt", "lineWhite", "andenTile", "glow", "sign", "ledGreen", "ledAmber"]);
+const SHADOWLESS = new Set(["ceramic", "mirror", "wash", "halo", "plaza", "borde", "grate", "glass", "foliage", "foliageFlower", "frond", "water", "leaf", "leaf2", "grass", "paver", "adoquin", "asphalt", "lineWhite", "andenTile", "glow", "sign", "ledGreen", "ledAmber", "sage", "monstera", "philo", "cordyline", "stem"]);
 
 export function createScene(): ParqueScene {
   pending.length = 0;
@@ -149,11 +157,14 @@ export function createScene(): ParqueScene {
   world.scale.z = -1;
   for (const child of [...scene.children]) world.add(child);
   scene.add(world);
+  const reflector = makeFloorReflector();
+  scene.add(reflector);
 
   let shader: { uniforms: { uTime: { value: number } } } | null = null;
   return {
     scene,
     guides,
+    reflector,
     setShadows(on: boolean) {
       sun.castShadow = on;
       for (const m of casters) m.castShadow = on;
@@ -201,6 +212,29 @@ function materials(tex: TexSet, P: PBRSet): Record<string, THREE.Material> {
       normalScale: new THREE.Vector2(normal, normal),
       roughnessMap: set.roughnessMap ?? null,
     });
+  // `tint` warms the cool lilac sky fill so the cream reads warm in the shade too.
+  const porcelain = (set: PBR, tint = "#ffeedb") =>
+    new THREE.MeshPhysicalMaterial({
+      color: tint,
+      map: set.map,
+      normalMap: set.normalMap,
+      normalScale: new THREE.Vector2(0.8, 0.8),
+      roughnessMap: set.roughnessMap ?? null,
+      roughness: 1,
+      metalness: 0,
+      clearcoat: 0.35,
+      clearcoatRoughness: 0.04,
+      envMapIntensity: 0.7,
+    });
+  const concreteMap = (color: string, rough: number) =>
+    std(color, rough, { map: P.concreto.map, normalMap: P.concreto.normalMap, normalScale: new THREE.Vector2(0.6, 0.6) });
+  // Light finishes: the concrete albedo is mid-grey, so the tint goes above 1 to lift it.
+  const lift = (m: THREE.MeshStandardMaterial, r: number, g: number, b: number) => {
+    m.color.setRGB(r, g, b);
+    return m;
+  };
+  const leafMat = (kind: "monstera" | "philo" | "cordyline") =>
+    std("#ffffff", 0.42, { map: leafTex(kind), alphaTest: 0.5, side: THREE.DoubleSide });
   return {
     // Revoque pintado rosa palo, ladrillo tolete, zócalo rústico: render-fachada-parque-n1 / render-posterior.
     stucco: pbr(P.estuco, 0.9, 0.5),
@@ -261,9 +295,12 @@ function materials(tex: TexSet, P: PBRSet): Record<string, THREE.Material> {
     glow: std("#ffd7ae", 0.4, { emissive: "#ffb068", emissiveIntensity: 1.3 }),
     dark: std("#1c1e22", 0.9),
     lineWhite: std("#e9e6df", 0.7),
-    // Plazuela floor: cream stone field, grey-brown borders, stainless perforated grates.
-    plaza: pbr(P.plaza, 0.7, 0.6),
-    borde: pbr(P.borde, 0.7, 0.7),
+    // Commercial polished porcelain floor (referencia Andrea 3-dic-2026): cream field, darker
+    // beige border strips, sage inlay. Low roughness map + clear coat; the planar reflection of
+    // the Reflector overlay (see makeFloorReflector) sits on top of it.
+    plaza: porcelain(P.porcelano),
+    borde: porcelain(P.porcelanoBorde),
+    sage: porcelain(P.porcelanoSalvia, "#fff3c6"),
     grate: std("#ffffff", 0.35, { map: grateTex(), metalness: 0.7 }),
     // Painted light: additive warm cards for downlight washes and lantern halos.
     wash: glowCard("wash"),
@@ -276,6 +313,20 @@ function materials(tex: TexSet, P: PBRSet): Record<string, THREE.Material> {
     chrome: std("#c9ccce", 0.15, { metalness: 1.0 }),
     water2: std("#b9ccd0", 0.05),
     stainless: std("#b7b9ba", 0.32, { metalness: 0.9 }),
+    // Plazuela furniture of the architect's references (Andrea 3-dic-2026).
+    castConcrete: lift(concreteMap("#ffffff", 0.84), 1.3, 1.31, 1.27), // light grey cast concrete (photo 2)
+    creamConcrete: lift(concreteMap("#ffffff", 0.7), 1.55, 1.45, 1.25), // cream cylindrical pedestal and top (photo 3)
+    walnut: std("#ffffff", 0.5, { map: walnutTex() }), // walnut table top (photo 4)
+    oak: std("#f6ead8", 0.52, { map: oakTex() }), // oiled oak slats (photo 2)
+    rattan: std("#d9b27a", 0.62), // natural rattan / wicker (photos 3 and 4)
+    cushion: std("#f1e9d8", 0.92),
+    canopy: std("#f0e7d2", 0.88, { side: THREE.DoubleSide }), // cream canvas umbrella (photo 3)
+    poleCream: std("#e9e1d1", 0.45, { metalness: 0.25 }),
+    terracotta: std("#8d5240", 0.5), // large round pot (photo 1)
+    stem: std("#4d7a3a", 0.7),
+    monstera: leafMat("monstera"),
+    philo: leafMat("philo"),
+    cordyline: leafMat("cordyline"),
     // Cuarto técnico (client 3-dic-2026): epoxy floor, rack cabinets, indicator LEDs, cables.
     epoxy: std("#6f757c", 0.28, { metalness: 0.08 }),
     rackBlack: std("#1b1d21", 0.48, { metalness: 0.45 }),
@@ -365,6 +416,181 @@ function glowCard(kind: "wash" | "halo") {
     side: THREE.DoubleSide,
     fog: false,
   });
+}
+
+/** Walnut table top: dark brown, long grain along u (photo 4, referencia Andrea 3-dic-2026). */
+function walnutTex() {
+  return canvasTex((g, W, H) => {
+    g.fillStyle = "#86593a";
+    g.fillRect(0, 0, W, H);
+    let s = 11;
+    const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+    for (let y = 0; y < H; y += 1) {
+      const v = 0.5 + 0.5 * Math.sin(y * 0.21 + Math.sin(y * 0.047) * 3.0);
+      g.fillStyle = `rgba(${40 + 20 * v},${22 + 12 * v},${12 + 8 * v},${0.12 + 0.22 * rnd()})`;
+      g.fillRect(0, y, W, 1);
+    }
+    for (let i = 0; i < 70; i++) {
+      g.strokeStyle = `rgba(30,16,8,${0.1 + 0.25 * rnd()})`;
+      g.lineWidth = 0.6 + rnd() * 1.4;
+      const y = rnd() * H;
+      g.beginPath();
+      g.moveTo(0, y);
+      g.bezierCurveTo(W * 0.3, y + (rnd() - 0.5) * 8, W * 0.6, y + (rnd() - 0.5) * 8, W, y + (rnd() - 0.5) * 3);
+      g.stroke();
+    }
+  }, 256, 256);
+}
+
+/** Oiled oak: honey colour, long grain along u (slat UVs are set by hand, see slat()). */
+function oakTex() {
+  return canvasTex((g, W, H) => {
+    g.fillStyle = "#dcc08e";
+    g.fillRect(0, 0, W, H);
+    let s = 5;
+    const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+    for (let y = 0; y < H; y++) {
+      g.fillStyle = `rgba(${190 + 30 * rnd()},${150 + 30 * rnd()},${96 + 24 * rnd()},${0.1 + 0.2 * rnd()})`;
+      g.fillRect(0, y, W, 1);
+    }
+    for (let i = 0; i < 90; i++) {
+      g.strokeStyle = `rgba(138,96,52,${0.08 + 0.22 * rnd()})`;
+      g.lineWidth = 0.5 + rnd();
+      const y = rnd() * H;
+      g.beginPath();
+      g.moveTo(0, y);
+      g.bezierCurveTo(W * 0.3, y + (rnd() - 0.5) * 5, W * 0.7, y + (rnd() - 0.5) * 5, W, y + (rnd() - 0.5) * 2);
+      g.stroke();
+    }
+  }, 256, 256);
+}
+
+/**
+ * Painted leaf cards with alpha (tip up, base at the bottom centre): a monstera-like split
+ * heart, a broad glossy philodendron blade and a long red cordyline blade (photo 1).
+ */
+function leafTex(kind: "monstera" | "philo" | "cordyline") {
+  const cord = kind === "cordyline";
+  const W = cord ? 128 : 256;
+  const H = cord ? 512 : 256;
+  const c = document.createElement("canvas");
+  c.width = W;
+  c.height = H;
+  const g = c.getContext("2d");
+  if (!g) throw new Error("2d");
+  const path = () => {
+    g.beginPath();
+    if (kind === "monstera") {
+      g.moveTo(128, 222);
+      g.bezierCurveTo(70, 248, 4, 198, 12, 130);
+      g.bezierCurveTo(20, 66, 82, 22, 128, 4);
+      g.bezierCurveTo(174, 22, 236, 66, 244, 130);
+      g.bezierCurveTo(252, 198, 186, 248, 128, 222);
+    } else if (kind === "philo") {
+      g.moveTo(128, 250);
+      g.bezierCurveTo(52, 236, 6, 160, 30, 96);
+      g.bezierCurveTo(52, 40, 100, 20, 128, 2);
+      g.bezierCurveTo(156, 20, 204, 40, 226, 96);
+      g.bezierCurveTo(250, 160, 204, 236, 128, 250);
+    } else {
+      g.moveTo(64, 510);
+      g.bezierCurveTo(30, 440, 8, 330, 22, 230);
+      g.bezierCurveTo(34, 130, 52, 60, 64, 2);
+      g.bezierCurveTo(76, 60, 94, 130, 106, 230);
+      g.bezierCurveTo(120, 330, 98, 440, 64, 510);
+    }
+    g.closePath();
+  };
+  const grad = g.createLinearGradient(0, H, 0, 0);
+  if (cord) {
+    grad.addColorStop(0, "#4a1219");
+    grad.addColorStop(0.5, "#7a1b27");
+    grad.addColorStop(1, "#5c1420");
+  } else if (kind === "monstera") {
+    grad.addColorStop(0, "#1c5128");
+    grad.addColorStop(1, "#2f7a3a");
+  } else {
+    grad.addColorStop(0, "#27632f");
+    grad.addColorStop(1, "#43904a");
+  }
+  path();
+  g.fillStyle = grad;
+  g.fill();
+  g.save();
+  path();
+  g.clip();
+  // veins and midrib
+  g.lineCap = "round";
+  if (cord) {
+    g.strokeStyle = "rgba(214,86,112,0.85)";
+    g.lineWidth = 7;
+    g.beginPath();
+    g.moveTo(64, 508);
+    g.lineTo(64, 6);
+    g.stroke();
+    g.strokeStyle = "rgba(210,70,90,0.45)";
+    g.lineWidth = 2;
+    for (let i = -1; i <= 1; i += 2) {
+      g.beginPath();
+      g.moveTo(64 + i * 22, 500);
+      g.quadraticCurveTo(64 + i * 30, 250, 64 + i * 6, 12);
+      g.stroke();
+    }
+  } else {
+    g.strokeStyle = "rgba(180,214,140,0.9)";
+    g.lineWidth = 5;
+    g.beginPath();
+    g.moveTo(128, kind === "monstera" ? 224 : 250);
+    g.lineTo(128, 10);
+    g.stroke();
+    g.strokeStyle = "rgba(170,208,130,0.5)";
+    g.lineWidth = 1.8;
+    for (let i = 0; i < 9; i++) {
+      const y = 214 - i * 21;
+      for (const sd of [-1, 1]) {
+        g.beginPath();
+        g.moveTo(128, y);
+        g.quadraticCurveTo(128 + sd * 60, y - 26, 128 + sd * 112, y - 62 + i * 3);
+        g.stroke();
+      }
+    }
+  }
+  g.restore();
+  if (kind === "monstera") {
+    // fenestrations: slits from the margin to near the midrib, and a few holes
+    g.globalCompositeOperation = "destination-out";
+    g.lineCap = "round";
+    g.lineWidth = 8;
+    for (const sd of [-1, 1]) {
+      for (let i = 0; i < 5; i++) {
+        const y = 52 + i * 33;
+        g.beginPath();
+        g.moveTo(128 + sd * 130, y + 24);
+        g.lineTo(128 + sd * (50 + i * 4), y + 2);
+        g.stroke();
+      }
+      for (let i = 0; i < 3; i++) {
+        g.beginPath();
+        g.ellipse(128 + sd * 36, 98 + i * 40, 5, 9, sd * 0.4, 0, Math.PI * 2);
+        g.fill();
+      }
+    }
+    g.globalCompositeOperation = "source-over";
+  }
+  // soft sheen along the upper edge
+  g.globalCompositeOperation = "source-atop";
+  const sheen = g.createLinearGradient(0, 0, W, 0);
+  sheen.addColorStop(0, "rgba(255,255,255,0)");
+  sheen.addColorStop(0.35, "rgba(255,255,255,0.10)");
+  sheen.addColorStop(0.5, "rgba(255,255,255,0)");
+  sheen.addColorStop(1, "rgba(0,0,0,0.12)");
+  g.fillStyle = sheen;
+  g.fillRect(0, 0, W, H);
+  g.globalCompositeOperation = "source-over";
+  const map = new THREE.CanvasTexture(c);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 4;
+  return map;
 }
 
 /** Painted alpha cards for the plants (no image assets needed). */
@@ -790,6 +1016,7 @@ function canvasTex(draw: (g: CanvasRenderingContext2D, w: number, h: number) => 
   draw(g, w, h);
   const map = new THREE.CanvasTexture(c);
   map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
   map.anisotropy = 8;
   return map;
 }
@@ -1082,7 +1309,7 @@ function buildStructure(put: Put) {
   buildTechRoom(put);
   buildStairs(put);
 
-  put("andenTile", prism(geom.slab, 0.0, 0.03));
+  put("plaza", prism(geom.slab, 0.0, 0.03));
   for (const room of geom.rooms) {
     put("tile", prism(room.polygon, 0.03, 0.06));
     put(
@@ -2159,16 +2386,6 @@ function lanternAt(put: Put, x: number, y: number, z: number, nx: number, nz: nu
   wallLantern(placed(put, x, z, Math.atan2(-nx, -nz)), 0, y, 0, -1);
 }
 
-/** Chair whose back faces away from the table; angle 0 = back towards +z. */
-function chairAt(put: Put, x: number, z: number, angle: number) {
-  const p = placed(put, x, z, angle);
-  p("woodDark", box(-0.21, 0.46, -0.2, 0.21, 0.5, 0.2));
-  for (let i = 0; i < 4; i++) p("woodDark", box(-0.2, 0.56 + i * 0.1, 0.17, 0.2, 0.62 + i * 0.1, 0.2));
-  for (const [dx, dz] of [[-0.18, -0.17], [0.18, -0.17], [-0.18, 0.17], [0.18, 0.17]]) {
-    p("lamp", box(dx - 0.012, 0.045, dz - 0.012, dx + 0.012, dz > 0 ? 0.98 : 0.46, dz + 0.012));
-  }
-}
-
 /** Soffit downlight in a covered area: disc in the ceiling and a warm pool on the floor. */
 function ceilingLight(put: Put, x: number, z: number) {
   const disc = new THREE.CylinderGeometry(0.075, 0.075, 0.015, 18);
@@ -2187,7 +2404,7 @@ function ceilingLight(put: Put, x: number, z: number) {
 
 /** Linear drainage channel with a slotted stainless grate, along x or y. */
 function grate(put: Put, a: number, b: number, at: number, axis: "x" | "y", w = 0.16) {
-  const g = axis === "x" ? box(a, 0.03, at - w / 2, b, 0.047, at + w / 2) : box(at - w / 2, 0.03, a, at + w / 2, 0.047, b);
+  const g = axis === "x" ? box(a, 0.03, at - w / 2, b, 0.0505, at + w / 2) : box(at - w / 2, 0.03, a, at + w / 2, 0.0505, b);
   put("grate", g);
 }
 
@@ -2196,50 +2413,358 @@ function floorBand(put: Put, x0: number, y0: number, x1: number, y1: number, mat
   put(mat, box(x0, 0.03, y0, x1, mat === "borde" ? 0.048 : 0.046, y1));
 }
 
-/** Plants of a planter bed: palms, ferns and flowering shrubs mixed along its length. */
-function plantBed(put: Put, r: { x0: number; y0: number; x1: number; y1: number }, top: number, seed: number) {
+// ------------------------------------------------------------------ referencia Andrea (3-dic-2026)
+
+const frac = (v: number) => v - Math.floor(v);
+
+/** Wooden slat with the grain along its long axis (UVs by hand, random offset per slat). */
+function slat(put: Put, mat: string, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, seed: number) {
+  const g = box(x0, y0, z0, x1, y1, z1).toNonIndexed();
+  const size = [Math.abs(x1 - x0), Math.abs(y1 - y0), Math.abs(z1 - z0)];
+  const axis = size[0] >= size[1] && size[0] >= size[2] ? 0 : size[2] >= size[1] ? 2 : 1;
+  const pos = g.getAttribute("position");
+  const nor = g.getAttribute("normal");
+  const uv = new Float32Array(pos.count * 2);
+  const off = frac(Math.sin(seed * 12.9898) * 43758.5453);
+  for (let i = 0; i < pos.count; i++) {
+    const p = [pos.getX(i), pos.getY(i), pos.getZ(i)];
+    const n = [Math.abs(nor.getX(i)), Math.abs(nor.getY(i)), Math.abs(nor.getZ(i))];
+    const na = n[0] >= n[1] && n[0] >= n[2] ? 0 : n[1] >= n[2] ? 1 : 2;
+    const across = [0, 1, 2].find((k) => k !== axis && k !== na) ?? 0;
+    uv[i * 2] = p[axis] / 1.1 + off;
+    uv[i * 2 + 1] = p[across] / 0.28 + off * 3;
+  }
+  g.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+  g.userData.uvDone = true;
+  put(mat, g);
+}
+
+/** Oak slats laid side by side over a rectangle, along its long side. */
+function slatTop(put: Put, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, seed: number) {
+  const alongX = x1 - x0 >= z1 - z0;
+  const cross = alongX ? z1 - z0 : x1 - x0;
+  const n = Math.max(1, Math.round(cross / 0.072));
+  const w = cross / n;
+  for (let k = 0; k < n; k++) {
+    const a = k * w + 0.004;
+    const b = (k + 1) * w - 0.004;
+    if (alongX) slat(put, "oak", x0, y0, z0 + a, x1, y1, z0 + b, seed + k);
+    else slat(put, "oak", x0 + a, y0, z0, x0 + b, y1, z1, seed + k);
+  }
+}
+
+/** Thin cylinder between two points. */
+function rod(put: Put, mat: string, a: number[], b: number[], r: number) {
+  const dir = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+  const L = dir.length();
+  if (L < 1e-6) return;
+  const g = new THREE.CylinderGeometry(r * 0.8, r, L, 5);
+  g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize()));
+  g.translate((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2);
+  put(mat, g);
+}
+
+/** Tube along a polyline (rattan bands and ribs). */
+function tube(put: Put, mat: string, pts: number[][], r: number, segs = 14) {
+  const curve = new THREE.CatmullRomCurve3(pts.map((q) => new THREE.Vector3(q[0], q[1], q[2])));
+  put(mat, new THREE.TubeGeometry(curve, segs, r, 5, false));
+}
+
+/** Casters under a rolling box or pot: plate, fork and a black wheel. */
+function casters(put: Put, pts: number[][], top: number) {
+  for (const [x, z] of pts) {
+    put("lamp", box(x - 0.025, top - 0.012, z - 0.025, x + 0.025, top, z + 0.025));
+    put("lamp", box(x - 0.006, top - 0.045, z - 0.03, x + 0.006, top - 0.012, z + 0.03));
+    put("lamp", new THREE.CylinderGeometry(0.03, 0.03, 0.016, 12).rotateZ(Math.PI / 2).translate(x, top - 0.045, z));
+  }
+}
+
+/**
+ * One alpha-card blade (leaf): a plane bent along its length, base at (x, y, z), pointing
+ * to `yaw` (plan direction sin, cos), starting at elevation e0 and drooping by `droop`.
+ */
+function blade(put: Put, mat: string, x: number, y: number, z: number, yaw: number, e0: number, len: number, wid: number, droop: number, cup = 0) {
+  const g = new THREE.PlaneGeometry(wid, len, 2, 8);
+  const p = g.attributes.position as THREE.BufferAttribute;
+  for (let k = 0; k < p.count; k++) {
+    const lx = p.getX(k);
+    const s = p.getY(k) + len / 2;
+    let yy = 0;
+    let zz = 0;
+    for (let q = 0; q < 8; q++) {
+      const sq = (s * (q + 0.5)) / 8;
+      const th = e0 - droop * (sq / len) * (sq / len);
+      yy += Math.sin(th) * (s / 8);
+      zz += Math.cos(th) * (s / 8);
+    }
+    p.setXYZ(k, lx, yy + (cup * lx * lx) / Math.max(0.05, wid), zz);
+  }
+  g.computeVertexNormals();
+  g.rotateY(yaw);
+  g.translate(x, y, z);
+  g.userData.uvDone = true;
+  put(mat, g);
+}
+
+/** Philodendron / monstera clump: petioles fanning out from the base, big blades on top. */
+function tropical(put: Put, x: number, z: number, y0: number, h: number, seed: number, kind: "monstera" | "philo" | "mix") {
+  let s = seed * 9301 + 49297;
+  const rnd = () => ((s = (s * 9301 + 49297) % 233280) / 233280);
+  const n = Math.round(16 + 14 * h);
+  for (let i = 0; i < n; i++) {
+    const t = i / (n - 1);
+    const yaw = i * 2.399963 + rnd() * 0.5;
+    const ep = 1.2 - 0.75 * t + (rnd() - 0.5) * 0.2;
+    const P = h * (0.62 - 0.3 * t) * (0.75 + 0.35 * rnd());
+    const r0 = 0.02 + 0.06 * t;
+    const dx = Math.sin(yaw);
+    const dz = Math.cos(yaw);
+    const bx = x + dx * r0;
+    const bz = z + dz * r0;
+    const tx = bx + dx * Math.cos(ep) * P;
+    const ty = y0 + Math.sin(ep) * P;
+    const tz = bz + dz * Math.cos(ep) * P;
+    rod(put, "stem", [bx, y0, bz], [tx, ty, tz], 0.007);
+    const mat = kind === "mix" ? (i % 3 === 0 ? "monstera" : "philo") : kind;
+    const L = h * (0.34 + 0.12 * rnd()) * (0.85 + 0.3 * (1 - t));
+    const W = L * (mat === "monstera" ? 0.95 : 0.64);
+    const e0 = Math.max(-0.1, Math.min(0.8, ep - 1.0 + (rnd() - 0.5) * 0.3));
+    blade(put, mat, tx, ty, tz, yaw, e0, L, W, 0.9, 0.5);
+  }
+}
+
+/** Red cordyline: a rosette of long arching burgundy blades. */
+function cordyline(put: Put, x: number, z: number, y0: number, h: number, seed: number) {
+  let s = seed * 7919 + 1237;
+  const rnd = () => ((s = (s * 9301 + 49297) % 233280) / 233280);
+  const n = 18;
+  for (let i = 0; i < n; i++) {
+    const t = i / (n - 1);
+    const yaw = i * 2.399963 + rnd() * 0.4;
+    const e0 = 1.5 - 1.0 * Math.pow(t, 0.8) + (rnd() - 0.5) * 0.12;
+    const L = h * (0.5 + 0.25 * rnd());
+    blade(put, "cordyline", x + Math.sin(yaw) * 0.02, y0 + 0.03, z + Math.cos(yaw) * 0.02, yaw, e0, L, 0.06 + 0.035 * h, 0.5 + 1.4 * t);
+  }
+}
+
+/** Planter bed: philodendron and monstera with red cordylines, along the long side. */
+function tropicalBed(put: Put, r: { x0: number; y0: number; x1: number; y1: number }, top: number, seed: number) {
   const along = r.x1 - r.x0 >= r.y1 - r.y0;
   const len = along ? r.x1 - r.x0 : r.y1 - r.y0;
-  const n = Math.max(2, Math.round(len / 0.45));
+  const n = Math.max(2, Math.round(len / 0.55));
   for (let i = 0; i < n; i++) {
     const t = (i + 0.5) / n;
     const x = along ? r.x0 + t * (r.x1 - r.x0) : (r.x0 + r.x1) / 2;
     const z = along ? (r.y0 + r.y1) / 2 : r.y0 + t * (r.y1 - r.y0);
-    const k = (i + seed) % 4;
-    if (k === 0) palmFronds(put, x, z, top, 0.9, seed + i);
-    else if (k === 2) palmFronds(put, x, z, top, 0.5, seed + i, true);
-    else shrub(put, x, z, top, 0.24, 0.55, k === 3, seed * 7 + i);
+    const k = (i + seed) % 3;
+    if (k === 0) cordyline(put, x, z, top, 0.8 + 0.25 * frac(seed * 1.7 + i), seed * 5 + i);
+    else tropical(put, x, z, top, 0.8 + 0.3 * frac(seed * 2.3 + i * 0.7), seed * 11 + i, k === 1 ? "philo" : "mix");
   }
 }
 
-/** Areca palm (tall) or fern (low, drooping) of bent frond cards, no pot. */
-function palmFronds(put: Put, x: number, z: number, y0: number, size: number, seed: number, fern = false) {
-  const fronds = fern ? 12 : 11;
-  for (let i = 0; i < fronds; i++) {
-    const a = (i / fronds) * Math.PI * 2 + seed * 0.7 + 0.4 * Math.sin(i * 3.7);
-    const L = size * (0.75 + 0.3 * Math.abs(Math.sin(i * 2.3 + seed)));
-    const e0 = fern ? 0.75 + 0.25 * Math.cos(i * 1.9) : 1.2 + 0.25 * Math.cos(i * 1.9);
-    const g = new THREE.PlaneGeometry(fern ? 0.22 : 0.3, L, 1, 8);
-    const p = g.attributes.position as THREE.BufferAttribute;
-    for (let k = 0; k < p.count; k++) {
-      const lx = p.getX(k);
-      const s = p.getY(k) + L / 2;
-      let yy = 0;
-      let zz = 0;
-      for (let q = 0; q < 8; q++) {
-        const sq = (s * (q + 0.5)) / 8;
-        const th = e0 - (fern ? 1.9 : 1.5) * (sq / L) * (sq / L);
-        yy += Math.sin(th) * (s / 8);
-        zz += Math.cos(th) * (s / 8);
-      }
-      p.setXYZ(k, lx * (1 - 0.45 * (s / L)), yy, zz);
-    }
-    g.rotateY(a);
-    g.translate(x, y0 + (fern ? 0.02 : 0.15), z);
-    g.userData.uvDone = true;
-    put("frond", g);
+/** Wood-clad planter on casters (photos 1 and 2): concrete corner posts and rim, oak slat sides. */
+function woodPlanter(put: Put, r: { x0: number; y0: number; x1: number; y1: number }, seed: number) {
+  const B = 0.075; // caster height
+  const TOP = 0.54;
+  const P = 0.05; // corner post
+  put("castConcrete", box(r.x0 + 0.02, B, r.y0 + 0.02, r.x1 - 0.02, TOP, r.y1 - 0.02));
+  for (const [cx, cz] of [[r.x0, r.y0], [r.x1 - P, r.y0], [r.x0, r.y1 - P], [r.x1 - P, r.y1 - P]]) put("castConcrete", box(cx, B, cz, cx + P, TOP, cz + P));
+  put("castConcrete", box(r.x0 - 0.012, TOP, r.y0 - 0.012, r.x1 + 0.012, TOP + 0.04, r.y1 + 0.012));
+  const rows = 5;
+  const sh = (TOP - B - 0.06) / rows;
+  for (let k = 0; k < rows; k++) {
+    const y0 = B + 0.03 + k * sh + 0.006;
+    const y1 = B + 0.03 + (k + 1) * sh - 0.006;
+    slat(put, "oak", r.x0 + P, y0, r.y0 - 0.01, r.x1 - P, y1, r.y0 + 0.02, seed + k);
+    slat(put, "oak", r.x0 + P, y0, r.y1 - 0.02, r.x1 - P, y1, r.y1 + 0.01, seed + k + 9);
+    slat(put, "oak", r.x0 - 0.01, y0, r.y0 + P, r.x0 + 0.02, y1, r.y1 - P, seed + k + 17);
+    slat(put, "oak", r.x1 - 0.02, y0, r.y0 + P, r.x1 + 0.01, y1, r.y1 - P, seed + k + 23);
   }
-  if (!fern) put("trunk", new THREE.CylinderGeometry(0.025, 0.035, 0.2, 6).translate(x, y0 + 0.08, z));
+  casters(put, [[r.x0 + 0.08, r.y0 + 0.08], [r.x1 - 0.08, r.y0 + 0.08], [r.x0 + 0.08, r.y1 - 0.08], [r.x1 - 0.08, r.y1 - 0.08]], B);
+  put("soil", box(r.x0 + 0.07, TOP, r.y0 + 0.07, r.x1 - 0.07, TOP + 0.03, r.y1 - 0.07));
+  tropicalBed(put, { x0: r.x0 + 0.12, y0: r.y0 + 0.12, x1: r.x1 - 0.12, y1: r.y1 - 0.12 }, TOP + 0.03, seed);
+}
+
+/** Planter-bench modules (photo 2): light cast-concrete boxes on casters, oak slats wrapping the edge. */
+function plantBench(put: Put, b: { x0: number; y0: number; x1: number; y1: number }, seed: number) {
+  const alongX = b.x1 - b.x0 >= b.y1 - b.y0;
+  const len = alongX ? b.x1 - b.x0 : b.y1 - b.y0;
+  const n = Math.max(1, Math.ceil(len / 1.55));
+  const gap = 0.03;
+  const mod = (len - gap * (n - 1)) / n;
+  const B = 0.075;
+  const TOP = 0.4;
+  for (let m = 0; m < n; m++) {
+    const a = m * (mod + gap);
+    const r = alongX ? { x0: b.x0 + a, x1: b.x0 + a + mod, y0: b.y0, y1: b.y1 } : { x0: b.x0, x1: b.x1, y0: b.y0 + a, y1: b.y0 + a + mod };
+    put("castConcrete", box(r.x0, B, r.y0, r.x1, TOP, r.y1));
+    // slats run across the short side; each wraps down over both long faces
+    const L = alongX ? r.x1 - r.x0 : r.y1 - r.y0;
+    const k = Math.max(2, Math.round(L / 0.075));
+    const w = L / k;
+    for (let i = 0; i < k; i++) {
+      const s0 = i * w + 0.005;
+      const s1 = (i + 1) * w - 0.005;
+      if (alongX) {
+        const xa = r.x0 + s0;
+        const xb = r.x0 + s1;
+        slat(put, "oak", xa, TOP, r.y0 - 0.02, xb, TOP + 0.028, r.y1 + 0.02, seed + m * 40 + i);
+        slat(put, "oak", xa, TOP - 0.09, r.y0 - 0.02, xb, TOP, r.y0 + 0.004, seed + m * 40 + i + 7);
+        slat(put, "oak", xa, TOP - 0.09, r.y1 - 0.004, xb, TOP, r.y1 + 0.02, seed + m * 40 + i + 13);
+      } else {
+        const za = r.y0 + s0;
+        const zb = r.y0 + s1;
+        slat(put, "oak", r.x0 - 0.02, TOP, za, r.x1 + 0.02, TOP + 0.028, zb, seed + m * 40 + i);
+        slat(put, "oak", r.x0 - 0.02, TOP - 0.09, za, r.x0 + 0.004, TOP, zb, seed + m * 40 + i + 7);
+        slat(put, "oak", r.x1 - 0.004, TOP - 0.09, za, r.x1 + 0.02, TOP, zb, seed + m * 40 + i + 13);
+      }
+    }
+    const inset = 0.09;
+    casters(put, [[r.x0 + inset, r.y0 + inset], [r.x1 - inset, r.y0 + inset], [r.x0 + inset, r.y1 - inset], [r.x1 - inset, r.y1 - inset]], B);
+  }
+}
+
+/** Rattan armchair, back facing +z at angle 0: open woven wrap-around back, black hairpin legs, cream cushion. */
+function rattanChair(put: Put, x: number, z: number, angle: number) {
+  const p = placed(put, x, z, angle);
+  const seatY = 0.42;
+  // seat frame (rattan) and open weave
+  p("rattan", box(-0.225, seatY - 0.03, -0.205, 0.225, seatY, -0.175));
+  p("rattan", box(-0.225, seatY - 0.03, 0.175, 0.225, seatY, 0.205));
+  p("rattan", box(-0.225, seatY - 0.03, -0.175, -0.195, seatY, 0.175));
+  p("rattan", box(0.195, seatY - 0.03, -0.175, 0.225, seatY, 0.175));
+  for (const dx of [-0.1, 0, 0.1]) p("rattan", box(dx - 0.012, seatY - 0.022, -0.175, dx + 0.012, seatY - 0.004, 0.175));
+  p("cushion", box(-0.2, seatY, -0.185, 0.2, seatY + 0.055, 0.185));
+  // black hairpin legs with a lower ring
+  const legs: number[][][] = [];
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) legs.push([[sx * 0.2, seatY - 0.03, sz * 0.17], [sx * 0.255, 0.0, sz * 0.245]]);
+  for (const [a, b] of legs) rod(p, "lamp", a, b, 0.0075);
+  const ring = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+  for (let i = 0; i < 4; i++) {
+    const a = ring[i];
+    const b = ring[(i + 1) % 4];
+    rod(p, "lamp", [a[0] * 0.228, 0.2, a[1] * 0.208], [b[0] * 0.228, 0.2, b[1] * 0.208], 0.005);
+  }
+  // wrap-around back: bands and ribs on a half-ellipse (front-left, back centre, front-right)
+  const arc = (t: number): [number, number, number] => {
+    const th = Math.PI * t;
+    const hh = 0.62 + 0.24 * Math.pow(Math.sin(th), 1.4);
+    return [-0.235 * Math.cos(th), hh, -0.09 + 0.29 * Math.sin(th)];
+  };
+  const base = seatY + 0.04;
+  for (const f of [0, 0.34, 0.68, 1]) {
+    const pts: number[][] = [];
+    for (let i = 0; i <= 12; i++) {
+      const [ax, ah, az] = arc(i / 12);
+      pts.push([ax, base + f * (ah - base), az]);
+    }
+    tube(p, "rattan", pts, f === 1 ? 0.016 : 0.01);
+  }
+  for (let i = 0; i <= 8; i++) {
+    const [ax, ah, az] = arc(i / 8);
+    rod(p, "rattan", [ax, seatY, az], [ax, ah, az], 0.0075);
+  }
+  // arm rests
+  for (const sg of [-1, 1]) {
+    const pts: number[][] = [];
+    for (const [yy, zz] of [[0.64, -0.09], [0.64, -0.01], [0.64, 0.07]]) pts.push([sg * 0.235, yy, zz]);
+    tube(p, "rattan", pts, 0.017, 4);
+    rod(p, "rattan", [sg * 0.235, seatY, -0.09], [sg * 0.235, 0.64, -0.09], 0.01);
+  }
+}
+
+/** Bistro table: walnut square top on a black round pedestal (photo 4) or round cream pedestal (photo 3). */
+function bistroTable(put: Put, t: { x: number; y: number; r: number }, style: "square" | "round", seed: number) {
+  if (style === "square") {
+    const h = SQUARE_TABLE / 2;
+    const g = box(t.x - h, 0.72, t.y - h, t.x + h, 0.75, t.y + h).toNonIndexed();
+    const pos = g.getAttribute("position");
+    const uv = new Float32Array(pos.count * 2);
+    const off = frac(Math.sin(seed * 78.233) * 43758.5453);
+    for (let i = 0; i < pos.count; i++) {
+      uv[i * 2] = pos.getX(i) / 0.9 + off;
+      uv[i * 2 + 1] = pos.getZ(i) / 0.9 + off * 2 + pos.getY(i) * 4;
+    }
+    g.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+    g.userData.uvDone = true;
+    put("walnut", g);
+    put("lamp", new THREE.CylinderGeometry(0.032, 0.032, 0.68, 12).translate(t.x, 0.38, t.y));
+    put("lamp", new THREE.CylinderGeometry(0.2, 0.22, 0.025, 28).translate(t.x, 0.0425, t.y));
+    put("lamp", new THREE.CylinderGeometry(0.075, 0.032, 0.02, 12).translate(t.x, 0.71, t.y));
+  } else {
+    // light oak top on a cream concrete pedestal, as in photo 3
+    put("oak", new THREE.CylinderGeometry(t.r, t.r, 0.035, 40).translate(t.x, 0.7325, t.y));
+    put("creamConcrete", new THREE.CylinderGeometry(0.155, 0.175, 0.68, 28).translate(t.x, 0.37, t.y));
+    put("creamConcrete", new THREE.CylinderGeometry(0.26, 0.28, 0.03, 32).translate(t.x, 0.045, t.y));
+  }
+}
+
+/** Large cream market umbrella with a scalloped valance and a ring of warm string lights (photo 3). */
+function umbrella(put: Put, x: number, z: number, R: number, pole: boolean) {
+  const TOP = 2.78;
+  const RIM = 2.16;
+  const K = 16;
+  const pos: number[] = [];
+  const v = (r: number, y: number, a: number) => [x + r * Math.cos(a), y, z + r * Math.sin(a)];
+  const tri = (a: number[], b: number[], c: number[]) => pos.push(...a, ...b, ...c);
+  const rings = 4;
+  for (let k = 0; k < K; k++) {
+    const a0 = (k / K) * Math.PI * 2;
+    const a1 = ((k + 1) / K) * Math.PI * 2;
+    for (let i = 0; i < rings; i++) {
+      const f0 = i / rings;
+      const f1 = (i + 1) / rings;
+      const y0 = RIM + (TOP - RIM) * (1 - Math.pow(f0, 1.6));
+      const y1 = RIM + (TOP - RIM) * (1 - Math.pow(f1, 1.6));
+      if (i === 0) tri(v(0, TOP, a0), v(R * f1, y1, a1), v(R * f1, y1, a0));
+      else {
+        tri(v(R * f0, y0, a0), v(R * f1, y1, a0), v(R * f1, y1, a1));
+        tri(v(R * f0, y0, a0), v(R * f1, y1, a1), v(R * f0, y0, a1));
+      }
+    }
+    // scalloped valance
+    const M = 8;
+    for (let j = 0; j < M; j++) {
+      const u0 = j / M;
+      const u1 = (j + 1) / M;
+      const d = (u: number) => 0.17 * Math.sqrt(Math.max(0, 1 - (2 * u - 1) * (2 * u - 1)));
+      const aa = a0 + (a1 - a0) * u0;
+      const ab = a0 + (a1 - a0) * u1;
+      tri(v(R, RIM, aa), v(R + 0.012, RIM - d(u0), aa), v(R + 0.012, RIM - d(u1), ab));
+      tri(v(R, RIM, aa), v(R + 0.012, RIM - d(u1), ab), v(R, RIM, ab));
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.computeVertexNormals();
+  put("canopy", g);
+  // ribs under the canopy, pole, finial
+  for (let k = 0; k < 8; k++) {
+    const a = (k / 8) * Math.PI * 2 + Math.PI / 8;
+    rod(put, "poleCream", [x, TOP - 0.1, z], [x + (R - 0.05) * Math.cos(a), RIM - 0.01, z + (R - 0.05) * Math.sin(a)], 0.007);
+  }
+  put("poleCream", new THREE.CylinderGeometry(0.024, 0.024, TOP - 0.05, 10).translate(x, (TOP - 0.05) / 2 + 0.03, z));
+  put("poleCream", new THREE.SphereGeometry(0.04, 10, 8).translate(x, TOP + 0.03, z));
+  if (pole) put("castConcrete", new THREE.CylinderGeometry(0.22, 0.24, 0.07, 24).translate(x, 0.065, z));
+  // warm string lights under the rim
+  const bulbs = Math.round(R * 14);
+  for (let i = 0; i < bulbs; i++) {
+    const a = (i / bulbs) * Math.PI * 2;
+    put("glow", new THREE.SphereGeometry(0.02, 6, 4).translate(x + (R - 0.08) * Math.cos(a), RIM - 0.05, z + (R - 0.08) * Math.sin(a)));
+  }
+}
+
+/** Large round terracotta pot on a black rolling stand (photo 1) with a big tropical plant. */
+function rollingPot(put: Put, x: number, z: number, r: number, seed: number) {
+  const Y0 = 0.12;
+  const ctl = [[0.42 * r, 0], [0.62 * r, 0.02], [0.86 * r, 0.14], [0.99 * r, 0.34], [0.93 * r, 0.52], [0.84 * r, 0.62], [0.88 * r, 0.7]].map(([a, b]) => new THREE.Vector2(a, b));
+  const prof = new THREE.SplineCurve(ctl).getPoints(28);
+  prof.push(new THREE.Vector2(0.74 * r, 0.7), new THREE.Vector2(0.74 * r, 0.64));
+  put("terracotta", new THREE.LatheGeometry(prof, 40).translate(x, Y0, z));
+  put("soil", new THREE.CylinderGeometry(0.72 * r, 0.72 * r, 0.02, 24).translate(x, Y0 + 0.67, z));
+  put("lamp", box(x - 0.26, Y0 - 0.025, z - 0.26, x + 0.26, Y0, z + 0.26));
+  casters(put, [[x - 0.23, z - 0.23], [x + 0.23, z - 0.23], [x - 0.23, z + 0.23], [x + 0.23, z + 0.23]], Y0 - 0.025);
+  tropical(put, x, z, Y0 + 0.68, 1.15, seed, "mix");
 }
 
 /**
@@ -2255,28 +2780,35 @@ function buildPlazuela(put: Put) {
   // Field paving.
   for (const r of [C, PASSAGE, ...CORE_STRIPS]) put("plaza", box(r.x0, 0.03, r.y0, r.x1, 0.045, r.y1));
   // Borders along the gallery walls/vitrinas and the passage sides.
-  const B = 0.3;
+  const B = PORCELAIN.border;
   floorBand(put, C.x0, C.y0, C.x1, C.y0 + B);
   floorBand(put, C.x0, C.y1 - B, C.x1, C.y1);
   floorBand(put, C.x0, C.y0, C.x0 + B, C.y1);
   floorBand(put, C.x1 - B, C.y0, C.x1, C.y1);
   floorBand(put, PASSAGE.x0, PASSAGE.y0, PASSAGE.x0 + B, C.y0);
   floorBand(put, PASSAGE.x1 - B, PASSAGE.y0, PASSAGE.x1, C.y0);
-  // Cross bands in the passage every 3 m (one per column bay).
-  for (let y = 4.5; y < C.y0 - 1; y += 3.0) floorBand(put, PASSAGE.x0 + B, y, PASSAGE.x1 - B, y + 0.15);
+  // Commercial porcelain: no cross bands (large format, thin joints). Muted sage inlay: a 45 deg
+  // diamond ring around the fountain (referencia Andrea, 3-dic-2026), flush with the field.
+  {
+    const o = INLAY.outer;
+    const n = INLAY.outer - INLAY.width * Math.SQRT2;
+    const P = (d: number, k: number) => [[INLAY.cx + d, INLAY.cy], [INLAY.cx, INLAY.cy + d], [INLAY.cx - d, INLAY.cy], [INLAY.cx, INLAY.cy - d]][k % 4];
+    for (let k = 0; k < 4; k++) put("sage", prism([P(o, k), P(o, k + 1), P(n, k + 1), P(n, k)], 0.03, 0.0475));
+  }
   // Drip line of the void (N2 VACIO): linear grate on the slab-edge line (not drawn on the
   // sheet, constructive detail), and the outline of the paving field (X-PISOS) as a border.
   grate(put, V.x0, V.x1, V.y0, "x");
   grate(put, V.y0, V.y1, V.x0, "y");
   grate(put, V.y0, V.y1, V.x1, "y");
   const Fd = FIELD;
-  floorBand(put, Fd.x0, Fd.y0, Fd.x1, Fd.y0 + 0.1);
-  floorBand(put, Fd.x0, Fd.y1 - 0.1, Fd.x1, Fd.y1);
-  floorBand(put, Fd.x0, Fd.y0, Fd.x0 + 0.1, Fd.y1);
-  floorBand(put, Fd.x1 - 0.1, Fd.y0, Fd.x1, Fd.y1);
+  const FL = PORCELAIN.fieldLine;
+  floorBand(put, Fd.x0, Fd.y0, Fd.x1, Fd.y0 + FL);
+  floorBand(put, Fd.x0, Fd.y1 - FL, Fd.x1, Fd.y1);
+  floorBand(put, Fd.x0, Fd.y0, Fd.x0 + FL, Fd.y1);
+  floorBand(put, Fd.x1 - FL, Fd.y0, Fd.x1, Fd.y1);
 
-  // Fountain: the three nested squares of the sheet. Basin (outer square) with laja walls and
-  // a stone coping, water in the basin; raised brick bowl (middle square) with its water
+  // Fountain: the three nested squares of the sheet. Basin (outer square) with cast-concrete walls
+  // and a porcelain coping (restyled from laja/brick, Andrea 3-dic-2026), water in the basin; raised bowl (middle square) with its water
   // (inner square), spout.
   const F = FOUNTAIN;
   const fo = F.outerRect;
@@ -2289,14 +2821,14 @@ function buildPlazuela(put: Put) {
     [fo.x0, fo.y0 + W2, fo.x0 + W2, fo.y1 - W2],
     [fo.x1 - W2, fo.y0 + W2, fo.x1, fo.y1 - W2],
   ]) {
-    put("zocalo", box(x0, 0.03, y0, x1, 0.42, y1));
-    put("concrete", box(x0 - 0.02, 0.42, y0 - 0.02, x1 + 0.02, 0.48, y1 + 0.02));
+    put("creamConcrete", box(x0, 0.03, y0, x1, 0.42, y1));
+    put("plaza", box(x0 - 0.02, 0.42, y0 - 0.02, x1 + 0.02, 0.48, y1 + 0.02));
   }
   put("dark", box(fo.x0 + W2, 0.03, fo.y0 + W2, fo.x1 - W2, 0.1, fo.y1 - W2));
-  put("brick", box(fb.x0, 0.1, fb.y0, fb.x1, 0.74, fb.y1));
-  put("concrete", box(fb.x0 - 0.03, 0.74, fb.y0 - 0.03, fb.x1 + 0.03, 0.8, fb.y1 + 0.03));
-  put("zocalo", box(F.cx - 0.16, 0.8, F.cy - 0.16, F.cx + 0.16, 1.05, F.cy + 0.16));
-  put("concrete", box(F.cx - 0.2, 1.05, F.cy - 0.2, F.cx + 0.2, 1.09, F.cy + 0.2));
+  put("creamConcrete", box(fb.x0, 0.1, fb.y0, fb.x1, 0.74, fb.y1));
+  put("plaza", box(fb.x0 - 0.03, 0.74, fb.y0 - 0.03, fb.x1 + 0.03, 0.8, fb.y1 + 0.03));
+  put("creamConcrete", box(F.cx - 0.16, 0.8, F.cy - 0.16, F.cx + 0.16, 1.05, F.cy + 0.16));
+  put("plaza", box(F.cx - 0.2, 1.05, F.cy - 0.2, F.cx + 0.2, 1.09, F.cy + 0.2));
   const waterMat = new THREE.MeshPhysicalMaterial({ color: "#5d8f97", roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.82 });
   // basin water: a square ring between the basin walls and the bowl
   const ringShape = new THREE.Shape([
@@ -2334,47 +2866,28 @@ function buildPlazuela(put: Put) {
     put("glow", box(F.cx + dx * hx - 0.04, 0.12, F.cy + dz * hy - 0.04, F.cx + dx * hx + 0.04, 0.14, F.cy + dz * hy + 0.04));
   }
 
-  // Deck: cedar planks on a laja kerb.
+  // Deck: oiled oak slats on a cast-concrete kerb (restyled, Andrea 3-dic-2026).
   const Dk = DECK;
-  put("zocalo", box(Dk.x0, 0.03, Dk.y0, Dk.x1, 0.1, Dk.y1));
-  for (let x = Dk.x0 + 0.02; x < Dk.x1 - 0.05; x += 0.145) put("wood", box(x, 0.1, Dk.y0 + 0.02, Math.min(Dk.x1 - 0.02, x + 0.13), 0.13, Dk.y1 - 0.02));
+  put("castConcrete", box(Dk.x0, 0.03, Dk.y0, Dk.x1, 0.1, Dk.y1));
+  slatTop(put, Dk.x0 + 0.02, 0.1, Dk.y0 + 0.02, Dk.x1 - 0.02, 0.13, Dk.y1 - 0.02, 3);
 
-  // Benches: laja base, cedar slats, rounded front edge.
-  for (const b of BENCHES) {
-    put("zocalo", box(b.x0 + 0.04, 0.03, b.y0 + 0.04, b.x1 - 0.04, 0.4, b.y1 - 0.04));
-    const along = b.x1 - b.x0 >= b.y1 - b.y0;
-    const n = 5;
-    for (let k = 0; k < n; k++) {
-      const t0 = k / n;
-      const t1 = (k + 0.82) / n;
-      if (along) put("wood", box(b.x0, 0.4, b.y0 + (b.y1 - b.y0) * t0, b.x1, 0.46, b.y0 + (b.y1 - b.y0) * t1));
-      else put("wood", box(b.x0 + (b.x1 - b.x0) * t0, 0.4, b.y0, b.x0 + (b.x1 - b.x0) * t1, 0.46, b.y1));
-    }
-  }
+  // Planter-benches (photo 2): cast-concrete modules on casters, oak slat seat wrapping the edge.
+  BENCHES.forEach((b, k) => plantBench(put, b, 40 + k * 11));
 
-  // Planters: brick, stone coping, planted.
-  PLANTERS.forEach((p, k) => {
-    put("brick", box(p.x0, 0.03, p.y0, p.x1, 0.52, p.y1));
-    put("concrete", box(p.x0 - 0.03, 0.52, p.y0 - 0.03, p.x1 + 0.03, 0.57, p.y1 + 0.03));
-    put("soil", box(p.x0 + 0.06, 0.52, p.y0 + 0.06, p.x1 - 0.06, 0.575, p.y1 - 0.06));
-    plantBed(put, { x0: p.x0 + 0.1, y0: p.y0 + 0.1, x1: p.x1 - 0.1, y1: p.y1 - 0.1 }, 0.56, k * 3 + 1);
-  });
-  // (No pots in the passage or at the stair door: none on the sheet.)
+  // Planters (photos 1 and 2): oak-clad concrete boxes on casters with tropical planting.
+  PLANTERS.forEach((p, k) => woodPlanter(put, p, k * 3 + 1));
+  // Large terracotta pots on rolling stands along the passage (photo 1).
+  POTS.forEach((q, k) => rollingPot(put, q.x, q.y, q.r, 70 + k * 5));
 
-  // Café tables: stone top on a black pedestal, cedar-and-iron chairs.
-  for (const t of TABLES) {
-    const top = new THREE.CylinderGeometry(t.r, t.r, 0.035, 28);
-    top.translate(t.x, 0.76, t.y);
-    put("concrete", top);
-    put("lamp", new THREE.CylinderGeometry(0.03, 0.03, 0.7, 10).translate(t.x, 0.41, t.y));
-    put("lamp", new THREE.CylinderGeometry(0.24, 0.26, 0.025, 20).translate(t.x, 0.06, t.y));
-  }
-  // Chairs exactly where the sheet draws them, facing their table.
+  // Bistro sets (photos 3 and 4): walnut squares on black pedestals and cream round tables, with
+  // rattan armchairs exactly where the sheet draws the chairs (positions unchanged).
+  TABLES.forEach((tb, k) => bistroTable(put, tb, TABLE_STYLES[k] ?? "square", k + 1));
   for (const [cx, cy] of CHAIRS) {
     let best = TABLES[0];
-    for (const t of TABLES) if (Math.hypot(t.x - cx, t.y - cy) < Math.hypot(best.x - cx, best.y - cy)) best = t;
-    chairAt(put, cx, cy, Math.atan2(cx - best.x, cy - best.y));
+    for (const tb of TABLES) if (Math.hypot(tb.x - cx, tb.y - cy) < Math.hypot(best.x - cx, best.y - cy)) best = tb;
+    rattanChair(put, cx, cy, Math.atan2(cx - best.x, cy - best.y));
   }
+  for (const u of UMBRELLAS) umbrella(put, u.x, u.y, u.r, u.pole);
 
   // Lanterns on the columns that face the plazuela and flanking the lift doors.
   const faceOf = (cx: number, cy: number) => {
@@ -2542,6 +3055,64 @@ function buildTerrain(put: Put) {
   };
   put("paver", strip(0.25, 2.4, 0.03));
   put("asphalt", strip(2.55, 9.4, 0.02));
+}
+
+/**
+ * Planar reflection of the polished porcelain: a Reflector over the N1 slab, alpha-blended with a
+ * Fresnel term so the floor mirrors lights and shopfronts at grazing angles and stays matte
+ * looking underfoot (referencia Andrea 3-dic-2026). Hidden in safe/fast modes (main.ts).
+ */
+function makeFloorReflector(): Reflector {
+  const ring = geom.slab as number[][];
+  const shape = new THREE.Shape(ring.map(([x, y]) => new THREE.Vector2(x, y)));
+  const g = new THREE.ShapeGeometry(shape);
+  const r = new Reflector(g, {
+    color: 0xffffff,
+    textureWidth: 1024,
+    textureHeight: 1024,
+    clipBias: 0.003,
+    shader: {
+      name: "FloorReflectorShader",
+      uniforms: { color: { value: null }, tDiffuse: { value: null }, textureMatrix: { value: null }, strength: { value: 1.0 } },
+      vertexShader: `
+        uniform mat4 textureMatrix;
+        varying vec4 vUv;
+        varying vec3 vView;
+        void main() {
+          vUv = textureMatrix * vec4( position, 1.0 );
+          vec4 wp = modelMatrix * vec4( position, 1.0 );
+          vView = cameraPosition - wp.xyz;
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }`,
+      fragmentShader: `
+        uniform vec3 color;
+        uniform sampler2D tDiffuse;
+        uniform float strength;
+        varying vec4 vUv;
+        varying vec3 vView;
+        void main() {
+          vec3 V = normalize( vView );
+          float c = clamp( V.y, 0.0, 1.0 );
+          float fres = 0.10 + 0.90 * pow( 1.0 - c, 3.5 );
+          vec4 r = texture2DProj( tDiffuse, vUv );
+          gl_FragColor = vec4( r.rgb * color, clamp( fres * strength, 0.0, 0.9 ) );
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }`,
+    },
+  });
+  r.name = "floorReflector";
+  // Reflector mirrors about its local +z: lay it flat, plan (x, y) -> world (x, 0.0495, -y).
+  r.rotation.x = -Math.PI / 2;
+  r.position.y = 0.0495;
+  r.renderOrder = 1;
+  const m = r.material as THREE.ShaderMaterial;
+  m.transparent = true;
+  m.depthWrite = false;
+  m.polygonOffset = true;
+  m.polygonOffsetFactor = -1;
+  m.polygonOffsetUnits = -1;
+  return r;
 }
 
 function buildLabels() {
