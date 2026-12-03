@@ -124,3 +124,88 @@ Estado: ✅ coincide (≤ 1 cm) · 🔧 corregido en esta fase · ⚠️ dato de
 `/workspace/parque-shots/auditoria-*.png` (fuera del repo): baños (cabinas, lavamanos, pasillo),
 plazuela (pasaje, fuente, planta vs modelo), alzado AR_06 vs modelo, fachada frontal,
 puerta de acceso, ascensores, escalera oriental.
+
+## 6. SketchUp `parque.skp` (recibido 3-dic-2026) — contraste con DWG/PDF
+
+**Lectura:** SketchUp 2021 (cabecera `{21.1.279}`), contenedor ZIP con `model.dat` binario.
+No hay SDK de SketchUp para Linux (el C SDK es solo Windows/macOS y exige cuenta de Trimble),
+Assimp/FreeCAD/LibreDWG no leen SKP y el importador de Blender depende de ese SDK. Así que se
+leyó directamente: `model.dat` es un árbol TLV (etiqueta u16 + longitud u32) que se descifró
+aquí (`scripts/skp_reader.py`); se recuperan capas, materiales, 325 componentes, vértices,
+aristas, caras y transformaciones. `scripts/audit-skp.py` escribe solo números derivados en
+`src/data/skp.audit.json`; `npm run verify` los contrasta. El .skp **no** va al repo (`*.skp` en .gitignore).
+
+**Fechas:** historial de guardado 2020-09 (plantilla) → 2026-11-25 16:05 → **2026-12-02 13:36 (UTC-5)**.
+Es más reciente que el DWG (2026-10-21) y los PDF (2026-10-20), **pero** su base es el mismo
+plano: contiene importado `ARQ_EDIFICIO PARQUE 26-06-26.dwg` (plano plano a cota 0) y la torre
+se levantó encima de esas líneas. Ruta original: `C:\Users\andre\Downloads\torre planex.skp`.
+Geolocalización sin configurar (valor por defecto de SketchUp, Boulder EE. UU.).
+
+**Contenido:** unidades metro (internas en pulgadas); 77 capas (las del DWG: A-MUROS,
+PS-ARQ-PUERTAS, ESCALERAS, X-253, 30_COLUMNA, VIAS, ANDEN…); 119 materiales: 77 «Layer_*» (colores
+de capa del DWG), 37 «<auto>N» (colores planos), 1 figura humana «Sumele» y 4 materiales de la
+biblioteca estándar de SketchUp con textura (Asphalt New, Concrete Aggregate Smoke, Metal
+Seamed, Steel Brushed Stainless). **Ninguna cara del modelo usa material** (todo blanco por
+defecto): no hay texturas de la arquitecta que aplicar. Grupos 3D «piso 1» (N1, z 0–4.20),
+«piso 2» ×3, «piso 2#1», «piso 2#2» ×2 (N2–N7), copias en planta de pisos 1/2/3/5/6 y una
+escena («Escena1»). Sin sótanos en 3D, sin fachada detallada (ni arcos, ni vitrinas, ni
+balcones), sin mobiliario 3D en N1.
+
+| Elemento | DWG/PDF | SKP | Δ | Decisión |
+|---|---|---|---|---|
+| Registro | marco de `nivel1.geometry.json` | grupo «piso 1» en (607.52, 5.81, 9.20) m | 0 (identidad) | ✅ |
+| Muros N1 | 67 polilíneas, 40.05 m² | muros del DWG extruidos, 36.39 m², traslape 36.14 m² | 0 donde existen | ✅ mismo trazado |
+| Muros que faltan en el SKP | — | ductos 23.16–24.71 × 24.36–25.06, divisores de ascensor y 28.11, muro 3.02–6.79 × 30.28, muro 10.31–13.06 × 17.66, remates de fachada | — | se mantiene el DWG |
+| Altura N1 (piso a piso) | 4.20 (AR_07) | 4.20 (muros 4.00 + losa 0.20) | 0 | ✅ |
+| Núcleo escalera/ascensores | — | muros a 4.03 | — | sin cambio |
+| **Tabiques de baños** | sin altura | **3.00 m** | — | 🔧 aplicado (antes 2.20; dinteles de baño a 3.00) |
+| Pilar fachada izq. (101) | 11.262–11.762 | 11.188–11.688 | −7.4 cm | ⚠️ se mantiene DWG (AR_06 está más cerca del DWG) |
+| Pilar junto a la puerta (izq.) | 16.010–16.560 | 16.010–16.560 | 0 | ✅ |
+| Pilar junto a la puerta (der.) | 18.860–19.659 | 18.860–19.859 | +20.0 cm | ⚠️ se mantiene DWG |
+| Pilar fachada der. (102) | 23.589–24.089 | 23.752–24.252 | +16.3 cm | ⚠️ se mantiene DWG |
+| Eje puerta principal | 17.710 | 17.706 (vano 16.556–18.856) | 0.4 cm | ✅ |
+| Columnas | 40 (30_COLUMNA) | no modeladas en 3D | — | se mantiene DWG |
+| Baños: aparatos | SANITARIO1, lavamanos | solo bloques 2D del DWG importado | — | sin cambio |
+| Vitrinas a piso o con escalones | AR_06: a piso | no modeladas | — | **no lo resuelve** |
+| Contrahuellas escalera | 16 dibujadas | escalera no modelada | — | **no lo resuelve** |
+| Nivel andén/rampa | sin cota | sin sótanos ni calle en 3D | — | **no lo resuelve** |
+| Acceso nuevo a parqueaderos (video) | — | **no está** en el SKP (solo bloques 2D «Parqueaderos» del DWG) | — | pendiente PLANEX |
+| Mobiliario plazuela | X-253 | solo el 2D importado | — | sin cambio |
+| Niveles pisos 2–7 | AR_03–AR_05 | z = 4.20, 7.50, 10.80, 14.10, 17.40, 20.70 (3.30 piso a piso) | — | anotado en PENDIENTES (fase 3) |
+
+## 7. Puertas de los locales (pedido 3-dic)
+
+El DWG dibuja **todas** las fachadas de vidrio de los locales con un mismo bloque de paño fijo
+(los `*U106…*U402`, todos con el mismo contenido: marco + vidrio + wipeout) y **ningún bloque
+de puerta ni arco de giro toca esas fachadas**. AR_02 es la impresión de ese mismo dibujo. El
+SKP tampoco tiene puertas de locales. Por regla de la auditoría no se inventan puertas; `verify`
+comprueba que ninguna fachada tenga bloque de puerta.
+
+| Local | Fachadas de vidrio | Puerta en DWG | Nota |
+|---|---|---|---|
+| 101 | parque (vitrina + ventana arco) y pasaje | no | — |
+| 102 | parque (vitrina + arco) y pasaje | no en planta | AR_06 dibuja manija en el arco derecho: se modeló como puerta |
+| 103, 104, 105 | pasaje / plazuela | no | — |
+| 106, 107, 108 | corredor oriental | no | — |
+| 109, 110, 111, 113 | corredor posterior | no | — |
+| 112, 114 | solo fachada posterior | no | — |
+| 115, 116, 117, 118 | corredor occidental | no | — |
+
+**Para PLANEX:** indicar posición, ancho y giro de la puerta de cada local (103–118, y 101 hacia el
+pasaje). Las únicas puertas del N1 en el DWG son: acceso parque (2 hojas), acceso posterior
+(2 hojas), escalera núcleo, escalera oriental, 2 cabinas de baño y cuarto técnico (doble).
+
+## 8. Ejes de fachada con los ladrillos del piso 2 (pedido 3-dic)
+
+AR_06: las jambas de la puerta son simétricas (±1.001 / ±1.147 / ±1.254 m) respecto a x = 2006.4 pt,
+que es también el centro de la fachada (1801.2–2211.6 pt). El frente de balcones de N2 tiene cinco
+módulos entre verticales a −7.115 / −4.110 / −1.499 / +1.499 / +4.315 / +7.313 m del eje de la
+puerta; los módulos 1, 3 y 5 tienen ventanas (y en el render, antepecho de ladrillo), los 2 y 4
+baranda. **El módulo central queda exactamente centrado sobre la puerta (Δ 0.000)**; en planta
+x = 16.211–19.209 con eje 17.710 = eje de la puerta del DWG. Los extremos que salen de AR_06
+(10.595 / 25.023) difieren 3.5 / 2.7 cm de la losa N2 del DWG (10.63 / 25.05): manda el DWG.
+**Las vitrinas no están centradas bajo módulos de N2 en ningún plano:** vitrina 101 eje 13.886
+(AR_06 −3.833) frente al módulo 2 con eje 14.906 (Δ 1.02 m); vitrina 102 eje 21.624 (AR_06 +3.831)
+frente al módulo 4 con eje 20.617 (Δ 1.01 m). El render las muestra igual: el ladrillo de los
+módulos 1 y 5 cubre la ventana en arco y parte de la vitrina. Se modelaron los antepechos de los
+módulos 1/3/5 y las barandas de 2/4 (la losa del balcón ya estaba).

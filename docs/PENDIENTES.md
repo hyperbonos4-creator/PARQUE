@@ -30,3 +30,16 @@ Ver `docs/auditoria-planos.md`.
 - Alturas de puertas interiores y acabados de baños.
 - Anchos de fachada: AR_02 vs AR_06 difieren hasta 8.4 cm (se usa la planta).
 - Archivo SketchUp (.skp) original.
+
+## Del SketchUp (parque.skp, 2-dic-2026) para fases siguientes
+
+- Torre en el SKP: N1 0.00–4.20; luego pisos a 4.20, 7.50, 10.80, 14.10, 17.40 y 20.70 (3.30 piso
+  a piso, losa 0.20). Grupos «piso 2» (N2–N4), «piso 2#1» (N5) y «piso 2#2» (N6–N7): variantes de
+  la planta tipo. Hay copias en planta de los pisos 1, 2, 3, 5 y 6 a un lado del modelo.
+- Sin sótanos ni parqueaderos en 3D: el acceso nuevo a parqueaderos del video **no** está en el
+  archivo. Hay que pedir a PLANEX el archivo que lo tenga.
+- Sin materiales en las caras (todo blanco); las 4 texturas que trae son de la biblioteca estándar
+  de SketchUp, no de la arquitecta (extraídas en /workspace/parque-skp/texturas, fuera del repo).
+- Componentes 2D/3D de ambientación: camas, sillas (CHAIR7, stoel15), carros (NEW BEETLE),
+  figura humana, bloques de parqueaderos y medidores del DWG importado.
+- Puertas de los locales 101–118: no dibujadas en el DWG ni en el SKP (ver auditoría §7).

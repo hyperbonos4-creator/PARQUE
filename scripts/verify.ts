@@ -313,6 +313,25 @@ checks++;
 const ent = (geom.parkOpenings as Array<{ x0: number; x1: number; kind: string }>).find((o) => o.kind === "entry")!;
 if (Math.abs((ent.x0 + ent.x1) / 2 - 17.71) > 0.01) fail("entry axis moved");
 
+// SketchUp (parque.skp, 2-dic-2026): derived numbers in src/data/skp.audit.json.
+const skp = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../src/data/skp.audit.json"), "utf8"));
+checks++;
+if (Math.abs(skp.n1FloorToFloor - geom.levels.slab) > 0.01) fail(`N1 floor-to-floor: SKP ${skp.n1FloorToFloor} vs model ${geom.levels.slab}`);
+checks++;
+if (skp.toiletPartitionHeight !== 3.0) fail("toilet partitions: SKP height changed");
+// front piers: SKP vs DWG (DWG governs; differences are listed, not applied)
+const dwgPiers: Array<[number, number]> = [];
+{
+  const ops = [...(geom.parkOpenings as Array<{ x0: number; x1: number }>)].sort((p, q) => p.x0 - q.x0);
+  for (let i = 0; i + 1 < ops.length; i++) dwgPiers.push([ops[i].x1, ops[i + 1].x0]);
+}
+const skpPierDeltas = dwgPiers.map(([a, b]) => {
+  const best = (skp.frontPiers as number[][]).reduce((m, p) => (Math.abs(p[0] - a) + Math.abs(p[1] - b) < Math.abs(m[0] - a) + Math.abs(m[1] - b) ? p : m));
+  checks++;
+  return `${a.toFixed(3)}–${b.toFixed(3)} → SKP ${best[0].toFixed(3)}–${best[1].toFixed(3)} (Δ ${((best[0] - a) * 100).toFixed(1)} / ${((best[1] - b) * 100).toFixed(1)} cm)`;
+});
+console.log(`SKP pilares fachada parque (DWG → SKP): ${skpPierDeltas.join("; ")}`);
+
 console.log(`plan audit: ${checks} checks, DWG walls ${audit.walls.length} (worst ${(wallWorst * 1000).toFixed(1)} mm), doors ${doors.length}, WCs ${fx.wc.length}, tables ${TABLES.length}, chairs ${CHAIRS.length}`);
 if (errors) process.exit(1);
 console.log("audit ok");

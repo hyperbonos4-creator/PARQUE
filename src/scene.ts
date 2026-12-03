@@ -8,6 +8,8 @@ import { makePBR, makeTextures, type PBR, type PBRSet, type TexSet } from "./tex
 
 const SLAB = geom.levels.slab;
 const SOFFIT = geom.levels.soffit;
+/** Height of the toilet cubicle partitions (SketchUp piso 1: 3.00 m). */
+const TOILET_WALL = 3.0;
 
 /** Park front heights, read off the FACHADA FRONTAL vectors (sheet AR_06), see audit JSON. */
 const EL = audit.elevationAR06;
@@ -728,7 +730,10 @@ function buildStructure(put: Put) {
     const u = [Math.min(...hit.map((d) => d.bbox[0])), Math.min(...hit.map((d) => d.bbox[1])), Math.max(...hit.map((d) => d.bbox[2])), Math.max(...hit.map((d) => d.bbox[3]))];
     return r.x0 >= u[0] - 0.02 && r.x1 <= u[2] + 0.02 && r.y0 >= u[1] - 0.02 && r.y1 <= u[3] + 0.11;
   };
-  for (const p of geom.partitions) if (!inDoor(p)) put("stucco", prism(rectRing(p), 0, 2.2));
+  // Toilet-block partitions 3.00 m high (SketchUp "piso 1", 2-dic: the only height it gives
+  // for them); other PS-ARQ-PUERTAS partitions keep 2.2 m.
+  const inToilets = (r: { x0: number; y0: number; x1: number; y1: number }) => r.x0 > 21.8 && r.x1 < 25.6 && r.y0 > 26.0 && r.y1 < 27.7;
+  for (const p of geom.partitions) if (!inDoor(p)) put("stucco", prism(rectRing(p), 0, inToilets(p) ? TOILET_WALL : 2.2));
 
   // Interior shop fronts (vitrinas) facing the passages and the plazoleta.
   for (const f of geom.fronts) {
@@ -768,7 +773,8 @@ function buildStructure(put: Put) {
     const ox1 = Math.max(...js.map((j) => j[2]));
     const oy0 = Math.min(...js.map((j) => j[1]));
     const oy1 = Math.max(...js.map((j) => j[3]));
-    if (ox1 - ox0 > oy1 - oy0) put("stucco", box(ox0, h + 0.05, oy0, ox1, rear ? SOFFIT : SLAB, oy0 + (rear ? 0.15 : 0.1)));
+    const lintelTop = rear ? SOFFIT : inToilets({ x0: ox0, y0: oy0, x1: ox1, y1: oy1 + 0.0 }) || (oy0 > 26.0 && oy0 < 26.2 && ox0 > 21.8 && ox1 < 23.8) ? TOILET_WALL : SLAB;
+    if (ox1 - ox0 > oy1 - oy0) put("stucco", box(ox0, h + 0.05, oy0, ox1, lintelTop, oy0 + (rear ? 0.15 : 0.1)));
     else put("stucco", box(ox0, h + 0.05, oy0, ox0 + 0.1, SLAB, oy1));
   }
 

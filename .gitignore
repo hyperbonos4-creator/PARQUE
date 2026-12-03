@@ -26,3 +26,8 @@ id_rsa
 id_ed25519
 secrets/
 credentials.json
+
+# SketchUp source (architect file, not public)
+*.skp
+*.skb
+__pycache__/
