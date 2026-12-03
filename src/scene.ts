@@ -47,7 +47,7 @@ const TILE: Record<string, number | [number, number]> = {
   grass: 5,
 };
 
-const SHADOWLESS = new Set(["glass", "foliage", "foliageFlower", "frond", "water", "leaf", "leaf2", "grass", "paver", "adoquin", "asphalt", "lineWhite", "andenTile", "glow", "sign"]);
+const SHADOWLESS = new Set(["wash", "halo", "glass", "foliage", "foliageFlower", "frond", "water", "leaf", "leaf2", "grass", "paver", "adoquin", "asphalt", "lineWhite", "andenTile", "glow", "sign"]);
 
 export function createScene(): ParqueScene {
   pending.length = 0;
@@ -79,7 +79,7 @@ export function createScene(): ParqueScene {
     const mesh = new THREE.Mesh(merged ?? cleaned[0], mats[name]);
     mesh.name = name;
     mesh.castShadow = !SHADOWLESS.has(name);
-    mesh.receiveShadow = name !== "glow";
+    mesh.receiveShadow = name !== "glow" && name !== "wash" && name !== "halo";
     if (mesh.castShadow) casters.push(mesh);
     if (name === "roof") {
       mesh.userData.roof = true;
@@ -225,8 +225,53 @@ function materials(tex: TexSet, P: PBRSet): Record<string, THREE.Material> {
     glow: std("#ffd7ae", 0.4, { emissive: "#ffb068", emissiveIntensity: 1.3 }),
     dark: std("#1c1e22", 0.9),
     lineWhite: std("#e9e6df", 0.7),
+    // Painted light: additive warm cards for downlight washes and lantern halos.
+    wash: glowCard("wash"),
+    halo: glowCard("halo"),
     pot: std("#8d4e34", 0.8),
   };
+}
+
+function glowCard(kind: "wash" | "halo") {
+  const c = document.createElement("canvas");
+  c.width = 128;
+  c.height = 256;
+  const g = c.getContext("2d");
+  if (!g) throw new Error("2d");
+  const img = g.createImageData(128, 256);
+  for (let j = 0; j < 256; j++) {
+    for (let i = 0; i < 128; i++) {
+      const u = (i + 0.5) / 128 - 0.5;
+      const v = (j + 0.5) / 256; // 0 top
+      let a: number;
+      if (kind === "wash") {
+        // scallop: bright just under the light, widening cone, fading down
+        const half = 0.08 + 0.34 * Math.sqrt(v);
+        const across = Math.max(0, 1 - Math.pow(Math.abs(u) / half, 2));
+        a = across * Math.pow(1 - v, 1.6) * Math.min(1, v * 14);
+      } else {
+        const r = Math.hypot(u, (v - 0.5) / 2) * 2;
+        a = Math.pow(Math.max(0, 1 - r), 2.2);
+      }
+      const k = (j * 128 + i) * 4;
+      img.data[k] = 255;
+      img.data[k + 1] = 200;
+      img.data[k + 2] = 140;
+      img.data[k + 3] = Math.round(255 * a);
+    }
+  }
+  g.putImageData(img, 0, 0);
+  const map = new THREE.CanvasTexture(c);
+  map.colorSpace = THREE.SRGBColorSpace;
+  return new THREE.MeshBasicMaterial({
+    map,
+    transparent: true,
+    opacity: kind === "wash" ? 0.55 : 0.4,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    fog: false,
+  });
 }
 
 /** Painted alpha cards for the plants (no image assets needed). */
@@ -776,15 +821,12 @@ function buildParkFront(put: Put) {
   if (X1 - cur > 0.05) piers.push([cur, X1]);
   for (const [a, b] of piers) put("zocalo", box(a, 0, faceY - 0.03, b, PARK.plinth, faceY + 0.01));
 
-  // N2 slab: white soffit cantilevering 0.75 m over the shop fronts, downlights washing the
-  // wall; brick band at the N2 floor line; stucco N2 wall stub (massing hint, not designed).
+  // N+4.20 slab: white soffit cantilevering 0.75 m over the shop fronts with downlights
+  // washing the wall, and the brick band on the slab edge (renders). Nothing above the slab:
+  // the apartments (pisos 2–7) are a later phase.
   const OVER = 0.75;
-  put("slabEdge", box(X0 - 0.05, SLAB - 0.3, faceY - OVER, X1 + 0.05, SLAB + 0.02, faceY));
-  put("brick", box(X0 - 0.02, SLAB + 0.02, faceY - 0.06, X1 + 0.02, SLAB + 0.36, faceY + 0.02));
-  put("stucco", box(X0, SLAB + 0.36, faceY, X1, SLAB + 2.62, faceY + 0.2));
-  put("slabEdge", box(X0 - 0.05, SLAB + 2.62, faceY - 0.5, X1 + 0.05, SLAB + 2.9, faceY + 0.2));
-  put("brick", box(X0 - 0.02, SLAB + 2.9, faceY - 0.06, X1 + 0.02, SLAB + 3.2, faceY + 0.02));
-  put("stucco", box(X0, SLAB + 3.2, faceY, X1, SLAB + 3.6, faceY + 0.2));
+  put("slabEdge", box(X0 - 0.05, SLAB - 0.3, faceY - OVER, X1 + 0.05, SLAB - 0.12, faceY));
+  put("brick", box(X0 - 0.07, SLAB - 0.12, faceY - OVER - 0.02, X1 + 0.07, SLAB + 0.22, faceY));
   const lights: Array<[number, number]> = [];
   for (const op of ops) {
     const cx = (op.x0 + op.x1) / 2;
@@ -793,39 +835,6 @@ function buildParkFront(put: Put) {
     } else lights.push([cx, faceY - 0.35]);
   }
   for (const [x, z] of lights) downlight(put, x, SLAB - 0.3, z);
-
-  // N2 balconies (massing hint after render (3)): a big one over the first shop, a medium one
-  // over the second and a small one over the arched door; brick fascia and turned wood rail.
-  const st = ops.filter((o) => o.kind === "store").sort((p, q) => p.x0 - q.x0);
-  const rw = ops.filter((o) => o.kind === "window").sort((p, q) => p.x0 - q.x0)[1];
-  const balconies: Array<[number, number, number]> = [];
-  if (st[0]) balconies.push([st[0].x0 + 0.35, st[0].x1 - 0.35, 1.1]);
-  if (st[1]) {
-    const m = (st[1].x0 + st[1].x1) / 2;
-    balconies.push([m - 1.15, m + 1.15, 0.95]);
-  }
-  if (rw) balconies.push([rw.x0 - 0.2, rw.x1 + 0.2, 0.85]);
-  for (const [a, b, depth] of balconies) {
-    const out = faceY - depth;
-    // slab with a 0.40 m brick fascia (front and returns), white soffit underneath
-    put("brick", box(a, SLAB - 0.3, out, b, SLAB + 0.3, out + 0.12));
-    put("brick", box(a, SLAB - 0.3, out, a + 0.12, SLAB + 0.3, faceY - OVER));
-    put("brick", box(b - 0.12, SLAB - 0.3, out, b, SLAB + 0.3, faceY - OVER));
-    put("slabEdge", box(a, SLAB - 0.32, out, b, SLAB - 0.3, faceY - OVER));
-    put("slabEdge", box(a + 0.12, SLAB + 0.25, out + 0.12, b - 0.12, SLAB + 0.3, faceY));
-    downlight(put, (a + b) / 2, SLAB - 0.32, out + 0.25);
-    woodRail(put, a + 0.04, b - 0.04, out + 0.05, SLAB + 0.3);
-    const wx0 = a + Math.min(0.6, (b - a) * 0.18);
-    const wx1 = b - Math.min(0.6, (b - a) * 0.18);
-    put("brick", box(wx0 - 0.12, SLAB + 0.3, faceY - 0.03, wx1 + 0.12, SLAB + 2.45, faceY + 0.01));
-    put("glass", box(wx0, SLAB + 0.3, faceY - 0.05, wx1, SLAB + 2.3, faceY - 0.035));
-    put("frame", box(wx0, SLAB + 0.3, faceY - 0.07, wx1, SLAB + 0.34, faceY - 0.03));
-    put("frame", box(wx0, SLAB + 2.3, faceY - 0.07, wx1, SLAB + 2.36, faceY - 0.03));
-    for (const xm of wx1 - wx0 > 1.4 ? [wx0, (wx0 + wx1) / 2, wx1] : [wx0, wx1]) put("frame", box(xm - 0.025, SLAB + 0.3, faceY - 0.07, xm + 0.025, SLAB + 2.36, faceY - 0.03));
-    put("frame", box(wx0, SLAB + 1.55, faceY - 0.065, wx1, SLAB + 1.58, faceY - 0.035));
-    woodRailSide(put, a + 0.05, out + 0.05, faceY - 0.05, SLAB + 0.3);
-    woodRailSide(put, b - 0.05, out + 0.05, faceY - 0.05, SLAB + 0.3);
-  }
 
   // Coach lanterns: either side of the entry arch, outer side of each arched window, and on
   // the narrow pier at the right of the first shop (renders (2) and (3)).
@@ -864,36 +873,27 @@ function buildParkFront(put: Put) {
   if (wins[1]) pottedPalm(put, wins[1].x0 - RING - 0.55, -0.6);
 }
 
-/** Recessed downlight: white disc in the soffit plus a warm spot washing the wall. */
-function downlight(put: Put, x: number, y: number, z: number) {
+/**
+ * Recessed downlight: white disc in the soffit and a painted warm wash on the wall below it.
+ * The wash is an additive card, not a dynamic light: no per-light shader cost and no
+ * driver-dependent lighting (see docs/PENDIENTES.md, pantalla negra en GPU reales).
+ * wall: the wall plane the light washes (z of its face) and the side it faces (-1 park/-z).
+ */
+function downlight(put: Put, x: number, y: number, z: number, wall?: { z: number; dir: number; axis?: "x" | "z" }) {
   const disc = new THREE.CylinderGeometry(0.06, 0.06, 0.02, 16);
   disc.translate(x, y - 0.005, z);
   put("glow", disc);
-  const spot = new THREE.SpotLight(0xffc690, 3.2, 5.5, 0.62, 0.7, 1.6);
-  spot.position.set(x, y - 0.03, z);
-  spot.target.position.set(x, 0.2, z + 0.5);
-  spot.name = "accent";
-  pending.push(spot, spot.target);
+  const w = wall ?? { z: 0, dir: -1 };
+  lightCard(put, "wash", x, y - 0.05 - 0.8, w.z + w.dir * 0.012, 1.3, 1.6, w.axis ?? "z");
 }
 
-/** Turned-wood balcony railing (render): posts, handrail, base rail and balusters. */
-function woodRail(put: Put, a: number, b: number, z: number, y: number) {
-  put("woodDark", box(a, y + 0.98, z - 0.04, b, y + 1.06, z + 0.06));
-  put("woodDark", box(a, y + 0.06, z - 0.025, b, y + 0.12, z + 0.045));
-  for (let x = a + 0.05; x < b - 0.02; x += 0.13) {
-    const bal = new THREE.CylinderGeometry(0.022, 0.03, 0.86, 8);
-    bal.translate(x, y + 0.55, z + 0.01);
-    put("woodDark", bal);
-  }
-  for (const x of [a + 0.04, b - 0.04]) put("woodDark", box(x - 0.045, y, z - 0.045, x + 0.045, y + 1.08, z + 0.065));
-}
-
-function woodRailSide(put: Put, x: number, z0: number, z1: number, y: number) {
-  put("woodDark", box(x - 0.045, y + 0.98, z0, x + 0.045, y + 1.06, z1));
-  put("woodDark", box(x - 0.03, y + 0.06, z0, x + 0.03, y + 0.12, z1));
-  for (let z = z0 + 0.13; z < z1 - 0.05; z += 0.13) {
-    put("woodDark", new THREE.CylinderGeometry(0.022, 0.03, 0.86, 8).translate(x, y + 0.55, z));
-  }
+/** Additive light card on a wall: axis "z" = wall normal along z, "x" = normal along x. */
+function lightCard(put: Put, kind: "wash" | "halo", u: number, yc: number, plane: number, w: number, h: number, axis: "x" | "z") {
+  const g = new THREE.PlaneGeometry(w, h);
+  if (axis === "x") g.rotateY(Math.PI / 2);
+  g.translate(axis === "z" ? u : plane, yc, axis === "z" ? plane : u);
+  g.userData.uvDone = true;
+  put(kind, g);
 }
 
 /** One tall glass on a brick sill with a cream coping, a single vertical mullion, two steps. */
@@ -1081,10 +1081,8 @@ function wallLantern(put: Put, x: number, y: number, face: number, dir = -1) {
   bottom.rotateY(Math.PI / 4);
   bottom.translate(x, y - 0.215, cx);
   put("lamp", bottom);
-  const light = new THREE.PointLight(0xffb36b, 1.4, 3.2, 1.8);
-  light.position.set(x, y - 0.05, cx);
-  light.name = "accent";
-  pending.push(light);
+  // warm halo on the wall behind the lantern (additive card, no dynamic light)
+  lightCard(put, "halo", x, y - 0.05, face + dir * 0.012, 1.3, 1.3, "z");
 }
 
 /**

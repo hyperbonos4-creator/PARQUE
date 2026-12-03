@@ -1,9 +1,5 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
-import { GTAOPass } from "three/addons/postprocessing/GTAOPass.js";
-import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
-import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import geom from "./data/nivel1.geometry.json";
 import { makeCollider, pointInRing, type CollisionGeom } from "./collision";
 import { createScene } from "./scene";
@@ -191,21 +187,6 @@ function fitOrtho() {
   ortho.updateProjectionMatrix();
 }
 
-// Ambient occlusion (GTAO) for the contact shadows of the renders, only in "Alta" quality.
-let composer: EffectComposer | null = null;
-let aoPass: GTAOPass | null = null;
-function ensureComposer() {
-  if (composer) return composer;
-  composer = new EffectComposer(renderer);
-  composer.addPass(new RenderPass(scene, persp));
-  aoPass = new GTAOPass(scene, persp, window.innerWidth, window.innerHeight);
-  aoPass.updateGtaoMaterial({ radius: 0.6, distanceExponent: 1.4, thickness: 1.2, scale: 1.0, samples: 12 });
-  aoPass.blendIntensity = 0.85;
-  composer.addPass(aoPass);
-  composer.addPass(new OutputPass());
-  return composer;
-}
-
 let quality: "auto" | "high" | "fast" = "auto";
 let pixelRatio = Math.min(window.devicePixelRatio, 1.75);
 function applyQuality() {
@@ -213,18 +194,9 @@ function applyQuality() {
   pixelRatio = fast ? 1 : Math.min(window.devicePixelRatio, quality === "high" ? 2 : 1.75);
   renderer.setPixelRatio(pixelRatio);
   renderer.setSize(window.innerWidth, window.innerHeight);
-  if (quality === "high") {
-    const c = ensureComposer();
-    c.setPixelRatio(pixelRatio);
-    c.setSize(window.innerWidth, window.innerHeight);
-  }
   const shadows = !fast && (shadowChk?.checked ?? true);
   renderer.shadowMap.enabled = shadows;
   setShadows(shadows);
-  // Warm accent lights (downlights, lanterns) are skipped in the fast mode.
-  scene.traverse((o) => {
-    if (o.name === "accent") o.visible = !fast;
-  });
   scene.traverse((o) => {
     const m = (o as THREE.Mesh).material as THREE.Material | undefined;
     if (m) m.needsUpdate = true;
@@ -233,7 +205,6 @@ function applyQuality() {
 
 function resize() {
   renderer.setSize(window.innerWidth, window.innerHeight);
-  composer?.setSize(window.innerWidth, window.innerHeight);
   persp.aspect = window.innerWidth / window.innerHeight;
   persp.updateProjectionMatrix();
   fitOrtho();
@@ -765,8 +736,7 @@ function tick() {
     orbit.update();
   }
   updateTags();
-  if (quality === "high" && composer && camera === persp) composer.render();
-  else renderer.render(scene, camera);
+  renderer.render(scene, camera);
 
   frames++;
   fpsTime += dt;
@@ -820,7 +790,76 @@ function tick() {
 };
 
 // Ready once the generated textures are in (they load asynchronously from ./tex/).
-Promise.all([texturesReady, skyReady]).then(() =>
+// ------------------------------------------------------------------ robustness
+// If the first lit frame comes out mostly black (driver/GPU problem with some lighting
+// feature), degrade step by step instead of leaving a black building:
+//   1) no shadow maps, 2) no image-based light and no normal maps, 3) plain Lambert.
+// "?seguro=1" in the URL starts directly in the safest mode.
+let safeLevel = 0;
+function applySafe(level: number) {
+  safeLevel = Math.max(safeLevel, level);
+  if (safeLevel >= 1) {
+    if (shadowChk) shadowChk.checked = false;
+    renderer.shadowMap.enabled = false;
+    setShadows(false);
+  }
+  scene.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    const mats = mesh.isMesh ? (Array.isArray(mesh.material) ? mesh.material : [mesh.material]) : [];
+    for (const m of mats as THREE.MeshStandardMaterial[]) {
+      if (safeLevel >= 2 && m.isMeshStandardMaterial) {
+        m.normalMap = null;
+        m.roughnessMap = null;
+        m.envMapIntensity = 0;
+      }
+      if (safeLevel >= 3 && m.isMeshStandardMaterial) {
+        mesh.material = new THREE.MeshLambertMaterial({ color: m.color, map: m.map, transparent: m.transparent, opacity: m.opacity, side: m.side, alphaTest: m.alphaTest });
+      }
+      m.needsUpdate = true;
+    }
+  });
+  if (safeLevel >= 2) {
+    scene.environment = null;
+    scene.add(new THREE.AmbientLight(0xf2e4da, 0.9));
+  }
+  console.warn("Parque: modo seguro de render nivel", safeLevel);
+}
+
+/** Share of near-black pixels in the lower 2/3 of the frame (the building, not the sky). */
+function blackShare() {
+  renderer.render(scene, camera);
+  const gl = renderer.getContext();
+  const w = gl.drawingBufferWidth;
+  const h = gl.drawingBufferHeight;
+  const px = new Uint8Array(4);
+  let black = 0;
+  let n = 0;
+  for (let j = 1; j <= 6; j++) {
+    for (let i = 1; i <= 12; i++) {
+      gl.readPixels(Math.floor((w * i) / 13), Math.floor((h * j) / 10), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      n++;
+      if (px[0] + px[1] + px[2] < 36) black++;
+    }
+  }
+  return black / n;
+}
+
+renderer.debug.onShaderError = (gl, program, vs, fs) => {
+  console.error("Parque: error de shader", gl.getProgramInfoLog(program), gl.getShaderInfoLog(vs), gl.getShaderInfoLog(fs));
+  if (safeLevel < 3) applySafe(3);
+};
+canvas.addEventListener("webglcontextlost", (e) => {
+  e.preventDefault();
+  console.error("Parque: se perdió el contexto WebGL");
+});
+
+Promise.all([texturesReady, skyReady]).then(() => {
+  if (new URLSearchParams(location.search).has("seguro")) applySafe(3);
+  else {
+    for (let level = 1; level <= 3 && blackShare() > 0.4; level++) applySafe(level);
+  }
+  (window as unknown as { __PARQUE_SAFE?: number }).__PARQUE_SAFE = safeLevel;
+}).then(() =>
   requestAnimationFrame(() => {
     (window as unknown as { __PARQUE_READY?: boolean }).__PARQUE_READY = true;
   }),
