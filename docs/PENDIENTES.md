@@ -12,9 +12,10 @@
 
 - **Acabados comerciales (Andrea, 3-dic-2026).** Piso de porcelanato pulido con reflejo, mobiliario bistró de ratán y nogal, bancas-jardinera de concreto y roble, jardineras con plantas finas, sombrillas. Ver `docs/auditoria-planos.md` §10 y `docs/materiales.json`.
 - **Ajustes del cliente (3-dic-2026, segunda ronda).** Pasaje vacío; muros solo del DWG (sin zócalos ni muretes); las 25 puertas con un solo sistema (cerradas, E abre/cierra); puertas y cabinas de baño finas; plantas delicadas en las jardineras. Ver `docs/auditoria-planos.md` §11.
-- **Terreno real del frente (arquitecta, 3-dic-2026).** Andén en pendiente P-0 N+0.00 → P-1 N−1.00 (16,22 m), 2 escalones, zócalo en revoque, rampa de ingreso al 16,25 % con huecos 0,57/0,44 y recorrido a pie sin saltos. Ver `docs/auditoria-planos.md` §12.
+- **Terreno real del frente (arquitecta, 3-dic-2026).** Andén en pendiente P-0 N+0.00 → P-1 N−1.00 (16,22 m), 2 escalones, zócalo en revoque, rampa de ingreso toda dentro del arco al 16,25 % con huecos 0,57/0,44 (porcelanato del piso, puerta al final) y recorrido a pie sin saltos. Ver `docs/auditoria-planos.md` §12.
 
 ## Abierto
+- **Profundidad de la rampa / puerta:** 3,51 m con la puerta al final (por el 16,25 %) o puerta del DWG a 1,75 m (pendiente 32,6 %). Confirmar con la arquitecta.
 - **Rampa del ingreso vs NTC 4143:** la rampa dibujada (16,25 % en 3,51 m) no cumple (máx. 8 % adecuado / 10 % básico); decidir con PLANEX alargar, partir con descanso o cambiar el perfil del andén. Sin pasamanos en el modelo de la arquitecta. Ver §12.
 - Posición exacta de P-0/P-1 (16,22 m del SKP vs 16,02 m de la fachada del DWG) y terreno a la izquierda de P-1 (aquí plano en N−1.00).
 - Acabados de la plazuela (Andrea): confirmar referencia comercial del porcelanato (formato, tono, marca), ratán y mesas; las 3 sombrillas y las plantas de las jardineras son propuesta (no están en el plano).

@@ -67,25 +67,53 @@ export function sidewalkSlope(x: number): number {
 }
 
 /**
- * The entrance ramp: a warped wedge from the andén edge (flush with the sidewalk, y = ANDEN_Y)
- * to the door threshold at N+0.00. The run follows from the SketchUp's 16.25 % on the 0.57 m
- * (left) side; on the right side the same run gives a gentler slope for 0.44 m.
+ * The entrance ramp (architect's SketchUp, 3-dic-2026): it sits ENTIRELY inside the arch recess,
+ * between the two jambs, and never reaches the andén. Its low front edge lies on the facade plane
+ * (y = 0), flush with the sloped andén: 0.57 m below N+0.00 at the left jamb and 0.44 m at the
+ * right one. It rises inward, a warped surface (z = andén height * (1 - y / run)), to N+0.00 at the
+ * door line. The run follows from the SketchUp's 16.25 % on the 0.57 m (left) side; on the right
+ * side the same run gives 12.5 % for 0.44 m.
+ * The SketchUp triangle we have has all three vertices on the facade plane (y = 0), so it carries
+ * the heights (0.57 / 0.50 / 0.44) but not a depth: the depth comes from the 16.25 % tooltip.
  */
 export const RAMP_SLOPE_DRAWN = 0.1625;
+export const RAMP_RUN = ENTRY.gapLeft / RAMP_SLOPE_DRAWN;
 export const RAMP = {
   x0: ENTRY.x0,
   x1: ENTRY.x1,
-  y0: ANDEN_Y,
-  y1: ANDEN_Y + ENTRY.gapLeft / RAMP_SLOPE_DRAWN,
-  /** lateral curbs (bordillos) outside the opening, in front of the facade only */
-  curbW: 0.12,
-  curbH: 0.1,
+  y0: 0,
+  y1: RAMP_RUN,
 };
+/** The DWG draws the inner door on the line y = 1.75 (the hatched "rampa de bajada" recess). */
+export const DWG_DOOR_Y = 1.75;
+/** The door stands at the end of the ramp: its frame face is on RAMP.y1; the whole door moves by this. */
+export const DOOR_SHIFT = RAMP.y1 - DWG_DOOR_Y;
+/** The walls of the recess (DWG: x 16.41–16.56 and 18.86–19.01, y 0.15–2.90) are extended to the door frame. */
+export const RECESS_WALL_Y0 = 2.9;
+/** Ramp and interior floor use the same material (Andrea's polished porcelain, same UV mapping). */
+export const FLOOR_MATERIAL = "plaza";
+export const RAMP_MATERIAL = FLOOR_MATERIAL;
 
-/** Ramp surface height; z at the toe equals the andén, 0 at the threshold. */
+/** Ramp surface height; z at the facade plane equals the andén, 0 at the door line. */
 export function rampZ(x: number, y: number): number {
   const t = (y - RAMP.y0) / (RAMP.y1 - RAMP.y0);
   return sidewalkZ(x) * (1 - Math.min(1, Math.max(0, t)));
+}
+
+/**
+ * Vertices of the ramp surface (grid nx × ny, row-major along y; the height at the top row is lifted
+ * 4.5 cm to the porcelain level of the floor). Shared by the scene and by verify.
+ */
+export function rampVertices(nx = 6, ny = 14): Array<[number, number, number]> {
+  const out: Array<[number, number, number]> = [];
+  for (let j = 0; j <= ny; j++) {
+    const y = RAMP.y0 + ((RAMP.y1 - RAMP.y0) * j) / ny;
+    for (let i = 0; i <= nx; i++) {
+      const x = RAMP.x0 + ((RAMP.x1 - RAMP.x0) * i) / nx;
+      out.push([x, rampZ(x, y) + 0.045 * (j / ny), y]);
+    }
+  }
+  return out;
 }
 
 /** Longitudinal slope of the ramp along the line x (positive = rising toward the door). */
@@ -109,14 +137,14 @@ export function frontGround(x: number, y: number): number | null {
   return s - STREET_DROP;
 }
 
-/** Colliders of the front (plan rectangles): the west retaining face and the ramp curbs. */
+/** Colliders of the front (plan rectangles): the west retaining face and the recess walls. */
 export const FRONT_BARRIERS: Array<{ x0: number; y0: number; x1: number; y1: number }> = [
   // retaining face of the patio west of the facade (the andén there is 1.00 m lower)
   { x0: -0.1, y0: -0.06, x1: FACADE_X0, y1: 0.15 },
-  // ramp curbs
-  { x0: RAMP.x0 - RAMP.curbW, y0: RAMP.y0, x1: RAMP.x0, y1: 0 },
-  { x0: RAMP.x1, y0: RAMP.y0, x1: RAMP.x1 + RAMP.curbW, y1: 0 },
+  // side walls of the recess, extended from the DWG walls (y 2.90) to the door frame
+  { x0: RAMP.x0 - 0.15, y0: RECESS_WALL_Y0, x1: RAMP.x0, y1: RAMP.y1 + 0.17 },
+  { x0: RAMP.x1, y0: RECESS_WALL_Y0, x1: RAMP.x1 + 0.15, y1: RAMP.y1 + 0.17 },
 ];
 
 /** Region where the building barriers apply whatever the ground height (the andén is below N-0.15). */
-export const FRONT_SOLID_ZONE = { x0: -3, y0: -3, x1: 29, y1: 2.5 };
+export const FRONT_SOLID_ZONE = { x0: -3, y0: -3, x1: 29, y1: 4.5 };

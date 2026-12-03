@@ -6,6 +6,7 @@
  * Pure data, shared by the scene, the walk collider and scripts/verify.ts.
  */
 import audit from "./data/nivel1.audit.json" with { type: "json" };
+import { RAMP } from "./front.ts";
 
 export interface Rect {
   x0: number;
@@ -29,8 +30,8 @@ export const VOID: Rect = bboxRect(audit.voidN2 as number[]);
 export const FIELD: Rect = pick(11.701, 19.311);
 /** Floor of the plazuela including the covered gallery around the void (walls of the sheet). */
 export const COURT: Rect = { x0: 9.95, y0: 17.95, x1: 21.64, y1: 27.577 };
-/** Passage from the park entrance (inner door at y = 1.75–1.90) into the plazuela. */
-export const PASSAGE: Rect = { x0: 16.56, y0: 1.9, x1: 18.86, y1: 17.95 };
+/** Passage from the park entrance (inner door at the end of the ramp, y = RAMP.y1 … +0.17) into the plazuela. */
+export const PASSAGE: Rect = { x0: 16.56, y0: RAMP.y1 + 0.17, x1: 18.86, y1: 17.95 };
 /** Side strips beside the core (stair door on the west, the gallery on the east). */
 export const CORE_STRIPS: Rect[] = [
   { x0: 9.95, y0: 27.577, x1: 11.549, y1: 30.15 },

@@ -350,16 +350,14 @@
     ],
     "decision": "Cada malla de muro sale de src/walls.ts con su entidad de origen; npm run verify comprueba que corresponde al DWG."
   },
-  "rampa_antideslizante": {
-    "nombre": "Rampa de ingreso en concreto escobillado antideslizante",
-    "unidad": "Textura de 0,5 m, ranuras transversales cada 12,5 cm",
-    "uso": "Rampa del ingreso al parque (16,25 % lado 0,57 m, 12,5 % lado 0,44 m, 3,51 m)",
-    "fuente": "capturas de la arquitecta 3-dic-2026 (rampa sin acabado indicado)",
-    "decision": "Acabado propuesto: no está en los planos; ver docs/auditoria-planos.md §12."
-  },
   "zocalo_fachada_revoque": {
     "nombre": "Zócalo de fachada en revoque liso (bajo las vitrinas, hasta el andén en pendiente)",
     "uso": "Frente al parque, entre el andén inclinado y N+0.00; muro de contención al oeste",
     "decision": "Revoque liso para no reponer el zócalo de ladrillo/laja que el cliente quitó; alternativa: ladrillo de fachada (pregunta abierta a la arquitecta)."
+  },
+  "rampa_porcelanato": {
+    "nombre": "Rampa del ingreso en el mismo porcelanato pulido del piso interior",
+    "uso": "Rampa dentro del arco (0,57/0,44 m, 16,25 %), sin reflejo",
+    "decision": "Mismo material, escala y juntas que el piso (continúa sin corte); sin antideslizante: pedido del cliente 3-dic-2026."
   }
 }

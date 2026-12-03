@@ -12,6 +12,7 @@
  */
 import audit from "./data/nivel1.audit.json" with { type: "json" };
 import { SHOP_DOORS, shopDoorClosedRect, type Rect } from "./shopDoors.ts";
+import { DOOR_SHIFT } from "./front.ts";
 
 export type DoorKind = "park" | "rear" | "shop" | "fire" | "tech" | "bath";
 
@@ -94,9 +95,11 @@ function build(): DoorDef[] {
       const k = i === 0 ? 1 : -1;
       const len = Math.abs(cx - hx) - 0.004;
       const x0 = k > 0 ? hx : hx - len;
-      return { id: i === 0 ? "leafL" : "leafR", pivot: [hx, o[1]], baseYaw: 0, sign: k, len, rect: { x0, x1: x0 + len, y0: o[1] - 0.04, y1: o[1] + 0.04 }, height: 2.9 };
+      // the door stands at the end of the ramp (SketchUp 3-dic-2026), DOOR_SHIFT m inside the DWG line
+      const oy = o[1] + DOOR_SHIFT;
+      return { id: i === 0 ? "leafL" : "leafR", pivot: [hx, oy], baseYaw: 0, sign: k, len, rect: { x0, x1: x0 + len, y0: oy - 0.04, y1: oy + 0.04 }, height: 2.9 };
     });
-    out.push({ id: "park", kind: "park", label: "Ingreso al parque", leaves, center: [cx, park[0].leafOpen[1]] });
+    out.push({ id: "park", kind: "park", label: "Ingreso al parque", leaves, center: [cx, park[0].leafOpen[1] + DOOR_SHIFT] });
   }
   const rest = blocks.filter((d) => d.bbox[3] >= 3);
   const used = new Set<Block>();

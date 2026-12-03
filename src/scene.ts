@@ -8,7 +8,7 @@ import audit from "./data/nivel1.audit.json";
 import { doorOnFront, SHOP_DOORS, SHOP_DOOR_HEAD, SHOP_DOOR_SILL, VITRINA_BOTTOM_RAIL, VITRINA_GLASS_BOTTOM, type ShopDoor } from "./shopDoors";
 import { inDoorBlock, inToiletBlock, isChuteLeaf, wallPieces } from "./walls.ts";
 import { BLOCK_LEAF, DOORS, LEAF_TO_DOOR, type DoorLeaf } from "./doors.ts";
-import { ANDEN_X0, ANDEN_X1, ANDEN_Y, ENTRY, FACADE_X1, P0, P1, RAMP, SIDEWALK_PTS, STEP_RISER, STREET_DROP, STREET_Y, rampZ, sidewalkZ } from "./front.ts";
+import { ANDEN_X0, ANDEN_X1, ANDEN_Y, ENTRY, DOOR_SHIFT, FACADE_X1, FLOOR_MATERIAL, P0, P1, RAMP, RAMP_MATERIAL, RECESS_WALL_Y0, SIDEWALK_PTS, STEP_RISER, STREET_DROP, STREET_Y, rampVertices, rampZ, sidewalkZ } from "./front.ts";
 import { GARDEN_MATERIAL_NAMES, benchStrip, gardenBed, gardenMaterials, jasmineHang, setSwayTime } from "./garden.ts";
 import { makePBR, makeTextures, type PBR, type PBRSet, type TexSet } from "./textures";
 
@@ -71,7 +71,6 @@ const TILE: Record<string, number | [number, number]> = {
   wood: 1.2,
   shutter: 2.2,
   grass: 5,
-  rampGrip: 0.5,
 };
 
 const SHADOWLESS = new Set(["ceramic", "mirror", "wash", "halo", "plaza", "borde", "grate", "glass", "foliage", "foliageFlower", "frond", "water", "leaf", "leaf2", "grass", "paver", "adoquin", "asphalt", "lineWhite", "andenTile", "glow", "sign", "ledGreen", "ledAmber", "sage", ...GARDEN_MATERIAL_NAMES, "stem"]);
@@ -332,8 +331,6 @@ function materials(tex: TexSet, P: PBRSet): Record<string, THREE.Material> {
     epoxy: std("#6f757c", 0.28, { metalness: 0.08 }),
     rackBlack: std("#1b1d21", 0.48, { metalness: 0.45 }),
     panelGray: std("#8b9198", 0.38, { metalness: 0.55 }),
-    // Non-slip ramp finish: broom-finished concrete with transverse grooves every 12.5 cm.
-    rampGrip: std("#ffffff", 0.96, { map: gripTex() }),
     lacquer: std("#f0ebe0", 0.34), // warm-white lacquer jambs
     oakDoor: std("#fdf6ea", 0.42, { map: oakTex() }), // light oak veneer door leaf
     hpl: std("#e6dccb", 0.4), // HPL / phenolic panel, light oak tone
@@ -470,34 +467,6 @@ function oakTex() {
       g.stroke();
     }
   }, 256, 256);
-}
-
-/** Non-slip ramp texture (0.5 m tile): light concrete, speckle and four transverse grooves. */
-function gripTex() {
-  const c = document.createElement("canvas");
-  c.width = 256;
-  c.height = 256;
-  const g = c.getContext("2d");
-  if (!g) throw new Error("2d");
-  g.fillStyle = "#bdb6a9";
-  g.fillRect(0, 0, 256, 256);
-  let sd = 7;
-  const rnd = () => ((sd = (sd * 9301 + 49297) % 233280) / 233280);
-  for (let i = 0; i < 2600; i++) {
-    g.fillStyle = rnd() < 0.5 ? "rgba(255,255,255,0.18)" : "rgba(60,55,48,0.16)";
-    g.fillRect(rnd() * 256, rnd() * 256, 2, 2);
-  }
-  for (let k = 0; k < 4; k++) {
-    g.fillStyle = "rgba(70,64,56,0.55)";
-    g.fillRect(0, k * 64 + 30, 256, 5);
-    g.fillStyle = "rgba(255,255,255,0.35)";
-    g.fillRect(0, k * 64 + 35, 256, 2);
-  }
-  const map = new THREE.CanvasTexture(c);
-  map.colorSpace = THREE.SRGBColorSpace;
-  map.wrapS = map.wrapT = THREE.RepeatWrapping;
-  map.anisotropy = 4;
-  return map;
 }
 
 /** Painted alpha cards for the plants (no image assets needed). */
@@ -1184,7 +1153,9 @@ function buildStructure(put: Put) {
   // Interior shop fronts (vitrinas) facing the passages and the plazoleta.
   for (const f of geom.fronts) {
     if (f.edge) continue;
-    vitrina(put, f);
+    // the recess walls (entryVestibule) replace the first metres of the two fronts beside the door
+    const nearDoor = f.y0 === RECESS_WALL_Y0 && (f.x0 === 16.41 || f.x0 === 18.86);
+    vitrina(put, nearDoor ? { ...f, y0: RAMP.y1 + 0.17 } : f);
   }
   for (const d of SHOP_DOORS) if (d.edge !== "rear") shopLeaf(put, d);
 
@@ -1249,7 +1220,7 @@ function buildStructure(put: Put) {
   buildTechRoom(put);
   buildStairs(put);
 
-  put("plaza", prism(SLAB_RING, 0.0, 0.03));
+  put(FLOOR_MATERIAL, prism(SLAB_RING, 0.0, 0.03));
   for (const room of geom.rooms) {
     put("tile", prism(room.polygon, 0.03, 0.06));
     put(
@@ -1762,7 +1733,7 @@ function buildParkFront(put: Put) {
       put("stucco", extrudeZ(spandrel(op.x0, op.x1, spring, SLAB), 0, 0.15));
       // Soldier ring around the arch and down both jambs to the floor (AR_06: both arched
       // openings reach N+0.00; the right one is a glazed door with a handle).
-      const base = 0.0;
+      const base = op.kind === "entry" ? -0.6 : 0.0; // the entry jambs go down to the sloped andén
       brickRing(put, op.x0, op.x1, spring, RING, faceY + 0.01, faceY - 0.016, base);
       if (op.kind === "window") {
         archWindow(put, op.x0, op.x1, spring, base, op.x0 > 18);
@@ -1923,9 +1894,32 @@ const DOOR_HINGES: Record<string, [number, number, number, number, number?]> = O
   DOORS.flatMap((d) => d.leaves.map((l) => [l.id, [l.pivot[0], l.pivot[1], l.sign, l.len, l.baseYaw] as [number, number, number, number, number]])),
 );
 
+/** Brick quoins on the two jamb reveals (alternating 26 / 13 cm blocks, 1.2 cm proud) and a soffit course. */
+function entryReturns(put: Put, x0: number, x1: number, spring: number) {
+  const rand = rng(4417);
+  const course = 0.075;
+  const proud = 0.012;
+  for (let i = 0, h = 0.0; h + course <= spring - 0.02; i++, h += course) {
+    const len = i % 2 === 0 ? 0.26 : 0.13;
+    const j = 0.003 * (rand() - 0.5);
+    put("brick", box(x0, h + 0.004, 0.0, x0 + proud, h + course - 0.004, len + j));
+    put("brick", box(x1 - proud, h + 0.004, 0.0, x1, h + course - 0.004, len - j));
+  }
+  const r = (x1 - x0) / 2;
+  const cx = (x0 + x1) / 2;
+  const s = new THREE.Shape();
+  s.moveTo(cx - r, spring);
+  s.absarc(cx, spring, r, Math.PI, 0, true);
+  s.lineTo(cx + r - proud, spring);
+  s.absarc(cx, spring, r - proud, 0, Math.PI, false);
+  s.lineTo(cx - r, spring);
+  put("brick", extrudeZ(s, 0.0, 0.26, 32));
+}
+
 /**
- * Entry arch: recessed vestibule (the "rampa de bajada" hatch of AR_02, y 0–1.75) and at the
- * inner door line the double door of the DWG (blocks *U801/*U800) as the render draws it: two
+ * Entry arch: recessed vestibule that holds the ramp (SketchUp 3-dic-2026: the ramp is inside the arch, from
+ * the facade plane to the door; DWG door line 1.75 → moved to RAMP.y1) and at the
+ * door line the double door of the DWG (blocks *U801/*U800) as the render draws it: two
  * wood leaves with glass that meet in the middle and fill the whole arch with their arched
  * heads. No centre post, no transom and no fanlight: with both leaves open the opening is
  * completely clear (user, 3-dic). The 0.115 m "centre post" of the blocks is read as the two
@@ -1935,19 +1929,25 @@ const DOOR_HINGES: Record<string, [number, number, number, number, number?]> = O
  */
 function entryVestibule(put: Put, x0: number, x1: number, spring: number) {
   const cx = (x0 + x1) / 2;
-  const back = 1.75;
+  const back = RAMP.y1; // frame face of the door: where the ramp ends at N+0.00
+  const S = DOOR_SHIFT;
   const dl = audit.doors.filter((d) => d.bbox[1] < 3 && d.bbox[3] < 3).sort((p, q) => p.bbox[0] - q.bbox[0]);
   const [L, Rr] = dl;
-  // The vestibule floor is the ramp (buildSidewalk) up to RAMP.y1, then the floor slab; the jamb
-  // walls continue below N+0.00 down to the ramp (the andén is below the floor at the arch).
-  put("concrete", box(x0, 0.0, RAMP.y1, x1, 0.045, back));
-  put("plaza", box(x0 + 0.05, 0.045, back - 0.02, x1 - 0.05, 0.055, back + 0.17)); // threshold
-  put("stucco", box(x0 - 0.15, -0.7, 0.0, x0, 0.0, back));
-  put("stucco", box(x1, -0.7, 0.0, x1 + 0.15, 0.0, back));
+  // Recess: the ramp (buildSidewalk) fills it from the facade plane to the door line. Under the
+  // side walls the stucco goes down to the ramp; the DWG walls (y 0.15–2.90) are extended to the
+  // door frame, in stucco like the rest of the front (client: close the recess with side walls).
+  const WALL_END = back + 0.17;
+  put("plaza", box(x0 + 0.05, 0.045, back - 0.02, x1 - 0.05, 0.046, back + 0.17)); // threshold, flush with the floor finish
+  for (const [a, b] of [[x0 - 0.15, x0], [x1, x1 + 0.15]]) {
+    put("stucco", box(a, -0.7, 0.0, b, 0.0, WALL_END));
+    put("stucco", box(a, 0.0, RECESS_WALL_Y0, b, SLAB, WALL_END));
+  }
   put("stucco", extrudeZ(spandrel(x0, x1, spring, SOFFIT), back, back + 0.15));
+  // Brick returns of the arch (quoins) on the jamb reveals and a brick course on the soffit.
+  entryReturns(put, x0, x1, spring);
   const r = (x1 - x0) / 2;
   // side jambs only (the middle element of the blocks is not built: no post)
-  for (const d of dl) for (const j of d.jambs) if (Math.abs((j[0] + j[2]) / 2 - cx) > 0.2) put("woodDark", box(j[0], 0.0, j[1], j[2], spring, j[3]));
+  for (const d of dl) for (const j of d.jambs) if (Math.abs((j[0] + j[2]) / 2 - cx) > 0.2) put("woodDark", box(j[0], 0.0, j[1] + S, j[2], spring, j[3] + S));
   // arched wood casing round the opening on the vestibule face of the inner wall
   put("woodDark", extrudeZ(archSurround(x0, x1, spring, 0.06, 0.0), back - 0.02, back + 0.005, 32));
   // leaves (hinge at the jamb, closed along the door line, meeting at the axis)
@@ -1993,8 +1993,8 @@ function entryVestibule(put: Put, x0: number, x1: number, spring: number) {
     arched("woodDark", SW + 0.05, len - SW - 0.05, g1 + 0.17, 0.07, T * 0.6);
     P("lamp", len - 0.17, 1.0, len - 0.14, 1.25, T + 0.03); // pull handle
   }
-  put("lamp", box(cx - 0.12, SOFFIT - 0.05, 0.8, cx + 0.12, SOFFIT, 1.0));
-  put("glow", box(cx - 0.09, SOFFIT - 0.09, 0.83, cx + 0.09, SOFFIT - 0.05, 0.97));
+  put("lamp", box(cx - 0.12, SOFFIT - 0.05, back * 0.5 - 0.1, cx + 0.12, SOFFIT, back * 0.5 + 0.1));
+  put("glow", box(cx - 0.09, SOFFIT - 0.09, back * 0.5 - 0.07, cx + 0.09, SOFFIT - 0.05, back * 0.5 + 0.07));
 }
 
 /** Put wrapper that lifts everything it receives by dy (objects modelled on a flat base). */
@@ -2035,19 +2035,17 @@ function plinth(put: Put, mat: string, xa: number, xb: number, y0: number, y1: n
   put(mat, extrudeZ(s, y0, y1, 1));
 }
 
-/** Ramp top: warped ruled surface (z = andén * (1 - t)), flush with the andén at the toe, floor finish at the top. */
+/**
+ * Ramp top, inside the arch recess: warped ruled surface (z = andén * (1 - t)) from the facade plane
+ * (flush with the andén) to the door line (floor finish level). Same material and UV mapping (world
+ * x/z box projection) as the interior floor, so the porcelain joints continue; no reflection on it.
+ */
 function rampSurface(put: Put) {
   const NX = 6;
   const NY = 14;
   const pos: number[] = [];
   const idx: number[] = [];
-  for (let j = 0; j <= NY; j++) {
-    const y = RAMP.y0 + ((RAMP.y1 - RAMP.y0) * j) / NY;
-    for (let i = 0; i <= NX; i++) {
-      const x = RAMP.x0 + ((RAMP.x1 - RAMP.x0) * i) / NX;
-      pos.push(x, rampZ(x, y) + 0.045 * (j / NY), y);
-    }
-  }
+  for (const v of rampVertices(NX, NY)) pos.push(v[0], v[1], v[2]);
   for (let j = 0; j < NY; j++) {
     for (let i = 0; i < NX; i++) {
       const a = j * (NX + 1) + i;
@@ -2059,30 +2057,7 @@ function rampSurface(put: Put) {
   g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
   g.setIndex(idx);
   g.computeVertexNormals();
-  put("rampGrip", g);
-}
-
-/**
- * Lateral curbs (bordillos) of the ramp, 0.10 m over its edge, in front of the facade; inside
- * the arch the jamb walls are the sides.
- */
-function rampCurbs(put: Put) {
-  for (const side of [-1, 1] as const) {
-    const xe = side < 0 ? RAMP.x0 : RAMP.x1;
-    const xo = xe + side * RAMP.curbW;
-    const surf = (y: number) => rampZ(xe, y) + 0.045 * ((y - RAMP.y0) / (RAMP.y1 - RAMP.y0)) + RAMP.curbH;
-    const base = sidewalkZ(xe) - 0.06;
-    // profile in (u = -y, v = h): CCW, then extruded across the curb width and turned to run along y
-    const s = new THREE.Shape();
-    s.moveTo(-RAMP.y0, base);
-    s.lineTo(0.0, base);
-    s.lineTo(0.0, surf(0));
-    s.lineTo(-RAMP.y0, surf(RAMP.y0));
-    const g = new THREE.ExtrudeGeometry(s, { depth: RAMP.curbW, bevelEnabled: false });
-    g.rotateY(Math.PI / 2);
-    g.translate(Math.min(xe, xo), 0, 0);
-    put("andenTile", g);
-  }
+  put(RAMP_MATERIAL, g);
 }
 
 /** Andén, two steps, street, plinth, ramp and curbs of the park front. */
@@ -2101,7 +2076,6 @@ function buildSidewalk(put: Put) {
   plinth(put, "stucco", ENTRY.x1, FACADE_X1, -0.05, 0.15);
   // ramp to the entrance
   rampSurface(put);
-  rampCurbs(put);
 }
 
 function steppedPlanter(put: Put, x0: number, x1: number, z0: number, z1: number, flowers: boolean, dense = false) {
