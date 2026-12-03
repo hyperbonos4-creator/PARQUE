@@ -2,34 +2,111 @@
 <html lang="es">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Edificio Parque · Nivel 1</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0c1016" />
+    <title>Edificio Parque · Nivel 1 y calles · Modelo 3D</title>
     <link rel="icon" href="data:," />
     <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
-    <div id="app">
-      <canvas id="view"></canvas>
-      <header>
-        <div class="brand">
-          <strong>Edificio Parque</strong>
-          <span>Cocorná · PLANEX</span>
-        </div>
-        <div class="phase" title="Esta fase muestra solo la planta baja y las calles">
-          Fase 1 · Nivel 1 y calles
-        </div>
-      </header>
-      <nav id="presets" aria-label="Vistas"></nav>
-      <div id="modes">
-        <button type="button" id="orbit" class="on">Órbita</button>
-        <button type="button" id="walk">Recorrido</button>
-        <button type="button" id="levels">Niveles</button>
+    <canvas
+      id="view"
+      role="img"
+      tabindex="0"
+      aria-label="Modelo 3D del Edificio Parque en Cocorná: Nivel 1 (locales 101 a 118, plazoleta y núcleo), fachada al parque y calle posterior con las puertas de los sótanos."
+    ></canvas>
+    <div id="tags" aria-hidden="true"></div>
+
+    <header class="glass">
+      <div class="logo" aria-hidden="true">P</div>
+      <div>
+        <div class="kicker">PLANEX · Cocorná, Antioquia</div>
+        <h1>Edificio Parque — Modelo 3D</h1>
+        <div class="sub">Fase 1 · Nivel 1 (N+0.00 a N+4.20) y calles</div>
       </div>
-      <p id="hint">Arrastre para orbitar · rueda para acercarse · teclas 1–5 cambian la vista</p>
-      <footer id="note">
-        N+0.00 es el nivel arquitectónico de la planta. Los sótanos aparecen solo donde la calle posterior los descubre.
-      </footer>
+    </header>
+
+    <button type="button" id="menuBtn" class="btn" aria-expanded="false" aria-controls="side">☰ Controles</button>
+
+    <aside id="side" class="glass" aria-label="Controles del visor">
+      <button type="button" id="walk" class="btn w fpb" aria-pressed="false">Recorrer a pie</button>
+      <h2>Vistas</h2>
+      <div id="presets" class="btns" role="group" aria-label="Vistas predefinidas"></div>
+      <h2>Modo</h2>
+      <div class="btns" role="group" aria-label="Modo de cámara">
+        <button type="button" id="orbit" class="btn on" aria-pressed="true">Órbita</button>
+        <button type="button" id="walk2" class="btn" aria-pressed="false">Recorrido</button>
+      </div>
+      <h2>Capas</h2>
+      <label class="sw"><span>Etiquetas de locales</span><input id="tTags" type="checkbox" checked /></label>
+      <label class="sw"><span>Niveles y puertas S1–S3</span><input id="levels" type="checkbox" /></label>
+      <label class="sw"><span>Losa N+4.20</span><input id="tRoof" type="checkbox" checked /></label>
+      <label class="sw"><span>Sombras</span><input id="tShadows" type="checkbox" checked /></label>
+      <h2>Calidad</h2>
+      <select id="quality" aria-label="Calidad de render">
+        <option value="auto">Automática</option>
+        <option value="high">Alta</option>
+        <option value="fast">Rápida (equipos modestos)</option>
+      </select>
+      <p class="hint" id="hint">Arrastra para girar · rueda o pellizco para acercar · clic derecho o dos dedos para desplazar · teclas 1–7 cambian la vista.</p>
+    </aside>
+
+    <aside id="panel" class="glass" aria-live="polite" aria-label="Ficha del local"></aside>
+
+    <div id="caption" class="glass" role="status" aria-live="polite"></div>
+
+    <div id="fp" hidden>
+      <div id="fpTop" class="glass">
+        <div class="loc"><b id="fpWhere">Recorrido</b><span id="fpSub">N+0.00</span></div>
+        <span class="fh">W A S D o flechas · arrastra para mirar · Shift corre · <b>Esc</b> sale</span>
+        <span class="fm">Joystick para caminar · arrastra para mirar</span>
+        <button type="button" id="fpExit" class="btn">Salir <kbd>Esc</kbd></button>
+      </div>
+      <canvas id="mini" width="300" height="420" aria-label="Minimapa del Nivel 1 con su posición"></canvas>
+      <div id="joy" aria-hidden="true"><i></i></div>
+      <div id="cross" aria-hidden="true"></div>
     </div>
+
+    <footer class="glass">
+      <div class="lg" aria-label="Leyenda">
+        <span><b style="background:#f3ece2"></b>Muro (A-MUROS + capas de muro)</span>
+        <span><b style="background:#8fb3c2"></b>Vitrina (PS-ARQ-PUERTAS)</span>
+        <span><b style="background:#b4583a"></b>Ladrillo</span>
+        <span><b style="background:#ffd27a;box-shadow:0 0 8px #ffb547"></b>Local</span>
+      </div>
+      <div class="disc">Modelo informativo basado en el DWG y las láminas AR_02 y AR_06 (26-06-26). No apto para construcción. Pisos 2 a 7 y sótanos no se modelan en esta fase.</div>
+      <button type="button" id="infoBtn" class="btn" aria-haspopup="dialog" aria-controls="approx">≈ Qué es aproximado</button>
+    </footer>
+
+    <div id="perf" class="glass" aria-hidden="true"><span id="fps">–</span> fps</div>
+
+    <div id="approx" role="dialog" aria-modal="true" aria-labelledby="approxTitle" hidden>
+      <div class="glass">
+        <button type="button" class="x" id="approxClose" aria-label="Cerrar">×</button>
+        <h2 id="approxTitle">Qué viene del plano y qué es aproximado</h2>
+        <h3>Del plano</h3>
+        <ul>
+          <li><b>Muros:</b> todas las capas de muro del DWG en la planta Nivel 1 (A-MUROS, MUROS, PS-ARQ-MUROS) más las vitrinas y tabiques de PS-ARQ-PUERTAS. Las dos paredes de la escalera y las 40 columnas (0,45 × 0,50 m) salen de la lámina AR_02 vectorial.</li>
+          <li><b>Registro con la lámina:</b> escala con las 18 áreas rotuladas y traslación con los dos ductos de 0,70 m (shut de basura). Residual &lt; 1 cm; ver <i>docs/verificacion/06</i>.</li>
+          <li><b>Locales 101–118:</b> polígono y área del DWG (90,08 a 15,73 m²).</li>
+          <li><b>Fachada al parque:</b> vanos del DWG; alturas de vitrinas, arcos y faja de aviso leídas en la fachada frontal (AR_06).</li>
+          <li><b>Calle posterior:</b> umbrales S3 N−9.00, S2 N−6.00 y S1 N−3.00; perfil por los tres umbrales.</li>
+        </ul>
+        <h3>Aproximado</h3>
+        <ul>
+          <li>Materiales (ladrillo, estuco, adoquín) según los renders y el fotomontaje, no según especificación.</li>
+          <li>Espesor de losa 0,32 m (constante editable; el plano no lo da).</li>
+          <li>Mobiliario de la plazoleta, materas, árboles, sombrillas y carros son referenciales.</li>
+          <li>N+0.00 es el cero arquitectónico; no está amarrado a la topografía (V-NODE Z 992–1016).</li>
+        </ul>
+        <h3>No incluido</h3>
+        <ul>
+          <li>Pisos 2 a 7, cubierta e interiores de los parqueaderos.</li>
+          <li>El SketchUp más reciente que mostró PLANEX (2-dic-2026) no se ha entregado; este modelo sigue el DWG/PDF 26-06-26.</li>
+        </ul>
+      </div>
+    </div>
+
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

@@ -1,15 +1,15 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { PMREMGenerator } from "three";
 import geom from "./data/nivel1.geometry.json";
+import { makeCollider, pointInRing, type CollisionGeom } from "./collision";
 import { createScene } from "./scene";
 import { D, W, sampleGround } from "./site";
 
-const canvas = document.querySelector<HTMLCanvasElement>("#view");
+const $ = <T extends HTMLElement>(sel: string) => document.querySelector<T>(sel);
+const canvas = $<HTMLCanvasElement>("#view");
 if (!canvas) throw new Error("canvas");
 
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -17,9 +17,9 @@ renderer.toneMappingExposure = 1.08;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
-const { scene, guides, update } = createScene();
+const { scene, guides, update, setShadows } = createScene();
 
-const pmrem = new PMREMGenerator(renderer);
+const pmrem = new THREE.PMREMGenerator(renderer);
 const envScene = new THREE.Scene();
 envScene.background = new THREE.Color("#b7d0ea");
 scene.environment = pmrem.fromScene(envScene, 0.04).texture;
@@ -35,12 +35,17 @@ orbit.enableDamping = true;
 orbit.dampingFactor = 0.08;
 orbit.maxPolarAngle = Math.PI * 0.49;
 orbit.minDistance = 1.4;
-orbit.maxDistance = 90;
+orbit.maxDistance = 110;
 orbit.update();
+
+const collider = makeCollider(geom as unknown as CollisionGeom);
+
+// ------------------------------------------------------------------ presets
 
 type Preset = {
   id: string;
   label: string;
+  caption: string;
   pos?: [number, number, number];
   target?: [number, number, number];
   plan?: boolean;
@@ -49,39 +54,107 @@ type Preset = {
 };
 
 const presets: Preset[] = [
-  { id: "parque", label: "Fachada parque", pos: [W * 0.5, 2.1, -20], target: [W * 0.48, 1.7, 6] },
-  { id: "posterior", label: "Calle posterior", pos: [-5, 0.4, D + 14], target: [18, -2.2, D - 1] },
-  { id: "plazoleta", label: "Plazoleta", pos: [13.1, 1.62, 19.4], target: [15.6, 1.35, 26.5], walk: true },
-  { id: "planta", label: "Planta nivel 1", plan: true },
-  { id: "corte", label: "Corte calles", pos: [-8, 1.5, D + 16], target: [16, -4, D - 1], levels: true },
+  {
+    id: "parque",
+    label: "Fachada parque",
+    caption: "Fachada al parque en N+0.00: dos ventanas en arco, vitrinas con faja de aviso y el ingreso peatonal en arco (AR_06).",
+    pos: [17.6, 2.1, -19],
+    target: [17.4, 2.0, 2],
+  },
+  {
+    id: "posterior",
+    label: "Calle posterior",
+    caption: "La calle de atrás baja de N+0 a N−9 y descubre los sótanos: puertas S1 (N−3), S2 (N−6) y S3 (N−9).",
+    pos: [-5, 0.4, D + 14],
+    target: [18, -2.2, D - 1],
+  },
+  {
+    id: "plazoleta",
+    label: "Plazoleta",
+    caption: "Recorrido desde la plazoleta: fuente, mesas y las vitrinas de los locales. Esc vuelve a la órbita.",
+    pos: [15.2, 1.62, 19.2],
+    target: [16.3, 1.35, 24],
+    walk: true,
+  },
+  {
+    id: "planta",
+    label: "Planta nivel 1",
+    caption: "Planta del Nivel 1 sin losa: 72 muros, 31 vitrinas y 40 columnas, registrados sobre la lámina AR_02.",
+    plan: true,
+  },
+  {
+    id: "corte",
+    label: "Corte calles",
+    caption: "Niveles N+4.20 a N−9.00 contra la calle posterior y los umbrales de las tres puertas.",
+    pos: [-8, 1.5, D + 16],
+    target: [16, -4, D - 1],
+    levels: true,
+  },
+  {
+    id: "general",
+    label: "Vista general",
+    caption: "Vista aérea del Nivel 1 entre el parque (abajo) y la calle posterior.",
+    pos: [-16, 24, -20],
+    target: [W * 0.55, 0, D * 0.42],
+  },
+  {
+    id: "acceso",
+    label: "Ingreso parque",
+    caption: "Recorrido desde el andén del parque hacia el ingreso en arco y el pasaje a la plazoleta.",
+    pos: [17.7, 1.62, -5.5],
+    target: [17.7, 1.5, 6],
+    walk: true,
+  },
 ];
 
-const nav = document.querySelector<HTMLElement>("#presets");
-const hint = document.querySelector<HTMLElement>("#hint");
-const orbitBtn = document.querySelector<HTMLButtonElement>("#orbit");
-const walkBtn = document.querySelector<HTMLButtonElement>("#walk");
-const levelsBtn = document.querySelector<HTMLButtonElement>("#levels");
+const nav = $<HTMLElement>("#presets");
+const hint = $<HTMLElement>("#hint");
+const orbitBtn = $<HTMLButtonElement>("#orbit");
+const walkBtns = [$<HTMLButtonElement>("#walk"), $<HTMLButtonElement>("#walk2")].filter(Boolean) as HTMLButtonElement[];
+const levelsChk = $<HTMLInputElement>("#levels");
+const tagsChk = $<HTMLInputElement>("#tTags");
+const roofChk = $<HTMLInputElement>("#tRoof");
+const shadowChk = $<HTMLInputElement>("#tShadows");
+const qualitySel = $<HTMLSelectElement>("#quality");
+const captionEl = $<HTMLElement>("#caption");
+const fpEl = $<HTMLElement>("#fp");
+const fpWhere = $<HTMLElement>("#fpWhere");
+const fpSub = $<HTMLElement>("#fpSub");
+const panel = $<HTMLElement>("#panel");
+const tagsEl = $<HTMLElement>("#tags");
+
+/** Presets and walk state are in plan coordinates [x, height, plan y]; the world mirrors y. */
+const toWorld = (p: [number, number, number]) => new THREE.Vector3(p[0], p[1], -p[2]);
 
 let mode: "orbit" | "walk" = "orbit";
 let active = "parque";
-const walk = {
-  x: 13.2,
-  y: 13.2,
-  yaw: 0.15,
-  pitch: -0.04,
-  locked: false,
-};
+const walk = { x: 13.2, y: 13.2, yaw: 0.15, pitch: -0.04 };
 
 function fitOrtho() {
-  const halfH = 30;
-  const halfW = halfH * (window.innerWidth / window.innerHeight);
-  // Plan view flips X so the sheet's left (local 114, low end) sits on the left.
-  const plan = active === "planta";
-  ortho.left = plan ? halfW : -halfW;
-  ortho.right = plan ? -halfW : halfW;
+  const aspect = window.innerWidth / window.innerHeight;
+  const halfH = Math.max(27, 21 / aspect);
+  const halfW = halfH * aspect;
+  ortho.left = -halfW;
+  ortho.right = halfW;
   ortho.top = halfH;
   ortho.bottom = -halfH;
   ortho.updateProjectionMatrix();
+}
+
+let quality: "auto" | "high" | "fast" = "auto";
+let pixelRatio = Math.min(window.devicePixelRatio, 1.75);
+function applyQuality() {
+  const fast = quality === "fast";
+  pixelRatio = fast ? 1 : Math.min(window.devicePixelRatio, quality === "high" ? 2 : 1.75);
+  renderer.setPixelRatio(pixelRatio);
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  const shadows = !fast && (shadowChk?.checked ?? true);
+  renderer.shadowMap.enabled = shadows;
+  setShadows(shadows);
+  scene.traverse((o) => {
+    const m = (o as THREE.Mesh).material as THREE.Material | undefined;
+    if (m) m.needsUpdate = true;
+  });
 }
 
 function resize() {
@@ -92,45 +165,84 @@ function resize() {
 }
 window.addEventListener("resize", resize);
 
+function setPressed(btn: HTMLElement | null | undefined, on: boolean) {
+  if (!btn) return;
+  btn.classList.toggle("on", on);
+  btn.setAttribute("aria-pressed", String(on));
+}
+
 function setMode(next: "orbit" | "walk") {
+  const was = mode;
   mode = next;
   orbit.enabled = next === "orbit" && active !== "planta";
-  orbitBtn?.classList.toggle("on", next === "orbit");
-  walkBtn?.classList.toggle("on", next === "walk");
+  setPressed(orbitBtn, next === "orbit");
+  for (const b of walkBtns) setPressed(b, next === "walk");
+  document.body.classList.toggle("walking", next === "walk");
+  if (fpEl) fpEl.hidden = next !== "walk";
   if (hint) {
     hint.textContent =
       next === "walk"
-        ? "Clic para mirar · WASD avanza · Shift corre · Esc sale"
-        : "Arrastre para orbitar · rueda para acercarse · teclas 1–5 cambian la vista";
+        ? "W A S D o flechas para caminar · arrastra para mirar · Shift corre · Esc vuelve a la órbita."
+        : "Arrastra para girar · rueda o pellizco para acercar · clic derecho o dos dedos para desplazar · teclas 1–7 cambian la vista.";
   }
-  if (next === "walk" && active === "planta") applyPreset(presets[2]);
+  if (next === "walk") {
+    closePanel();
+    canvas!.focus({ preventScroll: true });
+  }
+  if (was === "walk" && next === "orbit") {
+    // Leave the camera where the walk ended and orbit around a point ahead of it.
+    keys.clear();
+    joy.x = joy.y = 0;
+    const ahead = new THREE.Vector3(Math.sin(walk.yaw) * 6, -0.2, -Math.cos(walk.yaw) * 6);
+    orbit.target.copy(persp.position).add(ahead);
+    orbit.target.y = Math.max(0.8, orbit.target.y);
+    persp.position.y += 0.6;
+    persp.position.addScaledVector(ahead, -0.35);
+    orbit.update();
+  }
 }
 
-function applyPreset(p: Preset) {
-  active = p.id;
-  nav?.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.id === p.id));
-  guides.visible = Boolean(p.levels);
-  levelsBtn?.classList.toggle("on", guides.visible);
+let captionTimer = 0;
+function showCaption(p: Preset) {
+  if (!captionEl) return;
+  captionEl.innerHTML = `<b>${p.label}</b><p>${p.caption}</p>`;
+  captionEl.classList.add("show");
+  window.clearTimeout(captionTimer);
+  captionTimer = window.setTimeout(() => captionEl.classList.remove("show"), 4200);
+}
+
+function setRoofVisible(on: boolean) {
   const roofs = (scene.userData.roofs ?? []) as THREE.Object3D[];
-  for (const roof of roofs) roof.visible = !p.plan;
+  for (const roof of roofs) roof.visible = on;
+}
+
+function applyPreset(p: Preset, opts: { caption?: boolean } = {}) {
+  active = p.id;
+  nav?.querySelectorAll<HTMLButtonElement>("button").forEach((b) => setPressed(b, b.dataset.id === p.id));
+  guides.visible = Boolean(p.levels);
+  if (levelsChk) levelsChk.checked = guides.visible;
+  setRoofVisible(!p.plan && (roofChk?.checked ?? true));
   const labels = scene.getObjectByName("labels");
   if (labels) labels.visible = Boolean(p.plan);
+  if (opts.caption !== false) showCaption(p);
   if (p.plan) {
     setMode("orbit");
     orbit.enabled = false;
     camera = ortho;
-    ortho.position.set(W / 2, 90, D / 2);
-    ortho.up.set(0, 0, 1);
-    ortho.lookAt(W / 2, 0, D / 2);
+    ortho.position.set(W / 2, 90, -D / 2);
+    ortho.up.set(0, 0, -1);
+    ortho.lookAt(W / 2, 0, -D / 2);
     fitOrtho();
     scene.fog = null;
     return;
   }
-  scene.fog = new THREE.Fog("#d5e2ee", 70, 150);
+  scene.fog = new THREE.Fog("#d5e2ee", 80, 170);
+  // Leave walk mode first, so its "orbit around where you stood" does not override the preset.
+  if (!p.walk && mode === "walk") setMode("orbit");
   camera = persp;
   if (!p.pos || !p.target) return;
-  persp.position.set(...p.pos);
-  orbit.target.set(...p.target);
+  persp.position.copy(toWorld(p.pos));
+  orbit.target.copy(toWorld(p.target));
   orbit.update();
   if (p.walk) {
     walk.x = p.pos[0];
@@ -148,138 +260,473 @@ function applyPreset(p: Preset) {
 presets.forEach((p, i) => {
   const b = document.createElement("button");
   b.type = "button";
-  b.textContent = p.label;
+  b.className = "btn";
+  b.innerHTML = `${p.label}<span class="k" aria-hidden="true">${i + 1}</span>`;
   b.dataset.id = p.id;
-  b.addEventListener("click", () => applyPreset(p));
-  nav?.appendChild(b);
-  window.addEventListener("keydown", (e) => {
-    if (e.target instanceof HTMLInputElement) return;
-    if (e.key === String(i + 1)) applyPreset(p);
+  b.setAttribute("aria-pressed", "false");
+  b.setAttribute("aria-keyshortcuts", String(i + 1));
+  b.addEventListener("click", () => {
+    applyPreset(p);
+    document.body.classList.remove("menu-open");
   });
+  nav?.appendChild(b);
 });
+
+function enterWalk() {
+  if (active === "planta" || camera !== persp) {
+    applyPreset(presets.find((p) => p.id === "acceso")!);
+    return;
+  }
+  // Start on the ground below the orbit camera if it is walkable, else at the park entrance.
+  const x = persp.position.x;
+  const y = -persp.position.z;
+  const inside = x > -18 && x < W + 14 && y > -22 && y < D + 16 && !geom.rooms.some((r) => pointInRing(x, y, r.polygon));
+  if (inside && persp.position.y < 6) {
+    walk.x = x;
+    walk.y = y;
+    const dir = new THREE.Vector3().subVectors(orbit.target, persp.position);
+    walk.yaw = Math.atan2(dir.x, -dir.z);
+    walk.pitch = -0.05;
+    setMode("walk");
+  } else {
+    applyPreset(presets.find((p) => p.id === "acceso")!);
+  }
+}
 
 orbitBtn?.addEventListener("click", () => {
   if (active === "planta") applyPreset(presets[0]);
   setMode("orbit");
 });
-walkBtn?.addEventListener("click", () => {
-  if (active === "planta") applyPreset(presets[2]);
-  else setMode("walk");
-});
-levelsBtn?.addEventListener("click", () => {
-  guides.visible = !guides.visible;
-  levelsBtn.classList.toggle("on", guides.visible);
+for (const b of walkBtns) b.addEventListener("click", () => (mode === "walk" ? setMode("orbit") : enterWalk()));
+$<HTMLButtonElement>("#fpExit")?.addEventListener("click", () => setMode("orbit"));
+levelsChk?.addEventListener("change", () => (guides.visible = levelsChk.checked));
+roofChk?.addEventListener("change", () => setRoofVisible(roofChk.checked && active !== "planta"));
+tagsChk?.addEventListener("change", () => tagsEl?.classList.toggle("off", !tagsChk.checked));
+shadowChk?.addEventListener("change", applyQuality);
+qualitySel?.addEventListener("change", () => {
+  quality = qualitySel.value as typeof quality;
+  autoDropped = false;
+  applyQuality();
 });
 
-canvas.addEventListener("click", () => {
-  if (mode === "walk") canvas.requestPointerLock();
+const menuBtn = $<HTMLButtonElement>("#menuBtn");
+menuBtn?.addEventListener("click", () => {
+  const open = !document.body.classList.contains("menu-open");
+  document.body.classList.toggle("menu-open", open);
+  menuBtn.setAttribute("aria-expanded", String(open));
 });
-document.addEventListener("pointerlockchange", () => {
-  walk.locked = document.pointerLockElement === canvas;
+
+const approx = $<HTMLElement>("#approx");
+const infoBtn = $<HTMLButtonElement>("#infoBtn");
+function setApprox(open: boolean) {
+  if (!approx) return;
+  approx.hidden = !open;
+  if (open) $<HTMLButtonElement>("#approxClose")?.focus();
+  else infoBtn?.focus();
+}
+infoBtn?.addEventListener("click", () => setApprox(true));
+$<HTMLButtonElement>("#approxClose")?.addEventListener("click", () => setApprox(false));
+approx?.addEventListener("click", (e) => {
+  if (e.target === approx) setApprox(false);
 });
-document.addEventListener("mousemove", (e) => {
-  if (!walk.locked) return;
-  walk.yaw -= e.movementX * 0.0022;
-  walk.pitch -= e.movementY * 0.002;
-  walk.pitch = Math.max(-0.9, Math.min(0.7, walk.pitch));
-});
+
+// ------------------------------------------------------------------ input
 
 const keys = new Set<string>();
+const MOVE_KEYS = new Set(["KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "ShiftLeft", "ShiftRight"]);
+
+// One keydown listener for views, modes and walking.
 window.addEventListener("keydown", (e) => {
-  keys.add(e.code);
-  if (e.code === "KeyF") setMode("walk");
-  if (e.code === "KeyO") setMode("orbit");
-  if (e.code === "KeyN") levelsBtn?.click();
+  const t = e.target as HTMLElement | null;
+  if (t && (t instanceof HTMLInputElement || t instanceof HTMLSelectElement || t instanceof HTMLTextAreaElement)) return;
+  if (e.key === "Escape") {
+    if (approx && !approx.hidden) setApprox(false);
+    else if (mode === "walk") setMode("orbit");
+    else closePanel();
+    return;
+  }
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const n = Number(e.key);
+  if (Number.isInteger(n) && n >= 1 && n <= presets.length && !e.repeat) {
+    applyPreset(presets[n - 1]);
+    return;
+  }
+  if (mode === "walk" && MOVE_KEYS.has(e.code)) {
+    keys.add(e.code);
+    if (e.code.startsWith("Arrow")) e.preventDefault();
+    return;
+  }
+  if (e.repeat) return;
+  if (e.code === "KeyF") enterWalk();
+  else if (e.code === "KeyO") setMode("orbit");
+  else if (e.code === "KeyN" && levelsChk) {
+    levelsChk.checked = !levelsChk.checked;
+    guides.visible = levelsChk.checked;
+  }
 });
 window.addEventListener("keyup", (e) => keys.delete(e.code));
+window.addEventListener("blur", () => keys.clear());
 
-function collide(x: number, y: number, feet: number) {
-  const radius = 0.28;
-  let cx = x;
-  let cy = y;
-  if (feet > -0.15 && feet < 4.05) {
-    for (const ring of geom.walls) {
-      for (let i = 0; i < ring.length; i++) {
-        const a = ring[i];
-        const b = ring[(i + 1) % ring.length];
-        const dx = b[0] - a[0];
-        const dy = b[1] - a[1];
-        const len2 = dx * dx + dy * dy;
-        if (len2 < 1e-8) continue;
-        let t = ((cx - a[0]) * dx + (cy - a[1]) * dy) / len2;
-        t = Math.max(0, Math.min(1, t));
-        const px = a[0] + dx * t;
-        const py = a[1] + dy * t;
-        let ox = cx - px;
-        let oy = cy - py;
-        const dist = Math.hypot(ox, oy);
-        if (dist < radius && dist > 1e-5) {
-          cx = px + (ox / dist) * radius;
-          cy = py + (oy / dist) * radius;
-        }
-      }
-    }
+// Drag to look (mouse, pen and touch) while walking.
+let look: { id: number; x: number; y: number } | null = null;
+canvas.addEventListener("pointerdown", (e) => {
+  if (mode !== "walk" || look) return;
+  look = { id: e.pointerId, x: e.clientX, y: e.clientY };
+  canvas.setPointerCapture(e.pointerId);
+});
+canvas.addEventListener("pointermove", (e) => {
+  if (!look || e.pointerId !== look.id) return;
+  const k = e.pointerType === "touch" ? 0.0045 : 0.0035;
+  walk.yaw += (e.clientX - look.x) * k;
+  walk.pitch -= (e.clientY - look.y) * k;
+  walk.pitch = Math.max(-0.9, Math.min(0.7, walk.pitch));
+  look.x = e.clientX;
+  look.y = e.clientY;
+});
+const endLook = (e: PointerEvent) => {
+  if (look && e.pointerId === look.id) look = null;
+};
+canvas.addEventListener("pointerup", endLook);
+canvas.addEventListener("pointercancel", endLook);
+
+// Touch joystick.
+const joyEl = $<HTMLElement>("#joy");
+const joyKnob = joyEl?.querySelector<HTMLElement>("i") ?? null;
+const joy = { x: 0, y: 0, id: -1 };
+function joyMove(e: PointerEvent) {
+  if (!joyEl || e.pointerId !== joy.id) return;
+  const r = joyEl.getBoundingClientRect();
+  let dx = (e.clientX - (r.left + r.width / 2)) / (r.width / 2);
+  let dy = (e.clientY - (r.top + r.height / 2)) / (r.height / 2);
+  const len = Math.hypot(dx, dy);
+  if (len > 1) {
+    dx /= len;
+    dy /= len;
   }
-  // Retaining wall along the rear face, open at the garage doors.
-  if (cy > D - 0.3 && cy < D + 0.6 && feet < 0.2) {
-    const inDoor = geom.gates.some((g) => cx > g.x0 + 0.2 && cx < g.x1 - 0.2 && feet > g.sill + 0.2 && feet < g.head - 0.15);
-    if (!inDoor) {
-      const target = cy > D ? D + 0.45 : D - 0.45;
-      cy = target;
+  joy.x = dx;
+  joy.y = dy;
+  if (joyKnob) joyKnob.style.transform = `translate(${dx * 36}px, ${dy * 36}px)`;
+}
+joyEl?.addEventListener("pointerdown", (e) => {
+  joy.id = e.pointerId;
+  joyEl.setPointerCapture(e.pointerId);
+  joyMove(e);
+});
+joyEl?.addEventListener("pointermove", joyMove);
+const joyEnd = (e: PointerEvent) => {
+  if (e.pointerId !== joy.id) return;
+  joy.id = -1;
+  joy.x = joy.y = 0;
+  if (joyKnob) joyKnob.style.transform = "";
+};
+joyEl?.addEventListener("pointerup", joyEnd);
+joyEl?.addEventListener("pointercancel", joyEnd);
+
+// ------------------------------------------------------------------ locales: tags and panel
+
+type Room = (typeof geom.rooms)[number];
+const fmt = (n: number) => n.toFixed(2).replace(".", ",");
+const tagEls: Array<{ el: HTMLButtonElement; room: Room; pos: THREE.Vector3 }> = [];
+let selected: Room | null = null;
+
+function frontageOf(room: Room) {
+  const sides = new Set<string>();
+  const ring = room.polygon;
+  const near = (f: { x0: number; y0: number; x1: number; y1: number }) => {
+    const cx = (f.x0 + f.x1) / 2;
+    const cy = (f.y0 + f.y1) / 2;
+    for (let i = 0; i < ring.length; i++) {
+      const a = ring[i];
+      const b = ring[(i + 1) % ring.length];
+      const dx = b[0] - a[0];
+      const dy = b[1] - a[1];
+      const t = Math.max(0, Math.min(1, ((cx - a[0]) * dx + (cy - a[1]) * dy) / (dx * dx + dy * dy)));
+      if (Math.hypot(cx - a[0] - t * dx, cy - a[1] - t * dy) < 0.4) return true;
     }
+    return false;
+  };
+  for (const f of geom.fronts) {
+    if (!near(f)) continue;
+    sides.add(f.edge === "park" ? "parque" : f.edge === "rear" ? "calle posterior" : "pasaje / plazoleta");
   }
-  return { x: cx, y: cy };
+  return [...sides];
 }
 
-applyPreset(presets[0]);
+function openPanel(room: Room) {
+  if (!panel) return;
+  selected = room;
+  tagEls.forEach((t) => t.el.classList.toggle("sel", t.room === room));
+  const fr = frontageOf(room);
+  const cols = geom.columns.filter((c) => pointInRing((c[0] + c[2]) / 2, (c[1] + c[3]) / 2, room.polygon)).length;
+  panel.innerHTML = `
+    <button type="button" class="x" aria-label="Cerrar ficha">×</button>
+    <h2>Local ${room.id}</h2>
+    <div class="chips"><span class="chip">${room.agro ? "Agropecuaria" : "Comercial"}</span><span class="chip ok">Nivel 1 · N+0.00</span></div>
+    <dl>
+      <dt>Área rotulada</dt><dd>${fmt(room.area)} m²</dd>
+      <dt>Área del polígono</dt><dd>${fmt(room.measured)} m²</dd>
+      <dt>Vitrina hacia</dt><dd>${fr.length ? fr.join(", ") : "—"}</dd>
+      <dt>Columnas dentro</dt><dd>${cols}</dd>
+      <dt>Altura libre</dt><dd>${fmt(geom.levels.soffit)} m</dd>
+    </dl>
+    <p>Polígono de área del DWG (capa PS-ARQ-ÁREAS). La altura libre usa una losa supuesta de ${fmt(geom.levels.slabThickness)} m.</p>
+    <button type="button" class="btn w" id="goRoom">Ver este local desde la planta</button>`;
+  panel.classList.add("show");
+  document.body.classList.add("panel-open");
+  panel.querySelector<HTMLButtonElement>(".x")?.addEventListener("click", closePanel);
+  panel.querySelector<HTMLButtonElement>("#goRoom")?.addEventListener("click", () => applyPreset(presets.find((p) => p.id === "planta")!));
+  panel.querySelector<HTMLButtonElement>(".x")?.focus({ preventScroll: true });
+}
+function closePanel() {
+  selected = null;
+  panel?.classList.remove("show");
+  document.body.classList.remove("panel-open");
+  tagEls.forEach((t) => t.el.classList.remove("sel"));
+}
+
+for (const room of geom.rooms) {
+  const el = document.createElement("button");
+  el.type = "button";
+  el.className = `tag${room.agro ? " agro" : ""}`;
+  el.innerHTML = `<i></i><span>${room.id}</span><em>${fmt(room.area)} m²</em>`;
+  el.setAttribute("aria-label", `Local ${room.id}, ${fmt(room.area)} metros cuadrados`);
+  el.addEventListener("click", () => (selected === room ? closePanel() : openPanel(room)));
+  tagsEl?.appendChild(el);
+  tagEls.push({ el, room, pos: new THREE.Vector3(room.label[0], 1.9, -room.label[1]) });
+}
+
+const proj = new THREE.Vector3();
+// Tags hide behind opaque walls (glass and the slab do not count) and never overlap:
+// nearer tags win. Occlusion is re-tested a few times a second, not every frame.
+const tagRay = new THREE.Raycaster();
+let occluders: THREE.Object3D[] = [];
+let lastOcclusion = 0;
+const tagHidden = new Set<HTMLButtonElement>();
+function refreshOccluders() {
+  occluders = [];
+  scene.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh || m.userData.roof || !m.visible || m.name === "glow") return;
+    const mat = m.material as THREE.Material;
+    if (Array.isArray(mat) || mat.transparent) return;
+    occluders.push(m);
+  });
+}
+function updateTags() {
+  const show = mode === "orbit" && camera === persp && (tagsChk?.checked ?? true);
+  if (tagsEl) tagsEl.style.display = show ? "" : "none";
+  if (!show) return;
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  const now = performance.now();
+  if (now - lastOcclusion > 250) {
+    lastOcclusion = now;
+    if (!occluders.length) refreshOccluders();
+    tagHidden.clear();
+    // Aerial views read the tags as an overview; only eye-level views test occlusion.
+    const aerial = persp.position.y > 7;
+    const dir = new THREE.Vector3();
+    for (const t of aerial ? [] : tagEls) {
+      const dist = persp.position.distanceTo(t.pos);
+      dir.copy(t.pos).sub(persp.position).normalize();
+      tagRay.set(persp.position, dir);
+      tagRay.far = dist - 0.3;
+      if (tagRay.intersectObjects(occluders, false).length) tagHidden.add(t.el);
+    }
+  }
+  const order = tagEls
+    .map((t) => ({ t, d: persp.position.distanceTo(t.pos) }))
+    .sort((a, b) => a.d - b.d);
+  const placed: Array<[number, number]> = [];
+  for (const { t, d } of order) {
+    proj.copy(t.pos).project(persp);
+    let visible = proj.z < 1 && Math.abs(proj.x) < 1.05 && Math.abs(proj.y) < 1.05 && d < 75 && !tagHidden.has(t.el);
+    const sx = ((proj.x + 1) / 2) * w;
+    const sy = ((1 - proj.y) / 2) * h;
+    if (visible && placed.some(([px, py]) => Math.abs(px - sx) < 52 && Math.abs(py - sy) < 24)) visible = false;
+    if (visible) placed.push([sx, sy]);
+    t.el.style.display = visible ? "" : "none";
+    if (visible) t.el.style.transform = `translate(${sx}px, ${sy}px)`;
+  }
+}
+
+// ------------------------------------------------------------------ minimap
+
+const mini = $<HTMLCanvasElement>("#mini");
+const miniBase = document.createElement("canvas");
+const MINI = { pad: 14, sx: 0, ox: 0, oy: 0 };
+function drawMiniBase() {
+  if (!mini) return;
+  miniBase.width = mini.width;
+  miniBase.height = mini.height;
+  const g = miniBase.getContext("2d");
+  if (!g) return;
+  const sx = Math.min((mini.width - MINI.pad * 2) / (W + 4), (mini.height - MINI.pad * 2) / (D + 8));
+  MINI.sx = sx;
+  MINI.ox = (mini.width - W * sx) / 2;
+  MINI.oy = mini.height - MINI.pad - 3 * sx;
+  const P = (x: number, y: number): [number, number] => [MINI.ox + x * sx, MINI.oy - y * sx];
+  g.clearRect(0, 0, mini.width, mini.height);
+  g.fillStyle = "rgba(242,197,143,0.12)";
+  for (const r of geom.rooms) {
+    g.beginPath();
+    r.polygon.forEach((p, i) => (i ? g.lineTo(...P(p[0], p[1])) : g.moveTo(...P(p[0], p[1]))));
+    g.closePath();
+    g.fill();
+  }
+  g.fillStyle = "#e8e2d6";
+  for (const ring of geom.walls) {
+    g.beginPath();
+    ring.forEach((p, i) => (i ? g.lineTo(...P(p[0], p[1])) : g.moveTo(...P(p[0], p[1]))));
+    g.closePath();
+    g.fill();
+  }
+  g.fillStyle = "#8fb3c2";
+  for (const f of geom.fronts) {
+    const [x0, y0] = P(f.x0, f.y1);
+    const [x1, y1] = P(f.x1, f.y0);
+    g.fillRect(x0, y0, Math.max(1.5, x1 - x0), Math.max(1.5, y1 - y0));
+  }
+  g.fillStyle = "#9aa3ad";
+  g.font = "600 9px system-ui, sans-serif";
+  g.textAlign = "center";
+  g.fillText("PARQUE", mini.width / 2, mini.height - 3);
+  g.fillText("CALLE POSTERIOR", mini.width / 2, 10);
+}
+drawMiniBase();
+
+function drawMini() {
+  if (!mini || mode !== "walk") return;
+  const g = mini.getContext("2d");
+  if (!g) return;
+  g.clearRect(0, 0, mini.width, mini.height);
+  g.drawImage(miniBase, 0, 0);
+  const px = MINI.ox + walk.x * MINI.sx;
+  const py = MINI.oy - walk.y * MINI.sx;
+  const a = Math.atan2(Math.cos(walk.yaw), Math.sin(walk.yaw));
+  g.save();
+  g.translate(px, py);
+  g.rotate(-a);
+  g.fillStyle = "rgba(224,135,90,0.28)";
+  g.beginPath();
+  g.moveTo(0, 0);
+  g.arc(0, 0, 26, -0.55, 0.55);
+  g.closePath();
+  g.fill();
+  g.fillStyle = "#e0875a";
+  g.beginPath();
+  g.arc(0, 0, 4.5, 0, Math.PI * 2);
+  g.fill();
+  g.restore();
+}
+
+function whereAmI(x: number, y: number) {
+  for (const r of geom.rooms) if (pointInRing(x, y, r.polygon)) return [`Local ${r.id}`, "N+0.00"];
+  const [px] = geom.landmarks.plazoleta;
+  if (Math.abs(x - px) < 6 && y > 17.8 && y < 27.6) return ["Plazoleta", "N+0.00 · fuente"];
+  if (y < 0 && y > -2) return ["Andén del parque", "N+0.00"];
+  if (y < 0) return ["Parque", "Plaza en adoquín"];
+  if (y > D) {
+    const z = sampleGround(x, y);
+    return ["Calle posterior", `N${z >= 0 ? "+" : "−"}${Math.abs(z).toFixed(2)}`];
+  }
+  if (x > 9.6 && x < 21.8 && y < 27.6) return ["Pasaje", "N+0.00"];
+  return ["Nivel 1", "N+0.00"];
+}
+
+// ------------------------------------------------------------------ loop
 
 const clock = new THREE.Clock();
+let frames = 0;
+let fpsTime = 0;
+let slowFor = 0;
+let autoDropped = false;
+const fpsEl = $<HTMLElement>("#fps");
+
+applyQuality();
+applyPreset(presets[0], { caption: false });
 
 function tick() {
   const dt = Math.min(0.05, clock.getDelta());
   update(clock.elapsedTime);
   if (mode === "walk") {
-    const speed = (keys.has("ShiftLeft") || keys.has("ShiftRight") ? 7.2 : 3.6) * dt;
+    const run = keys.has("ShiftLeft") || keys.has("ShiftRight");
+    const speed = (run ? 6.5 : 3.2) * dt;
     const sin = Math.sin(walk.yaw);
     const cos = Math.cos(walk.yaw);
-    let mx = 0;
-    let my = 0;
-    if (keys.has("KeyW") || keys.has("ArrowUp")) {
-      mx += sin;
-      my += cos;
-    }
-    if (keys.has("KeyS") || keys.has("ArrowDown")) {
-      mx -= sin;
-      my -= cos;
-    }
-    if (keys.has("KeyA") || keys.has("ArrowLeft")) {
-      mx += cos;
-      my -= sin;
-    }
-    if (keys.has("KeyD") || keys.has("ArrowRight")) {
-      mx -= cos;
-      my += sin;
-    }
-    if (mx || my) {
-      const len = Math.hypot(mx, my) || 1;
-      const next = collide(walk.x + (mx / len) * speed, walk.y + (my / len) * speed, sampleGround(walk.x, walk.y) + 0.4);
+    let f = 0;
+    let s = 0;
+    if (keys.has("KeyW") || keys.has("ArrowUp")) f += 1;
+    if (keys.has("KeyS") || keys.has("ArrowDown")) f -= 1;
+    if (keys.has("KeyA")) s -= 1;
+    if (keys.has("KeyD")) s += 1;
+    if (keys.has("ArrowLeft")) walk.yaw -= 1.8 * dt;
+    if (keys.has("ArrowRight")) walk.yaw += 1.8 * dt;
+    f -= joy.y;
+    s += joy.x;
+    const mx = sin * f + cos * s;
+    const my = cos * f - sin * s;
+    const len = Math.hypot(mx, my);
+    if (len > 0.01) {
+      const k = (Math.min(1, len) / len) * speed;
+      const next = collider.move(walk.x, walk.y, mx * k, my * k, (x, y) => sampleGround(x, y) + 0.4);
       walk.x = Math.max(-20, Math.min(W + 16, next.x));
       walk.y = Math.max(-24, Math.min(D + 18, next.y));
     }
     const eye = sampleGround(walk.x, walk.y) + 1.62;
-    persp.position.set(walk.x, eye, walk.y);
+    persp.position.set(walk.x, eye, -walk.y);
     const cp = Math.cos(walk.pitch);
-    persp.lookAt(
-      walk.x + Math.sin(walk.yaw) * cp,
-      eye + Math.sin(walk.pitch),
-      walk.y + Math.cos(walk.yaw) * cp,
-    );
+    persp.lookAt(walk.x + Math.sin(walk.yaw) * cp, eye + Math.sin(walk.pitch), -(walk.y + Math.cos(walk.yaw) * cp));
+    const [where, sub] = whereAmI(walk.x, walk.y);
+    if (fpWhere && fpWhere.textContent !== where) fpWhere.textContent = where;
+    if (fpSub && fpSub.textContent !== sub) fpSub.textContent = sub;
+    drawMini();
   } else if (camera === persp) {
     orbit.update();
   }
+  updateTags();
   renderer.render(scene, camera);
+
+  frames++;
+  fpsTime += dt;
+  if (fpsTime >= 1) {
+    const fps = frames / fpsTime;
+    if (fpsEl) fpsEl.textContent = String(Math.round(fps));
+    slowFor = fps < 24 ? slowFor + fpsTime : 0;
+    if (quality === "auto" && !autoDropped && slowFor > 3 && pixelRatio > 1) {
+      autoDropped = true;
+      renderer.setPixelRatio(1);
+      pixelRatio = 1;
+    }
+    frames = 0;
+    fpsTime = 0;
+  }
   requestAnimationFrame(tick);
 }
+
+// Hooks for the headless screenshot script (scripts/shots.mjs).
+(window as unknown as { __parque: unknown }).__parque = {
+  preset: (id: string) => {
+    const p = presets.find((q) => q.id === id);
+    if (p) applyPreset(p, { caption: false });
+    return Boolean(p);
+  },
+  walkTo: (x: number, y: number, yaw: number, pitch = -0.05) => {
+    walk.x = x;
+    walk.y = y;
+    walk.yaw = yaw;
+    walk.pitch = pitch;
+    setMode("walk");
+  },
+  mode: () => mode,
+  key: (code: string, down: boolean) => (down ? keys.add(code) : keys.delete(code)),
+  openLocal: (id: string) => {
+    const r = geom.rooms.find((q) => q.id === id);
+    if (r) openPanel(r);
+  },
+  position: () => ({ x: walk.x, y: walk.y }),
+  tags: () => tagEls.filter((t) => t.el.style.display !== "none").map((t) => t.room.id),
+};
 
 requestAnimationFrame(() => {
   (window as unknown as { __PARQUE_READY?: boolean }).__PARQUE_READY = true;
