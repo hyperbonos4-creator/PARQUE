@@ -10,7 +10,9 @@ function canvasTex(w: number, h: number, draw: (g: CanvasRenderingContext2D) => 
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(repeatX, repeatY);
+  // Scene UVs are world metres / tile size, so the repeat stays at 1.
+  void repeatX;
+  void repeatY;
   tex.anisotropy = 8;
   return tex;
 }
@@ -45,12 +47,12 @@ export function makeTextures() {
   const brick = canvasTex(512, 512, (g) => {
     g.fillStyle = "#d9cfc3";
     g.fillRect(0, 0, 512, 512);
-    const bh = 44;
-    const bw = 96;
-    const mortar = 6;
+    const bh = 512 / 12;
+    const bw = 128;
+    const mortar = 7;
     for (let row = 0; row < 12; row++) {
       const off = row % 2 === 0 ? 0 : bw / 2;
-      for (let col = -1; col < 8; col++) {
+      for (let col = -1; col < 5; col++) {
         const x = col * bw + off + mortar / 2;
         const y = row * bh + mortar / 2;
         const n = hash(row * 17 + col * 3);
@@ -170,7 +172,43 @@ export function makeTextures() {
     }
   }, 10, 10);
 
-  return { stucco, plaster, brick, paver, stone, asphalt, concrete, shutter, wood, grass };
+  // Adoquín of the park: grey-beige concrete pavers, stretcher bond (0.20 x 0.10 m at 1.6 m per tile).
+  const adoquin = canvasTex(512, 512, (g) => {
+    g.fillStyle = "#8f8578";
+    g.fillRect(0, 0, 512, 512);
+    const bw = 64;
+    const bh = 32;
+    for (let row = 0; row < 16; row++) {
+      const off = row % 2 ? bw / 2 : 0;
+      for (let col = -1; col < 9; col++) {
+        const n = hash(row * 31 + col * 7);
+        const v = 168 + Math.floor(n * 34);
+        g.fillStyle = `rgb(${v},${v - 8},${v - 20})`;
+        g.fillRect(col * bw + off + 2, row * bh + 2, bw - 4, bh - 4);
+        g.fillStyle = "rgba(255,255,255,0.06)";
+        g.fillRect(col * bw + off + 2, row * bh + 2, bw - 4, 3);
+      }
+    }
+  });
+
+  // Andén: 0.40 m concrete tiles.
+  const andenTile = canvasTex(256, 256, (g) => {
+    g.fillStyle = "#cfc8bc";
+    g.fillRect(0, 0, 256, 256);
+    for (let r = 0; r < 4; r++) {
+      for (let c = 0; c < 4; c++) {
+        const v = 200 + Math.floor(hash(r * 4 + c) * 18);
+        g.fillStyle = `rgb(${v},${v - 4},${v - 12})`;
+        g.fillRect(c * 64 + 1.5, r * 64 + 1.5, 61, 61);
+      }
+    }
+    for (let i = 0; i < 700; i++) {
+      g.fillStyle = `rgba(90,84,76,${hash(i) * 0.12})`;
+      g.fillRect(hash(i + 1) * 256, hash(i + 2) * 256, 1.5, 1.5);
+    }
+  });
+
+  return { stucco, plaster, brick, paver, stone, asphalt, concrete, shutter, wood, grass, adoquin, andenTile };
 }
 
 export type TexSet = ReturnType<typeof makeTextures>;
