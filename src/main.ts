@@ -7,7 +7,7 @@ import { gappedFronts } from "./shopDoors";
 import { DOORS, DOOR_BY_ID, DOOR_RAY_RANGE, DoorState, pickDoor } from "./doors";
 import { createScene } from "./scene";
 import { texturesReady } from "./textures";
-import { D, W, sampleGround } from "./site";
+import { D, W, sampleGround, sideStairZ } from "./site";
 import { FRONT_BARRIERS, FRONT_SOLID_ZONE } from "./front.ts";
 
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector<T>(sel);
@@ -730,6 +730,8 @@ function whereAmI(x: number, y: number) {
   if (Math.abs(x - px) < 6 && y > 17.8 && y < 27.6) return ["Plazuela", "N+0.00 · fuente"];
   if (y < 0 && y > -2) return ["Andén del parque", "N+0.00"];
   if (y < 0) return y < -1.97 ? ["Parque", "Calle del parque"] : ["Parque", "Andén de la fachada"];
+  const st = sideStairZ(x, y);
+  if (st !== null) return ["Escalera posterior", `N${st >= 0 ? "+" : "−"}${Math.abs(st).toFixed(2)}`];
   if (y > D) {
     const z = sampleGround(x, y);
     return ["Calle posterior", `N${z >= 0 ? "+" : "−"}${Math.abs(z).toFixed(2)}`];

@@ -5,7 +5,7 @@ import { DOORS, DOOR_BY_ID, DoorState, LEAF_TO_DOOR, SWING_SECONDS, pickDoor } f
 import { wallPieces } from "../src/walls.ts";
 import { barrierRings, makeCollider, pointInRing, type CollisionGeom } from "../src/collision.ts";
 import { ANDEN_Y, ENTRY, FACADE_X0, FACADE_X1, FRONT_BARRIERS, FRONT_SOLID_ZONE, P0, P1, RAMP, DOOR_SHIFT, DWG_DOOR_Y, FLOOR_MATERIAL, RAMP_MATERIAL, RAMP_MID_X, RAMP_SLOPE_LABELLED, RECESS_WALL_INTO, frontGround, rampCorners, rampSlopeAt, rampVertices, rampVisualZ, rampZ, recessWallBottom, SIDEWALK_RUN, STEPS, STEP_RISER, STREET_DROP, sidewalkSlope, sidewalkZ } from "../src/front.ts";
-import { REAR_CLEARANCES, REAR_END_X, REAR_FACE_Y, REAR_STREET_PTS, STAIR_RISER, STAIR_STEPS, STAIR_TREAD, rearGrades, sideStair, sideStairZ, streetZ } from "../src/rear.ts";
+import { ARRIVAL, REAR_CLEARANCES, STAIR_SETBACK, REAR_END_X, REAR_FACE_Y, REAR_STREET_PTS, STAIR_RISER, STAIR_STEPS, STAIR_TREAD, rearGrades, sideStair, sideStairZ, streetZ } from "../src/rear.ts";
 import { SHOP_DOORS, SHOP_DOOR_WIDTH, VITRINA_GLASS_BOTTOM, VITRINA_BOTTOM_RAIL, gappedFronts } from "../src/shopDoors.ts";
 import { BENCHES, CHAIRS, COURT, DECK, FIELD, FOUNTAIN, INLAY, PASSAGE, PLANTERS, STAIRS, TABLES, TABLE_STYLES, UMBRELLAS, VOID, TECH_ROOM, TECH_RACKS, plazaObstacles, walkablePartitions } from "../src/plaza.ts";
 
@@ -814,14 +814,27 @@ console.log(`SKP pilares fachada parque (DWG → SKP): ${skpPierDeltas.join("; "
   checks++;
   if (STAIR_RISER > 0.18 || STAIR_TREAD < 0.28) fail("posterior: contrahuella/huella fuera de norma");
   checks++;
-  if (sideStair.y1 - D > 1.3 || sideStair.xFoot - sideStair.xTop < 2) fail("posterior: la escalera no corre de lado, pegada al muro");
+  if (sideStair.y1 > D + 1e-9 || D - sideStair.y0 !== STAIR_SETBACK || sideStair.xFoot - sideStair.xTop < 2) fail("posterior: la escalera no va de lado, retrasada 1,00 m detrás del paramento (video-t40 0:46)");
   nearR(sideStair.xFoot, REAR_END_X, 1e-9, "posterior: pie de la escalera en el extremo de la fachada");
-  // walk: street → foot of the stair → up to the landing → terrace, with no jump > one riser
+  // video-t40 0:47: landing at the FOOT (corner), one riser over the street; flight of 8 treads
+  nearR(sideStair.xFoot - sideStair.footX0, 1.08, 1e-9, "posterior: descanso de 1,08 m al pie, en la esquina");
+  nearR(sideStair.footZ - streetZ(REAR_END_X), STAIR_RISER, 1e-9, "posterior: descanso del pie una contrahuella sobre la calle");
+  nearR(sideStair.footX0 - sideStair.xTop, (STAIR_STEPS - 2) * STAIR_TREAD, 1e-9, "posterior: tramo de 8 huellas");
+  nearR(REAR_END_X - sideStair.xTop, 3.48, 0.03, "posterior: llegada a N+0.00 a 3,48 m del extremo (t33-2)");
+  nearR(sideStairZ(sideStair.xFoot - 0.3, D - 0.5) ?? 99, sideStair.footZ, 1e-9, "posterior: el pie es descanso, no escalón");
+  checks++;
+  if (sideStairZ(sideStair.xTop + 1, D + 0.5) !== null) fail("posterior: la escalera sale al andén/calle (debe ir detrás del paramento)");
+  const scn = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../src/scene.ts"), "utf8");
+  const stairSrc = scn.slice(scn.indexOf("function buildStair("), scn.indexOf("function rampQuad"));
+  checks++;
+  if (/"lamp"/.test(stairSrc)) fail("posterior: la escalera no lleva baranda metálica (video-t40)");
+  // walk: street → foot landing → up the flight → terrace → along the terrace (−x)
   const rg = (x: number, y: number) => sideStairZ(x, y) ?? (y >= D - 0.02 ? streetZ(Math.min(W_REAR, Math.max(0, x))) : 0);
-  const path: number[][] = [[10, D + 3], [REAR_END_X + 0.6, D + 3], [REAR_END_X + 0.6, D + 0.72], [sideStair.landX0 + 0.5, D + 0.72], [sideStair.landX0 + 0.5, D - 0.5]];
+  const fx = REAR_END_X - 0.4;
+  const path: number[][] = [[10, D + 3], [fx, D + 3], [fx, D + 0.8], [fx, D - 0.55], [sideStair.xTop - 0.6, D - 0.55], [sideStair.xTop - 4, D - 0.55]];
   let p = { x: path[0][0], y: path[0][1] };
   let last = rg(p.x, p.y);
-  let maxJump = 0;
+  let maxJump = 0, entry = 0;
   for (let i = 1; i < path.length; i++) {
     for (let k = 0; k < 500; k++) {
       const dx = path[i][0] - p.x, dy = path[i][1] - p.y, d = Math.hypot(dx, dy);
@@ -829,7 +842,8 @@ console.log(`SKP pilares fachada parque (DWG → SKP): ${skpPierDeltas.join("; "
       const m = Math.min(0.1, d);
       p = collider.move(p.x, p.y, (dx / d) * m, (dy / d) * m, rg);
       const z = rg(p.x, p.y);
-      maxJump = Math.max(maxJump, Math.abs(z - last));
+      if (i === 3) entry = Math.max(entry, Math.abs(z - last));
+      else if (i > 3) maxJump = Math.max(maxJump, Math.abs(z - last));
       last = z;
     }
     checks++;
@@ -837,16 +851,23 @@ console.log(`SKP pilares fachada parque (DWG → SKP): ${skpPierDeltas.join("; "
   }
   checks++;
   if (maxJump > STAIR_RISER + 0.01) fail(`posterior: salto de ${maxJump.toFixed(2)} m en el recorrido de la escalera`);
-  // from the street the stair is entered only at its foot (outer railing)
-  const side = collider.move(sideStair.xTop + 1, D + 2.2, 0, -1.4, rg);
   checks++;
-  if (side.y < sideStair.y1) fail("posterior: se sube a la escalera atravesando la baranda");
+  if (entry > 0.3) fail(`posterior: escalón de ${entry.toFixed(2)} m de la calle al descanso`);
+  // t40 "tapaste la entrada": empty gap ≥ 1.00 m at the arrival (no railing run or planter there)
+  checks++;
+  if (!/cuts\.push\(\[ARRIVAL\.x0, ARRIVAL\.x1\]\)/.test(scn)) fail("posterior: la baranda/jardinera de la terraza no se abre en la llegada de la escalera");
+  checks++;
+  if (sideStair.xTop - ARRIVAL.x0 < 1.0 || ARRIVAL.x1 < sideStair.xFoot) fail("posterior: paso libre escalera → terraza < 1,00 m");
+  // from the street the flight cannot be entered sideways (solid flank)
+  const side = collider.move(sideStair.xTop + 1, D + 2.2, 0, -2.2, rg);
+  checks++;
+  if (side.y < D) fail("posterior: se entra a la escalera por el costado desde la calle");
   // no shutters, no perpendicular stair
   const src = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../src/scene.ts"), "utf8");
   checks++;
   if (/put\("shutter"/.test(src) || /landY1 \+ STAIR_STEPS/.test(src)) fail("posterior: quedaron cortinas o la escalera perpendicular");
   const gr = rearGrades().map((v) => (v * 100).toFixed(1));
-  console.log(`posterior: calle ${REAR_STREET_PTS.map(([x, z]) => `${x.toFixed(2)}→${z.toFixed(2)}`).join(", ")} (pendientes ${gr.join(" / ")} %), escalera lateral ${STAIR_STEPS} × ${STAIR_RISER.toFixed(3)} m, huella ${STAIR_TREAD}, descanso N+0.00, salto máx ${maxJump.toFixed(2)} m`);
+  console.log(`posterior: calle ${REAR_STREET_PTS.map(([x, z]) => `${x.toFixed(2)}→${z.toFixed(2)}`).join(", ")} (pendientes ${gr.join(" / ")} %), escalera lateral ${STAIR_STEPS} × ${STAIR_RISER.toFixed(3)} m, huella ${STAIR_TREAD}, descanso al pie 1,08 m, retrasada 1,00 m, llegada N+0.00 libre, salto máx ${maxJump.toFixed(2)} m (entrada ${entry.toFixed(2)} m)`);
 }
 
 console.log(`plan audit: ${checks} checks, DWG walls ${audit.walls.length} (worst ${(wallWorst * 1000).toFixed(1)} mm), doors ${doors.length}, WCs ${fx.wc.length}, tables ${TABLES.length}, chairs ${CHAIRS.length}`);

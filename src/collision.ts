@@ -7,7 +7,7 @@
  * (park and rear) stay open so the walk can enter the plazoleta.
  * Proposed shop doors leave a 0.90 m gap in the glass; the leaf is a barrier until it opens.
  */
-import { sideStair, streetZ } from "./rear.ts";
+import { sideStair } from "./rear.ts";
 
 export type Ring = number[][];
 
@@ -128,18 +128,15 @@ export function makeCollider(g: CollisionGeom) {
         for (const { id, seg } of doorSegs) if (!openDoors.has(id)) bump(...seg);
       }
     }
-    // Retaining wall along the rear face, open at the garage doors.
-    // The side-stair landing (N+0.00) crosses it onto the terrace.
-    const onLanding = cx > sideStair.landX0 + 0.25 && cx < sideStair.landX1 - 0.05 && feet > -0.1;
-    if (cy > D - 0.3 && cy < D + 0.6 && feet < 0.2 && !onLanding) {
-      const onStair = cx > sideStair.landX0 && cx < sideStair.xFoot && cy > D;
+    // Retaining wall along the rear face, open at the garage doors. The side stair runs in a
+    // 1.00 m strip behind it (video-t40): from the street it is entered only over its foot landing.
+    if (cy > D - 0.3 && cy < D + 0.6 && feet < 0.2) {
+      const atFoot = cx > sideStair.footX0 + 0.1 && cx < sideStair.xFoot - 0.1;
       const inDoor = g.gates.some((d) => cx > d.x0 + 0.2 && cx < d.x1 - 0.2 && feet > d.sill + 0.2 && feet < d.head - 0.15);
-      if (!inDoor && !(onStair && cy > D + 0.4)) cy = cy > D ? D + 0.45 : D - 0.45;
+      if (!inDoor && !atFoot) cy = cy > D ? D + 0.45 : D - 0.45;
     }
-    // Outer railing of the side stair: from the street it is entered only at its foot.
-    if (cx > sideStair.landX0 - 0.2 && cx < sideStair.xFoot - 0.25 && cy > sideStair.y1 - 0.3 && cy < sideStair.y1 + 0.25) {
-      cy = feet > streetZ(cx) + 0.12 ? sideStair.y1 - 0.3 : sideStair.y1 + 0.25;
-    }
+    // East end wall of the stair cut.
+    if (cy > sideStair.y0 && cy < D + 0.3 && cx > sideStair.xFoot - 0.3 && cx < sideStair.xFoot + 0.5 && feet < -0.2) cx = sideStair.xFoot - 0.3;
     return { x: cx, y: cy };
   }
 

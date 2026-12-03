@@ -46,36 +46,57 @@ export function rearGrades(): number[] {
 export const REAR_FACE_Y = 44.389;
 const faceN = REAR_FACE_Y;
 /**
- * Side stair of the rear (Andrea's SketchUp): it runs SIDEWAYS along the street face of the
- * retaining wall, from the street at the east end of the facade (x = 26.177, N−1.70) up toward
- * −x to a 1.00 m landing at N+0.00 that opens onto the terrace. 10 risers of 0.17 m (1.70 m),
- * 9 treads of 0.28 m, 1.00 m wide (the DWG rear steps are 1.00 m wide).
+ * Side stair of the rear, as Andrea's SketchUp shows it in the video of 3-dic-2026 (video-t40,
+ * 0:46–0:50, closest view at 0:47) and in the dimensioned view t33-2 (scale 4.92 m). In her words
+ * the stair "va sobre la fachada del edificio … no está sobre el andén ni sobre la calle, sino
+ * que nos retrasamos aquí un metro": it runs SIDEWAYS in a 1.00 m strip set back behind the
+ * street face line (between the rear storefront piers, y = D − 1.00, and that line, y = D),
+ * cut into the terrace. At the east end (x = 26.177, street N−1.70) a FOOT LANDING of 1.08 m sits
+ * one riser above the street and is entered from it; from there 9 more risers climb toward −x
+ * over 8 treads of 0.30 m (2.40 m) and the last reaches the terrace N+0.00 at x ≈ 22.70 (3.48 m
+ * from the end, measured in t33-2). 10 risers × 0.17 m = 1.70 m (9 steps counted at 0:47). No
+ * metal railing: the street side is the solid flank of the stair, flush with the treads.
  */
 export const STAIR_STEPS = 10;
 export const STAIR_RISER = 1.7 / STAIR_STEPS;
-export const STAIR_TREAD = 0.28;
+export const STAIR_TREAD = 0.3;
 export const STAIR_WIDTH = 1.0;
+/** Set-back of the stair behind the street face line (Andrea, video-t40 0:46). */
+export const STAIR_SETBACK = 1.0;
+/** Foot landing at the corner (video-t40 0:47; 1.08 m measured on t33-2 at 4.92 m scale). */
+export const FOOT_LANDING = 1.08;
 const stairFoot = REAR_END_X;
-const stairTop = stairFoot - (STAIR_STEPS - 1) * STAIR_TREAD;
+const footLand0 = stairFoot - FOOT_LANDING;
+const stairTop = footLand0 - (STAIR_STEPS - 2) * STAIR_TREAD;
 export const sideStair = {
-  /** x of the top riser (landing edge) and of the bottom riser (street). */
+  /** x of the top riser (terrace edge) and of the east end of the foot landing. */
   xTop: stairTop,
   xFoot: stairFoot,
+  /** foot landing (one riser above the street) */
+  footX0: footLand0,
+  footZ: -1.7 + STAIR_RISER,
+  /** arrival on the terrace (N+0.00) just past the top riser, kept clear */
   landX0: stairTop - 1.0,
   landX1: stairTop,
-  /** plan y: from the street face of the retaining wall outward. */
-  y0: faceN + 0.22,
-  y1: faceN + 0.22 + STAIR_WIDTH,
+  /** plan y: the 1.00 m strip behind the street face line. */
+  y0: faceN - STAIR_SETBACK,
+  y1: faceN,
+  /** outer face of the solid flank (the retaining wall line) */
+  yOut: faceN + 0.22,
   rise: 1.7,
 };
+/**
+ * Clear passage from the top of the stair onto the terrace (video-t40: an empty gap in the
+ * terrace parapet, no gate, planter or railing). The terrace railing and its planter end 1.15 m
+ * before the top riser; past the riser there is only the stair.
+ */
+export const ARRIVAL = { x0: sideStair.landX0 - 0.15, x1: sideStair.xFoot + 0.3 };
 
-/** Height of the side stair at (x, y), or null outside it. */
+/** Height of the side stair at (x, y), or null outside it (the terrace beyond xTop is N+0.00). */
 export function sideStairZ(x: number, y: number): number | null {
   const s = sideStair;
-  if (y < faceN - 0.05 || y > s.y1 || x < s.landX0 || x > s.xFoot) return null;
-  if (x <= s.xTop) return 0; // landing at N+0.00 (also over the wall top to the terrace)
-  if (y < s.y0) return null;
-  const i = Math.min(STAIR_STEPS - 1, Math.floor((x - s.xTop) / STAIR_TREAD) + 1);
+  if (y < s.y0 || y > s.yOut || x <= s.xTop || x > s.xFoot) return null;
+  if (x >= s.footX0) return s.footZ; // foot landing
+  const i = Math.min(STAIR_STEPS - 2, Math.floor((x - s.xTop) / STAIR_TREAD) + 1);
   return -STAIR_RISER * i;
 }
-

@@ -2,7 +2,7 @@ import geom from "./data/nivel1.geometry.json";
 import { frontGround, P1 } from "./front.ts";
 import { sideStairZ, streetZ } from "./rear.ts";
 
-export { REAR_CLEARANCES, REAR_END_X, REAR_STREET_PTS, STAIR_RISER, STAIR_STEPS, STAIR_TREAD, STAIR_WIDTH, rearGrades, sideStair, sideStairZ, streetZ } from "./rear.ts";
+export { ARRIVAL, REAR_CLEARANCES, REAR_END_X, REAR_STREET_PTS, STAIR_RISER, STAIR_STEPS, STAIR_TREAD, STAIR_WIDTH, rearGrades, sideStair, sideStairZ, streetZ } from "./rear.ts";
 
 /** Plan metres. +x high end of the rear street, +y toward that street. N+0 is y = 0. */
 

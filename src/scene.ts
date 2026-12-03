@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import geom from "./data/nivel1.geometry.json";
-import { D, REAR_STREET_PTS, STAIR_RISER, STAIR_STEPS, STAIR_TREAD, W, sampleGround, sideStair, streetZ } from "./site";
+import { ARRIVAL, D, REAR_STREET_PTS, STAIR_RISER, STAIR_STEPS, STAIR_TREAD, W, sampleGround, sideStair, streetZ } from "./site";
 import { BENCHES, CHAIRS, CORE_STRIPS, COURT, DECK, FIELD, FOUNTAIN, INLAY, PASSAGE, PLANTERS, PORCELAIN, SQUARE_TABLE, STAIRS, STAIR_RISE, TABLES, TABLE_STYLES, TECH_RACKS, TECH_ROOM, UMBRELLAS, VOID } from "./plaza";
 import { Reflector } from "three/examples/jsm/objects/Reflector.js";
 import audit from "./data/nivel1.audit.json";
@@ -607,6 +607,16 @@ const SLAB_RING: number[][] = (() => {
   for (const p of geom.slab as number[][]) {
     out.push(p);
     if (p[0] === 25.85 && p[1] === 0.0) out.push([ENTRY.x1, 0.0], [ENTRY.x1, RAMP.y1], [ENTRY.x0, RAMP.y1], [ENTRY.x0, 0.0]);
+  }
+  // Rear side stair (video-t40): no slab over its 1.00 m cut, which is below N+0.00. The plate
+  // stops at the top riser and at the back of the cut; the east end wall closes the corner.
+  const i0 = out.findIndex((p) => p[0] === 19.473 && p[1] === 44.724);
+  const i1 = out.findIndex((p) => p[0] === 26.202 && p[1] === 41.583);
+  if (i0 >= 0 && i1 > i0) {
+    const [ax, ay] = out[i0];
+    const [bx, by] = out[i0 + 1];
+    const yl = ay + ((by - ay) * (sideStair.xTop - ax)) / (bx - ax);
+    out.splice(i0 + 1, i1 - i0 - 1, [sideStair.xTop, yl], [sideStair.xTop, sideStair.y0], [26.25, sideStair.y0]);
   }
   return out;
 })();
@@ -1296,15 +1306,24 @@ function buildStructure(put: Put) {
     wallPiece(g.x0 - 0.08, g.head, g.x1 + 0.08, 0.08);
     // Andrea's SketchUp: open dark voids at the DWG positions and widths (parking interiors are
     // a later phase). Wall closed under the sill down to the footing.
-    wallPiece(g.x0 - 0.08, -9.45, g.x1 + 0.08, g.sill);
+    // video-t40 0:52–1:15: a short dark ramp in each opening from the street to the flat floor of
+    // the level: up into S1 and S2 (street 1.15 / 1.00 m below), down into S3 (street 1.06 m above).
+    const zLow = Math.min(g.sill, streetZ(g.x0), streetZ(g.x1));
+    wallPiece(g.x0 - 0.08, -9.45, g.x1 + 0.08, zLow - 0.02);
     put("dark", box(g.x0, g.sill, wallY0 - 0.6, g.x1, g.head, wallY0 - 0.55));
-    put("dark", box(g.x0, g.sill - 0.02, wallY0 - 0.6, g.x1, g.sill, wallY1));
+    put("dark", rampQuad(g.x0, g.x1, wallY1, (x) => streetZ(x) + 0.01, wallY0 - 0.55, g.sill));
     put("stucco", box(g.x0 - 0.02, g.sill, wallY0 - 0.6, g.x0, g.head, wallY1));
     put("stucco", box(g.x1, g.sill, wallY0 - 0.6, g.x1 + 0.02, g.head, wallY1));
     put("concrete", box(g.x0 - 0.12, g.head, wallY0 - 0.02, g.x1 + 0.12, g.head + 0.16, wallY1 + 0.04));
     cursor = g.x1;
   }
-  wallPiece(cursor, -9.45, W, 0.08);
+  wallPiece(cursor, -9.45, sideStair.xTop, 0.08);
+  for (let i = 1; i <= STAIR_STEPS - 2; i++) {
+    const xa = sideStair.xTop + (i - 1) * STAIR_TREAD;
+    wallPiece(xa, -9.45, xa + STAIR_TREAD, Math.min(-0.31, streetZ(xa + STAIR_TREAD) - 0.3));
+  }
+  wallPiece(sideStair.footX0, -9.45, sideStair.xFoot, Math.min(-0.31, streetZ(sideStair.footX0) - 0.3));
+  wallPiece(sideStair.xFoot, -9.45, W, 0.08);
 
   buildStair(put);
 }
@@ -2362,10 +2381,10 @@ function buildRearFront(put: Put) {
     if (x < xb - 0.3) wallLantern(put, x, 2.3, face + 0.07, 1, 0.9);
   }
 
-  // Terrace railing over the retaining wall, open only at the landing of the side stair.
+  // Terrace railing over the retaining wall, open at the arrival of the side stair (no planter there).
   const railY = D - 0.12;
   const cuts: Array<[number, number]> = [];
-  cuts.push([sideStair.landX0, sideStair.landX1]);
+  cuts.push([ARRIVAL.x0, ARRIVAL.x1]); // empty gap at the stair arrival + the stair cut (t40)
   for (const d of SHOP_DOORS) if (d.edge === "rear") cuts.push([d.bbox[0] - 0.15, d.bbox[2] + 0.15]);
   cuts.sort((a, b) => a[0] - b[0]);
   const runs: Array<[number, number]> = [];
@@ -2383,10 +2402,11 @@ function buildRearFront(put: Put) {
       put("lamp", box(x - 0.025, 0.0, railY - 0.025, x + 0.025, 1.04, railY + 0.025));
     }
     // Brick planter at the foot of the railing, with hanging plants (render).
-    put("brick", box(a, 0.0, railY - 0.5, b, 0.42, railY - 0.06));
-    put("soil", box(a + 0.06, 0.42, railY - 0.44, b - 0.06, 0.45, railY - 0.12));
+    // slim (0.26 m) so the 1 m terrace stays walkable from the stair arrival (t40)
+    put("brick", box(a, 0.0, railY - 0.32, b, 0.42, railY - 0.06));
+    put("soil", box(a + 0.06, 0.42, railY - 0.27, b - 0.06, 0.45, railY - 0.11));
     for (let x = a + 0.3; x < b - 0.2; x += 0.5) {
-      shrub(put, x, railY - 0.28, 0.44, 0.22, 0.38, false, Math.round(x * 17));
+      shrub(put, x, railY - 0.19, 0.44, 0.16, 0.38, false, Math.round(x * 17));
       // trailing plants spilling over the railing (render-posterior)
       if (Math.round(x * 2) % 3 === 0) {
         const g = new THREE.PlaneGeometry(0.26, 0.9);
@@ -2400,39 +2420,42 @@ function buildRearFront(put: Put) {
 }
 
 /**
- * Side stair of the rear (Andrea's SketchUp): along the street face of the retaining wall, from
- * the street at the east end (N−1.70) up toward −x to a 1.00 m landing at N+0.00 that opens onto
- * the terrace. Solid concrete on the sloping street, stone treads, black iron railing outside.
+ * Side stair of the rear (Andrea's SketchUp, video-t40 0:46–0:50): in a 1.00 m strip set back
+ * behind the street face line, cut into the terrace. Foot landing at the east corner one riser
+ * above the street (N−1.53), entered from the street; the flight climbs toward −x to the terrace
+ * N+0.00. Solid concrete with stone treads; no metal railing, the street side is the stair's own
+ * solid flank (Andrea). Plain render on the back of the cut under the storefront and at the end.
  */
 function buildStair(put: Put) {
-  const { xTop, xFoot, landX0, landX1, y0, y1 } = sideStair;
-  const wallY1 = D + 0.22;
-  // landing over the wall top, flush with the terrace
-  put("stone", box(landX0, streetZ(landX0) - 0.3, D - 0.06, landX1, 0.0, y1));
-  put("concrete", box(landX0, streetZ(landX0) - 0.3, wallY1, landX1, -0.04, y1));
-  for (let i = 1; i < STAIR_STEPS; i++) {
+  const { xTop, xFoot, footX0, footZ, y0, yOut } = sideStair;
+  for (let i = 1; i <= STAIR_STEPS - 2; i++) {
     const xa = xTop + (i - 1) * STAIR_TREAD;
     const xb = xa + STAIR_TREAD;
     const top = -STAIR_RISER * i;
-    put("concrete", box(xa, streetZ(xa) - 0.3, y0, xb, top - 0.04, y1));
-    put("stone", box(xa - 0.02, top - 0.04, y0, xb, top, y1 + 0.02));
+    put("concrete", box(xa, streetZ(xb) - 0.3, y0, xb, top - 0.04, yOut));
+    put("stone", box(xa - 0.02, top - 0.04, y0, xb, top, yOut + 0.02));
   }
-  // outer railing: posts on the steps and a sloped handrail, plus the landing edge
-  const rail = (xa: number, za: number, xb: number, zb: number) => {
-    const L = Math.hypot(xb - xa, zb - za);
-    const g = new THREE.BoxGeometry(L, 0.045, 0.045);
-    g.rotateZ(Math.atan2(zb - za, xb - xa));
-    g.translate((xa + xb) / 2, (za + zb) / 2, y1 - 0.04);
-    put("lamp", g);
-  };
-  rail(landX0, 0.95, xTop, 0.95);
-  rail(xTop, 0.95, xFoot, 0.95 - sideStair.rise);
-  const slope = sideStair.rise / (xFoot - xTop);
-  for (let x = landX0 + 0.03; x <= xFoot - 0.03; x += 0.12) {
-    const z0 = x <= xTop ? 0 : -STAIR_RISER * Math.min(STAIR_STEPS - 1, Math.floor((x - xTop) / STAIR_TREAD) + 1);
-    const zt = x <= xTop ? 0.95 : 0.95 - slope * (x - xTop);
-    put("lamp", box(x - 0.008, z0, y1 - 0.048, x + 0.008, zt, y1 - 0.032));
-  }
+  // foot landing at the corner, one riser above the street
+  put("concrete", box(footX0, streetZ(footX0) - 0.3, y0, xFoot, footZ - 0.04, yOut));
+  put("stone", box(footX0 - 0.02, footZ - 0.04, y0, xFoot, footZ, yOut + 0.02));
+  // back of the cut (under the storefront of the last arch) and the east end wall
+  put("stucco", box(xTop, footZ - 0.2, y0 - 0.06, xFoot + 0.2, 0.0, y0));
+  put("stucco", box(xFoot, streetZ(xFoot) - 0.3, y0 - 0.06, xFoot + 0.22, 0.0, yOut));
+  put("stone", box(xFoot, -0.04, y0 - 0.06, xFoot + 0.22, 0.0, yOut));
+}
+
+/** Dark sloped quad across an opening: from z = zFace(x) at plan y = yFace to z = zIn at y = yIn. */
+function rampQuad(x0: number, x1: number, yFace: number, zFace: (x: number) => number, yIn: number, zIn: number) {
+  const g = new THREE.BufferGeometry();
+  const v = [x0, zFace(x0), yFace, x1, zFace(x1), yFace, x1, zIn, yIn, x0, zIn, yIn];
+  g.setAttribute("position", new THREE.Float32BufferAttribute(v, 3));
+  g.setAttribute("uv", new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2));
+  // upward-facing for yFace > yIn in the (x, z, plan y) frame
+  g.setIndex(yFace > yIn ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]);
+  g.computeVertexNormals();
+  if (g.attributes.normal.getY(0) < 0) g.setIndex([0, 2, 1, 0, 3, 2]), g.computeVertexNormals();
+  g.userData.uvDone = true;
+  return g;
 }
 
 /** Put wrapper that rotates geometry about Y (plan frame) and moves it to (x, z). */
@@ -2967,7 +2990,9 @@ function buildDressing(put: Put) {
   // Ground under the whole plate (patio west of 101 and the strips outside the slab outline).
   // (open over the entrance ramp: the ramp runs below N+0.00 there)
   put("stone", box(-0.02, -0.06, -0.02, ENTRY.x0, 0.0, D + 0.02));
-  put("stone", box(ENTRY.x1, -0.06, -0.02, W + 0.02, 0.0, D + 0.02));
+  put("stone", box(ENTRY.x1, -0.06, -0.02, W + 0.02, 0.0, sideStair.y0));
+  put("stone", box(ENTRY.x1, -0.06, sideStair.y0, sideStair.xTop, 0.0, D + 0.02));
+  put("stone", box(sideStair.xFoot + 0.22, -0.06, sideStair.y0, W + 0.02, 0.0, D + 0.02)); // open over the rear stair cut
   put("stone", box(ENTRY.x0, -0.06, RAMP.y1, ENTRY.x1, 0.0, D + 0.02));
 
   // Park street as in the renders (dark asphalt, brick gutter line, white edge line, no furniture,
