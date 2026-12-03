@@ -147,8 +147,10 @@ brick_px = np.vstack([
     crop_pixels(n1, (885, 380, 925, 650), is_brick),       # arch ring of the park door
 ])
 brick_ref, brick_w = kmeans(brick_px, 5)
-brick_pal = to_albedo(brick_ref, 0.4, 1.35)
-mortar_ref = np.array([0.80, 0.76, 0.71])
+# Render brick reads as a warm brown-terracotta with very little piece-to-piece variation:
+# saturation is kept as measured and the lightness spread is compressed (no near-black units).
+brick_pal = to_albedo(brick_ref, 0.43, 1.0, spread=0.3)
+mortar_ref = np.array([0.78, 0.73, 0.67])
 
 
 def brick_texture(name, unit_mm, joint_mm, cols, rows, palette, mortar, px_mm=1.0, rough_face=0.0, rustic=False, stagger=True):
@@ -186,13 +188,13 @@ def brick_texture(name, unit_mm, joint_mm, cols, rows, palette, mortar, px_mm=1.
             prof = np.clip(d / edge_r, 0, 1)
             prof = np.sin(prof * np.pi / 2)
             col = palette[rng.choice(len(palette), p=brick_w if len(palette) == len(brick_w) else None)].copy()
-            col *= 0.9 + 0.2 * rng.random()
-            # flashing: one end of a tolete darker (kiln contact)
-            if rng.random() < 0.35:
+            col *= 0.95 + 0.1 * rng.random()
+            # flashing: one end of a tolete slightly darker (kiln contact), rare and soft
+            if rng.random() < 0.12:
                 t = (gx - lx) / (hx - lx)
                 if rng.random() < 0.5:
                     t = 1 - t
-                col_map = col[None, None, :] * (1 - 0.22 * np.clip(1 - t * 2.2, 0, 1))[..., None]
+                col_map = col[None, None, :] * (1 - 0.10 * np.clip(1 - t * 2.2, 0, 1))[..., None]
             else:
                 col_map = np.broadcast_to(col, gx.shape + (3,)).copy()
             px = gx % W
@@ -203,7 +205,7 @@ def brick_texture(name, unit_mm, joint_mm, cols, rows, palette, mortar, px_mm=1.
             chip = (speck[py, px] < -0.55) & (rng.random(gx.shape) < 0.6)
             h = np.where(chip, h * 0.55, h)
             grain = speck[py, px]
-            shade = 1 + 0.06 * fn + 0.07 * mot[py, px] - 0.18 * chip + 0.05 * grain - 0.03 * stri
+            shade = 1 + 0.06 * fn + 0.07 * mot[py, px] - 0.08 * chip + 0.05 * grain - 0.03 * stri
             cm = col_map * shade[..., None]
             m = inside
             height[py[m], px[m]] = h[m]
@@ -218,13 +220,13 @@ def brick_texture(name, unit_mm, joint_mm, cols, rows, palette, mortar, px_mm=1.
     return alb, normal_map(height, px_mm, 1.0), rough, (W, H)
 
 
-alb, nor, rgh, size = brick_texture("ladrillo", (245, 65), 10, 4, 8, brick_pal, mortar_ref)
+alb, nor, rgh, size = brick_texture("ladrillo", (245, 65), 7, 4, 8, brick_pal, mortar_ref)
 save("ladrillo", alb, nor, rgh)
-alb, nor, rgh, _ = brick_texture("sardinel", (245, 65), 10, 1, 8, brick_pal, mortar_ref, stagger=False)
+alb, nor, rgh, _ = brick_texture("sardinel", (245, 65), 7, 1, 8, brick_pal, mortar_ref, stagger=False)
 save("sardinel", alb, nor, rgh)
 materials["ladrillo"] = {
     "nombre": "Ladrillo tolete de fachada, aparejo a soga",
-    "unidad": "24,5 × 6,5 cm de cara (tolete 24,5 × 12 × 6,5), junta 10 mm rehundida, mortero gris claro",
+    "unidad": "24,5 × 6,5 cm de cara (tolete 24,5 × 12 × 6,5), junta 7 mm rehundida, mortero beige claro",
     "tile_m": [round(size[0] / 1000, 3), round(size[1] / 1000, 3)],
     "uso": "Anillos de los arcos (a sardinel, radial), faja de la losa N+4,20, jardineras, muro posterior completo del Nivel 1",
     "fuente": "render-posterior.jpeg (muro de la arcada) y render-fachada-parque-n1.jpeg (anillo del arco)",
@@ -283,16 +285,70 @@ def rustic_texture(px_mm=1.0):
     return alb, normal_map(height, px_mm, 1.0), rough
 
 
-alb, nor, rgh = rustic_texture()
+# Stacked-stone (laja) veneer: the N1 render's base is a grey-brown split-face ledgestone,
+# thin long pieces dry-stacked with dark shadowed gaps, not clay.
+laja_pal = np.array([[0.50, 0.46, 0.41], [0.42, 0.38, 0.34], [0.58, 0.53, 0.47],
+                     [0.47, 0.41, 0.35], [0.36, 0.33, 0.30], [0.62, 0.58, 0.52]])
+laja_w = np.array([0.24, 0.2, 0.18, 0.18, 0.1, 0.1])
+
+
+def laja_texture(px_mm=1.0):
+    W, H = 1000, 500
+    height = np.full((H, W), -6.0)
+    alb = np.zeros((H, W, 3))
+    rough = np.full((H, W), 0.97)
+    face = fbm(H, W, [2, 6, 20, 60], [0.3, 0.3, 0.25, 0.15], seed=43)
+    cleave = periodic_noise(H, W, 3, 47)
+    y = 0
+    courses = []
+    while y < H - 30:
+        hgt = int(rng.choice([28, 36, 45, 55, 70], p=[0.2, 0.25, 0.25, 0.2, 0.1]))
+        courses.append((y, min(H, y + hgt)))
+        y += hgt
+    courses[-1] = (courses[-1][0], H)
+    for (cy0, cy1) in courses:
+        x = int(rng.integers(0, 300))
+        start = x
+        while x < start + W:
+            ln = int(rng.integers(140, 520))
+            x1 = min(x + ln, start + W)
+            if start + W - x1 < 90:
+                x1 = start + W
+            gap = int(rng.integers(3, 8))
+            # each stone sits a few mm in/out of the plane and is slightly wedge-shaped
+            ys = np.arange(cy0 + gap // 2 + int(rng.integers(0, 3)), cy1 - gap // 2)
+            xs = np.arange(x + gap // 2, x1 - gap // 2)
+            if len(xs) < 4 or len(ys) < 4:
+                x = x1
+                continue
+            gx, gy = np.meshgrid(xs, ys)
+            d = np.minimum(np.minimum(gx - xs[0], xs[-1] - gx), np.minimum(gy - ys[0], ys[-1] - gy))
+            prof = np.clip(d / 5.0, 0, 1) ** 0.5
+            px = gx % W
+            py = gy % H
+            col = laja_pal[rng.choice(len(laja_pal), p=laja_w)] * (0.9 + 0.2 * rng.random())
+            fn = face[py, px]
+            cl = cleave[py, px]
+            depth = rng.uniform(4, 14)
+            height[py, px] = (depth + 4 * fn + 2.5 * cl) * prof
+            alb[py, px] = col[None, None, :] * (1 + 0.14 * fn + 0.05 * cl)[..., None]
+            rough[py, px] = 0.86 + 0.08 * fn
+            x = x1
+    m = height < 0
+    alb[m] = np.array([0.16, 0.14, 0.12])[None, :]
+    height = blur_periodic(height, 0.7)
+    return alb, normal_map(height, px_mm, 1.4), rough
+
+
+alb, nor, rgh = laja_texture()
 save("zocalo", alb, nor, rgh)
 materials["zocalo"] = {
-    "nombre": "Zócalo en enchape rústico de arcilla (tipo piedra)",
-    "unidad": "Piezas de 18–42 × 7–10 cm, hiladas de altura variable, junta 12 mm profunda",
-    "tile_m": [1.2, 0.6],
-    "uso": "Zócalo de 0,90 m en los machones de la fachada al parque",
+    "nombre": "Zócalo en piedra laja apilada (enchape tipo ledgestone), gris-café",
+    "unidad": "Lajas partidas de 14–52 × 3–7 cm, apiladas en seco con junta oscura de sombra",
+    "tile_m": [1.0, 0.5],
+    "uso": "Zócalo de los machones, antepechos de las vitrinas y muros de la plazoleta",
     "fuente": "render-fachada-parque-n1.jpeg, zócalo a la derecha de la puerta en arco",
-    "paleta_ref": [hexc(c) for c in zoc_ref],
-    "paleta_albedo": [hexc(c) for c in zoc_pal],
+    "paleta_albedo": [hexc(c) for c in laja_pal],
 }
 
 # ------------------------------------------------------------------ estuco rosa palo
@@ -305,9 +361,9 @@ h_, l_, s_ = colorsys.rgb_to_hls(*stucco_ref)
 fm = load("entregar/fotomontaje-parque.jpeg")
 stucco_day = crop_pixels(fm, (330, 420, 360, 470)).mean(0)
 hd, ld, sd = colorsys.rgb_to_hls(*stucco_day)
-# The viewer's sky/fill light is cool and ACES desaturates, so a measured albedo reads grey-white
-# on screen. Saturation is raised until the lit wall matches the render's rosa palo (#e4c8b3).
-stucco_alb = np.array(colorsys.hls_to_rgb((h_ + hd) / 2, 0.80, 0.80))
+# The viewer is now lit like the render (warm low sun + warm sky), so the albedo is the paint
+# itself: a very light warm cream with a slight pink cast; the sun warms it to the render's tone.
+stucco_alb = np.array([0.91, 0.83, 0.80])  # rosa palo muy claro, checked against render (3) on screen
 
 
 def stucco_texture():
@@ -445,7 +501,7 @@ def asphalt_texture():
     px_mm = 4000 / S
     agg = periodic_noise(S, S, 0.7, 131)
     face = fbm(S, S, [3, 40, 200], [0.4, 0.3, 0.3], seed=141)
-    base = np.array([0.2, 0.2, 0.205])
+    base = np.array([0.34, 0.31, 0.3])  # warm grey-brown asphalt of the renders
     alb = base[None, None, :] * (1 + 0.25 * agg + 0.15 * face)[..., None]
     alb += (agg > 0.75)[..., None] * 0.08
     height = 0.8 * agg + 0.4 * face
@@ -520,23 +576,23 @@ materials["vidrio"] = {
     "nombre": "Vidrio claro templado, reflejo neutro",
     "uso": "Vitrinas y ventanas",
     "fuente": "render-fachada-parque-n1.jpeg y render-posterior.jpeg (reflejo gris neutro)",
-    "albedo": "#7b8887", "opacity": 0.4, "roughness": 0.03, "metalness": 0.55,
+    "albedo": "#b8c2c4", "opacity": 0.2, "roughness": 0.04, "metalness": 0.2,
 }
 materials["matera"] = {
-    "nombre": "Matera redonda en concreto arena",
+    "nombre": "Matera redonda tipo cuenco, concreto crema claro",
     "uso": "Materas con palmas junto a los accesos",
     "fuente": "render-fachada-parque-n1.jpeg",
-    "ref": hexc(sample(n1, (820, 600, 880, 640))), "albedo": "#b7a28c", "roughness": 0.85,
+    "ref": hexc(sample(n1, (820, 600, 880, 640))), "albedo": "#d9cfc2", "roughness": 0.8,
 }
 
 # Design decisions taken from the photos (the architect has no further specification).
 DECISIONES = {
-    "ladrillo": "Tolete prensado: es el que mejor casa con las fotos (cara lisa de arista viva, 6,5 cm de alto, junta rehundida, tonos de naranja a pardo). Sin código comercial.",
-    "zocalo": "Enchape rústico de arcilla en tono ladrillo oscuro, como el zócalo del render del Nivel 1; también se usa en los muros de la plazoleta, donde las fotos no dicen nada y se mantiene el mismo lenguaje.",
-    "estuco": "Se conserva el rosa palo medido en los renders. Descripción: vinilo mate rosa palo claro (blanco rosado cálido) sobre revoque liso. No se asigna código de marca. En pantalla se satura más que el valor medido porque la luz del visor es fría.",
-    "adoquin": "Se conserva el adoquín de concreto gris 20 × 10 de la foto real del parque.",
+    "ladrillo": "Tolete prensado a soga, color terracota-pardo cálido y parejo como en los renders (variación suave, sin piezas oscuras), junta de 7 mm beige claro. Anillos de arco y jambas con una hilada a sardinel radial. Sin código comercial.",
+    "zocalo": "Piedra laja apilada gris-café, como el zócalo del render del Nivel 1 junto a la puerta en arco; se usa también en los antepechos de las vitrinas y en los muros de la plazoleta, donde las fotos no dicen nada y se mantiene el mismo lenguaje.",
+    "estuco": "Rosa palo muy claro (crema rosado cálido), comparado en pantalla contra el render oblicuo del Nivel 1 bajo la misma luz cálida de tarde. Vinilo mate sobre revoque liso; sin código de marca.",
+    "adoquin": "Los renders muestran la calle del parque en asfalto gris oscuro con una línea de sardinel en ladrillo y línea blanca; se sigue el render (la foto real muestra hoy adoquín; la textura de adoquín queda disponible).",
     "anden": "Tableta 40 × 40 estándar; las fotos no muestran el despiece. También cubre el piso de la plazoleta.",
-    "carpinteria_bronce": "Bronce hacia el parque, como en el render del Nivel 1 y el fotomontaje (marcos terracota oscuro).",
+    "carpinteria_bronce": "Bronce oscuro casi negro hacia el parque, perfil delgado (3,5 cm): vitrinas de un solo vidrio con un único parante vertical, sin travesaños; ventanas en arco con parante central y 3 travesaños, como en los renders.",
     "carpinteria_negra": "Negra en la fachada posterior, como en el render posterior. Las fotos son consistentes: no se unifica.",
     "senalizacion": "Los renders y el fotomontaje no muestran avisos sobre las vitrinas (vidrio limpio hasta la cabeza). Se agrega solo una placa discreta de bronce con el número del local (101, 102) en el machón junto a cada vitrina, bajo el farol. Sin avisos comerciales.",
     "acceso_parqueadero": "El SketchUp nuevo menciona otro ingreso de parqueadero que no está en el DWG; se sigue el DWG (tres puertas vehiculares S1–S3).",

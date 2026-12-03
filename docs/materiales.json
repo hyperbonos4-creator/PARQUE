@@ -1,10 +1,10 @@
 {
   "ladrillo": {
     "nombre": "Ladrillo tolete de fachada, aparejo a soga",
-    "unidad": "24,5 × 6,5 cm de cara (tolete 24,5 × 12 × 6,5), junta 10 mm rehundida, mortero gris claro",
+    "unidad": "24,5 × 6,5 cm de cara (tolete 24,5 × 12 × 6,5), junta 7 mm rehundida, mortero beige claro",
     "tile_m": [
-      1.02,
-      0.6
+      1.008,
+      0.576
     ],
     "uso": "Anillos de los arcos (a sardinel, radial), faja de la losa N+4,20, jardineras, muro posterior completo del Nivel 1",
     "fuente": "render-posterior.jpeg (muro de la arcada) y render-fachada-parque-n1.jpeg (anillo del arco)",
@@ -16,39 +16,33 @@
       "#af856e"
     ],
     "paleta_albedo": [
-      "#613a26",
-      "#764730",
-      "#8f593d",
-      "#a2684b",
-      "#b87e5e"
+      "#805742",
+      "#875c46",
+      "#8e634d",
+      "#936954",
+      "#9f7158"
     ],
-    "mortero": "#ccc2b5",
-    "decision": "Tolete prensado: es el que mejor casa con las fotos (cara lisa de arista viva, 6,5 cm de alto, junta rehundida, tonos de naranja a pardo). Sin código comercial."
+    "mortero": "#c7baab",
+    "decision": "Tolete prensado a soga, color terracota-pardo cálido y parejo como en los renders (variación suave, sin piezas oscuras), junta de 7 mm beige claro. Anillos de arco y jambas con una hilada a sardinel radial. Sin código comercial."
   },
   "zocalo": {
-    "nombre": "Zócalo en enchape rústico de arcilla (tipo piedra)",
-    "unidad": "Piezas de 18–42 × 7–10 cm, hiladas de altura variable, junta 12 mm profunda",
+    "nombre": "Zócalo en piedra laja apilada (enchape tipo ledgestone), gris-café",
+    "unidad": "Lajas partidas de 14–52 × 3–7 cm, apiladas en seco con junta oscura de sombra",
     "tile_m": [
-      1.2,
-      0.6
+      1.0,
+      0.5
     ],
-    "uso": "Zócalo de 0,90 m en los machones de la fachada al parque",
+    "uso": "Zócalo de los machones, antepechos de las vitrinas y muros de la plazoleta",
     "fuente": "render-fachada-parque-n1.jpeg, zócalo a la derecha de la puerta en arco",
-    "paleta_ref": [
-      "#845b48",
-      "#784f3d",
-      "#694230",
-      "#906552",
-      "#58311f"
-    ],
     "paleta_albedo": [
-      "#8f573e",
-      "#874e34",
-      "#7c4329",
-      "#995f47",
-      "#723418"
+      "#807569",
+      "#6b6157",
+      "#948778",
+      "#786959",
+      "#5c544c",
+      "#9e9485"
     ],
-    "decision": "Enchape rústico de arcilla en tono ladrillo oscuro, como el zócalo del render del Nivel 1; también se usa en los muros de la plazoleta, donde las fotos no dicen nada y se mantiene el mismo lenguaje."
+    "decision": "Piedra laja apilada gris-café, como el zócalo del render del Nivel 1 junto a la puerta en arco; se usa también en los antepechos de las vitrinas y en los muros de la plazoleta, donde las fotos no dicen nada y se mantiene el mismo lenguaje."
   },
   "estuco": {
     "nombre": "Revoque liso pintado, rosa palo (vinilo mate)",
@@ -61,8 +55,8 @@
     "fuente": "render-fachada-parque-n1.jpeg (paño sobre la vitrina, luz cálida) y fotomontaje-parque.jpeg (de día); tono intermedio a luz de día",
     "ref": "#e4c8b4",
     "ref_dia": "#b7a89e",
-    "albedo": "#f5c4a3",
-    "decision": "Se conserva el rosa palo medido en los renders. Descripción: vinilo mate rosa palo claro (blanco rosado cálido) sobre revoque liso. No se asigna código de marca. En pantalla se satura más que el valor medido porque la luz del visor es fría."
+    "albedo": "#e8d4cc",
+    "decision": "Rosa palo muy claro (crema rosado cálido), comparado en pantalla contra el render oblicuo del Nivel 1 bajo la misma luz cálida de tarde. Vinilo mate sobre revoque liso; sin código de marca."
   },
   "adoquin": {
     "nombre": "Adoquín de concreto gris, 20 × 10 cm, aparejo a soga",
@@ -74,20 +68,20 @@
     "uso": "Calle peatonal del parque (frente a los locales)",
     "fuente": "WhatsApp 1.40.56 (foto real del parque Cocorná), paño al sol",
     "paleta_ref": [
-      "#e5ded0",
-      "#efeadd",
-      "#d2cdc3",
-      "#aeb1af",
-      "#f6f6f2"
+      "#e5ddcf",
+      "#eee9dc",
+      "#f5f5f1",
+      "#adb0ae",
+      "#cfcbc2"
     ],
     "paleta_albedo": [
       "#9a9283",
       "#a09985",
-      "#8e8982",
-      "#7c7d7c",
-      "#9e9f91"
+      "#9fa091",
+      "#7c7e7d",
+      "#8c8982"
     ],
-    "decision": "Se conserva el adoquín de concreto gris 20 × 10 de la foto real del parque."
+    "decision": "Los renders muestran la calle del parque en asfalto gris oscuro con una línea de sardinel en ladrillo y línea blanca; se sigue el render (la foto real muestra hoy adoquín; la textura de adoquín queda disponible)."
   },
   "anden": {
     "nombre": "Andén en tableta de concreto 40 × 40 cm",
@@ -132,7 +126,7 @@
     "albedo": "#543f36",
     "metalness": 0.55,
     "roughness": 0.4,
-    "decision": "Bronce hacia el parque, como en el render del Nivel 1 y el fotomontaje (marcos terracota oscuro)."
+    "decision": "Bronce oscuro casi negro hacia el parque, perfil delgado (3,5 cm): vitrinas de un solo vidrio con un único parante vertical, sin travesaños; ventanas en arco con parante central y 3 travesaños, como en los renders."
   },
   "carpinteria_negra": {
     "nombre": "Carpintería de aluminio negro mate",
@@ -157,18 +151,18 @@
     "nombre": "Vidrio claro templado, reflejo neutro",
     "uso": "Vitrinas y ventanas",
     "fuente": "render-fachada-parque-n1.jpeg y render-posterior.jpeg (reflejo gris neutro)",
-    "albedo": "#7b8887",
-    "opacity": 0.4,
-    "roughness": 0.03,
-    "metalness": 0.55
+    "albedo": "#b8c2c4",
+    "opacity": 0.2,
+    "roughness": 0.04,
+    "metalness": 0.2
   },
   "matera": {
-    "nombre": "Matera redonda en concreto arena",
+    "nombre": "Matera redonda tipo cuenco, concreto crema claro",
     "uso": "Materas con palmas junto a los accesos",
     "fuente": "render-fachada-parque-n1.jpeg",
     "ref": "#928363",
-    "albedo": "#b7a28c",
-    "roughness": 0.85
+    "albedo": "#d9cfc2",
+    "roughness": 0.8
   },
   "senalizacion": {
     "nombre": "senalizacion",

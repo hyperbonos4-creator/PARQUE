@@ -141,19 +141,19 @@ export function makeTextures() {
     }
   }, 1, 1);
 
+  // Warm cedar planks of the arched entry door (render (3)): 12 cm vertical boards.
   const wood = canvasTex(128, 256, (g) => {
-    g.fillStyle = "#6b4328";
+    g.fillStyle = "#9b6644";
     g.fillRect(0, 0, 128, 256);
-    for (let x = 0; x < 128; x += 14) {
-      g.fillStyle = `rgba(40,22,10,${0.08 + hash(x) * 0.18})`;
-      g.fillRect(x, 0, 7, 256);
-    }
-    for (let i = 0; i < 40; i++) {
-      g.strokeStyle = "rgba(30,16,8,0.25)";
-      g.beginPath();
-      g.moveTo(hash(i) * 128, hash(i + 2) * 256);
-      g.lineTo(hash(i + 3) * 128, hash(i + 4) * 256);
-      g.stroke();
+    for (let x = 0; x < 128; x += 13) {
+      g.fillStyle = `rgba(${120 + hash(x) * 40},${70 + hash(x + 1) * 25},40,0.35)`;
+      g.fillRect(x, 0, 13, 256);
+      for (let k = 0; k < 6; k++) {
+        g.fillStyle = `rgba(60,32,16,${0.08 + hash(x * 7 + k) * 0.12})`;
+        g.fillRect(x + 1 + hash(x + k * 3) * 10, 0, 1, 256);
+      }
+      g.fillStyle = "rgba(35,18,8,0.75)";
+      g.fillRect(x, 0, 1.2, 256);
     }
   }, 1, 1);
 

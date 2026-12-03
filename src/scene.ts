@@ -14,6 +14,7 @@ const PARK = {
   windowSpring: 2.43,
   entrySpring: 2.38,
   plinth: 0.9,
+  sill: 0.45,
   band0: 3.82,
 };
 
@@ -32,9 +33,9 @@ const pending: THREE.Object3D[] = [];
 const TILE: Record<string, number | [number, number]> = {
   // Real-world tile sizes of the generated textures (docs/materiales.json).
   stucco: 2.0,
-  brick: [1.02, 0.6],
-  brickRing: [0.255, 0.6],
-  zocalo: [1.2, 0.6],
+  brick: [1.008, 0.576],
+  brickRing: [0.252, 0.576],
+  zocalo: [1.0, 0.5],
   paver: 1.6,
   adoquin: 1.6,
   stone: 1.8,
@@ -46,7 +47,7 @@ const TILE: Record<string, number | [number, number]> = {
   grass: 5,
 };
 
-const SHADOWLESS = new Set(["glass", "water", "leaf", "leaf2", "grass", "paver", "adoquin", "asphalt", "andenTile", "glow", "sign"]);
+const SHADOWLESS = new Set(["glass", "foliage", "foliageFlower", "frond", "water", "leaf", "leaf2", "grass", "paver", "adoquin", "asphalt", "lineWhite", "andenTile", "glow", "sign"]);
 
 export function createScene(): ParqueScene {
   pending.length = 0;
@@ -60,9 +61,9 @@ export function createScene(): ParqueScene {
   };
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color("#c5d7ea");
-  scene.fog = new THREE.Fog("#d5e2ee", 70, 160);
-  scene.add(skyMesh());
+  // Background + environment: generated warm late-afternoon sky (scripts/make-sky.py), set in main.ts.
+  scene.background = new THREE.Color("#d9c6bd");
+  scene.fog = new THREE.Fog("#e2cfc4", 90, 230);
 
   buildStructure(put);
   buildParkFront(put);
@@ -97,18 +98,21 @@ export function createScene(): ParqueScene {
   guides.visible = false;
   scene.add(guides);
 
-  scene.add(new THREE.HemisphereLight(0xd7e6f5, 0x8d7356, 0.72));
-  const sun = new THREE.DirectionalLight(0xfff1dc, 2.85);
-  sun.position.set(-28, 40, -18);
+  // Lighting mood of the renders: low warm sun from the park side, soft lilac sky fill,
+  // warm bounce from the ground; lanterns and downlights add the warm glows.
+  scene.add(new THREE.HemisphereLight(0xc9d0e6, 0xb08f7c, 0.6));
+  const sun = new THREE.DirectionalLight(0xffd0b4, 2.3);
+  sun.position.set(W * 0.45 - 30, 17, D * 0.35 - 42);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
   Object.assign(sun.shadow.camera, { left: -45, right: 45, top: 45, bottom: -45, near: 2, far: 130 });
   sun.shadow.bias = -0.00025;
   sun.shadow.normalBias = 0.04;
+  sun.shadow.radius = 4;
   sun.target.position.set(W * 0.45, 1.4, D * 0.35);
   scene.add(sun, sun.target);
-  const fill = new THREE.DirectionalLight(0xd5e2f0, 0.35);
-  fill.position.set(18, 16, D + 10);
+  const fill = new THREE.DirectionalLight(0xf2d6c8, 0.45);
+  fill.position.set(W + 30, 12, -25);
   scene.add(fill);
   const [fx, fz] = geom.landmarks.fuente;
   const court = new THREE.PointLight(0xffe1c4, 1.3, 16, 1.6);
@@ -186,38 +190,115 @@ function materials(tex: TexSet, P: PBRSet): Record<string, THREE.Material> {
     asphalt: pbr(P.asfalto, 0.92, 0.8),
     concrete: pbr(P.concreto, 0.88, 0.7),
     roof: std("#e7e2da", 0.88),
-    slabEdge: std("#d8d0c4", 0.85),
+    slabEdge: std("#efe9e3", 0.85),
     wood: std("#ffffff", 0.62, { map: tex.wood }),
-    woodDark: std("#4a2f1c", 0.55),
+    woodDark: std("#5a3826", 0.55),
     // Carpintería bronce (parque) y negra (posterior), hierro de faroles: renders.
-    frame: std("#543f36", 0.4, { metalness: 0.55 }),
+    frame: std("#3d302b", 0.42, { metalness: 0.5 }),
     frameBlack: std("#2a2725", 0.5, { metalness: 0.4 }),
     metal: std("#2c2c2c", 0.4, { metalness: 0.65 }),
     shutter: std("#ffffff", 0.48, { map: tex.shutter, metalness: 0.35 }),
     sign: std("#2a2420", 0.6),
+    // Clear, reflective shop glass: the interior reads through, the sky reflects on top.
     glass: new THREE.MeshStandardMaterial({
-      color: "#7b8887",
-      roughness: 0.03,
-      metalness: 0.55,
+      color: "#b8c2c4",
+      roughness: 0.04,
+      metalness: 0.2,
+      envMapIntensity: 0.8,
       transparent: true,
-      opacity: 0.4,
+      opacity: 0.2,
       side: THREE.DoubleSide,
       depthWrite: false,
     }),
     leaf: std("#3e6844", 0.86),
+    // Alpha-card foliage (shrubs, flowering shrubs, areca fronds) like the renders' plants.
+    foliage: std("#ffffff", 0.8, { map: foliageTex("shrub"), alphaTest: 0.5, side: THREE.DoubleSide }),
+    foliageFlower: std("#ffffff", 0.8, { map: foliageTex("flower"), alphaTest: 0.5, side: THREE.DoubleSide }),
+    frond: std("#ffffff", 0.75, { map: foliageTex("frond"), alphaTest: 0.5, side: THREE.DoubleSide }),
     leaf2: std("#2f5238", 0.9),
     trunk: std("#6a5038", 0.9),
     soil: std("#5d4532", 0.95),
-    grass: std("#ffffff", 0.95, { map: tex.grass }),
+    // The renders sit the building on a plain warm-grey ground, not lawn.
+    grass: std("#b9a79b", 0.95),
     lamp: std("#1d1b19", 0.45, { metalness: 0.6 }),
-    matera: std("#b7a28c", 0.85),
+    matera: std("#d9cfc2", 0.8),
     glow: std("#ffd7ae", 0.4, { emissive: "#ffb068", emissiveIntensity: 1.3 }),
-    cloth: std("#f6f4ef", 0.8, { side: THREE.DoubleSide }),
     dark: std("#1c1e22", 0.9),
+    lineWhite: std("#e9e6df", 0.7),
     pot: std("#8d4e34", 0.8),
-    carBody: std("#e9ebee", 0.35, { metalness: 0.5 }),
-    tyre: std("#16171a", 0.85),
   };
+}
+
+/** Painted alpha cards for the plants (no image assets needed). */
+function foliageTex(kind: "shrub" | "flower" | "frond") {
+  const c = document.createElement("canvas");
+  const frond = kind === "frond";
+  c.width = frond ? 128 : 256;
+  c.height = frond ? 512 : 256;
+  const g = c.getContext("2d");
+  if (!g) throw new Error("2d");
+  let s = kind === "flower" ? 7 : 3;
+  const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+  const greens = ["#2c4a28", "#3a5a2f", "#4a6a36", "#243f22", "#56763f", "#33532c"];
+  if (frond) {
+    // areca frond: thin midrib, long narrow leaflets angled to the tip (tip at the top)
+    g.strokeStyle = "#5c7a35";
+    g.lineWidth = 4;
+    g.beginPath();
+    g.moveTo(64, 512);
+    g.lineTo(64, 6);
+    g.stroke();
+    for (let y = 500; y > 20; y -= 11) {
+      const len = 58 * Math.sin(((512 - y) / 512) * Math.PI * 0.95 + 0.15);
+      for (const side of [-1, 1]) {
+        g.fillStyle = greens[Math.floor(rnd() * greens.length)];
+        g.save();
+        g.translate(64, y);
+        g.rotate(side * (1.05 - 0.25 * rnd()));
+        g.beginPath();
+        g.ellipse(0, -len / 2, 3.2, len / 2, 0, 0, Math.PI * 2);
+        g.fill();
+        g.restore();
+      }
+    }
+  } else {
+    // shrub: a dome of small leaves, denser and darker inside, flowers on top
+    for (let i = 0; i < 900; i++) {
+      const a = rnd() * Math.PI;
+      const rr = Math.sqrt(rnd());
+      const x = 128 + Math.cos(a) * rr * 120 * (rnd() < 0.5 ? -1 : 1);
+      const y = 250 - Math.sin(a) * rr * 235;
+      const shade = 0.6 + 0.4 * (1 - y / 256);
+      g.fillStyle = greens[Math.floor(rnd() * greens.length)];
+      g.globalAlpha = 1;
+      g.filter = `brightness(${(0.75 + shade * 0.45).toFixed(2)})`;
+      g.save();
+      g.translate(x, y);
+      g.rotate(rnd() * Math.PI * 2);
+      g.beginPath();
+      g.ellipse(0, 0, 3 + rnd() * 3, 8 + rnd() * 7, 0, 0, Math.PI * 2);
+      g.fill();
+      g.restore();
+    }
+    g.filter = "none";
+    if (kind === "flower") {
+      const cols = ["#f2a6b8", "#f7f1ec", "#e56b8a", "#f4c1cc"];
+      for (let i = 0; i < 140; i++) {
+        const a = rnd() * Math.PI;
+        const rr = Math.sqrt(rnd()) * 0.95;
+        const x = 128 + Math.cos(a) * rr * 112 * (rnd() < 0.5 ? -1 : 1);
+        const y = 245 - Math.sin(a) * rr * 222;
+        g.fillStyle = cols[Math.floor(rnd() * cols.length)];
+        g.beginPath();
+        g.arc(x, y, 2.5 + rnd() * 2.5, 0, Math.PI * 2);
+        g.fill();
+      }
+    }
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
 }
 
 /** Non-indexed, flat normals, world-space box-projected UVs (tile metres per texture repeat). */
@@ -478,6 +559,7 @@ function buildStructure(put: Put) {
 
   // Pedestrian doors, open inward.
   for (const d of geom.doors) {
+    if (d.id === "acceso-parque") continue; // arched wood door: entryVestibule()
     const y = (d.y0 + d.y1) / 2;
     const inward = d.id === "acceso-parque" ? 1 : -1;
     put("frame", box(d.x0, 0.0, d.y0, d.x0 + 0.08, 2.5, d.y1));
@@ -624,7 +706,7 @@ function buildStructure(put: Put) {
   buildStair(put);
 }
 
-/** Glass shop front on a 0.15 m door-layer rectangle: base, mullions, transom, header. */
+/** Glass shop front on a 0.15 m door-layer rectangle: one glass, one mullion, header. */
 function vitrina(put: Put, f: { x0: number; y0: number; x1: number; y1: number; axis: string }) {
   const along = f.axis === "x";
   const a0 = along ? f.x0 : f.y0;
@@ -635,198 +717,374 @@ function vitrina(put: Put, f: { x0: number; y0: number; x1: number; y1: number; 
   const B = (u0: number, h0: number, v0: number, u1: number, h1: number, v1: number) =>
     along ? box(u0, h0, v0, u1, h1, v1) : box(v0, h0, u0, v1, h1, u1);
   const head = 2.95;
-  put("frame", B(a0, 0.03, b0, a1, 0.16, b1));
-  put("glass", B(a0 + 0.02, 0.16, mid - 0.012, a1 - 0.02, head - 0.06, mid + 0.012));
-  put("frame", B(a0, head - 0.06, b0, a1, head, b1));
+  const F = 0.035;
+  // Same language as the park shop fronts: one glass, thin dark frame, one vertical mullion.
+  put("frame", B(a0, 0.03, mid - 0.03, a1, 0.1, mid + 0.03));
+  put("glass", B(a0 + F, 0.1, mid - 0.008, a1 - F, head - F, mid + 0.008));
+  put("frame", B(a0, head - F, mid - 0.03, a1, head, mid + 0.03));
+  put("frame", B(a0, 0.03, mid - 0.03, a0 + F, head, mid + 0.03));
+  put("frame", B(a1 - F, 0.03, mid - 0.03, a1, head, mid + 0.03));
   put("stucco", B(a0, head, b0, a1, SOFFIT, b1));
-  const n = Math.max(1, Math.round((a1 - a0) / 1.4));
-  for (let i = 0; i <= n; i++) {
-    const u = a0 + ((a1 - a0) * i) / n;
-    put("frame", B(Math.max(a0, u - 0.03), 0.16, b0 + 0.02, Math.min(a1, u + 0.03), head - 0.06, b1 - 0.02));
+  if (a1 - a0 > 1.6) {
+    const u = (a0 + a1) / 2;
+    put("frame", B(u - 0.02, 0.1, mid - 0.03, u + 0.02, head, mid + 0.03));
   }
-  put("frame", B(a0, 2.2, b0 + 0.03, a1, 2.24, b1 - 0.03));
 }
 
-/** Park front (y = 0): arched windows, shop fronts with sign band, arched entry; brick dressing. */
+/**
+ * Park front (y = 0) after the N1 renders (WhatsApp 1.40.57 (2), (3), (6)): smooth cream
+ * stucco, shop fronts as one tall glass with a single vertical mullion on a brick sill with
+ * two steps, arched windows with a soldier brick ring and a thin dark grid, the open entry
+ * arch with a recessed vestibule and a solid wood arched door, laja base on the piers,
+ * black coach lanterns, the white soffit of the N2 slab with downlights, the brick band at
+ * the N2 floor line and two balconies (massing hint), low brick planters and cream bowls.
+ */
 function buildParkFront(put: Put) {
-  const fronts = geom.fronts.filter((f) => f.edge === "park");
   const ops = geom.parkOpenings;
   const frontWalls = geom.walls.filter((w) => Math.min(...w.map((p) => p[1])) < 0.2 && Math.max(...w.map((p) => p[1])) < 1.0);
   const X0 = Math.min(...frontWalls.map((w) => Math.min(...w.map((p) => p[0]))));
   const X1 = Math.max(...frontWalls.map((w) => Math.max(...w.map((p) => p[0]))));
   const faceY = 0; // outer face of the front walls
+  const RING = 0.13; // arch rings: one tolete header (12 cm + junta) on edge, radial
 
   for (const op of ops) {
-    const cx = (op.x0 + op.x1) / 2;
     if (op.kind === "store") {
-      // Header above the shop front, sign band (faja de aviso) under it.
       put("stucco", box(op.x0, PARK.storeHead, 0, op.x1, SLAB, 0.15));
-      for (const f of fronts.filter((q) => q.x0 >= op.x0 - 0.05 && q.x1 <= op.x1 + 0.05)) {
-        storefront(put, f.x0, f.x1);
-      }
+      vitrina2(put, op.x0, op.x1, op.x0 > 18 ? 1.0 : 0.35);
     } else {
       const spring = op.kind === "entry" ? PARK.entrySpring : PARK.windowSpring;
       put("stucco", extrudeZ(spandrel(op.x0, op.x1, spring, SLAB), 0, 0.15));
-      // Ring of one tolete length (24.5 cm + junta) set as a soldier course (render N1).
-      brickRing(put, op.x0, op.x1, spring, 0.255, faceY - 0.06, faceY + 0.01);
+      // Soldier ring around the arch AND down both jambs to the base (renders).
+      const base = op.kind === "window" && op.x0 < 15 ? PARK.sill : 0.0;
+      brickRing(put, op.x0, op.x1, spring, RING, faceY - 0.035, faceY + 0.01, base);
+      if (base > 0) put("zocalo", box(op.x0, 0, faceY - 0.03, op.x1, base - 0.04, 0.15));
       if (op.kind === "window") {
-        archWindow(put, op.x0, op.x1, spring);
+        archWindow(put, op.x0, op.x1, spring, base);
       } else {
-        fanlight(put, op.x0, op.x1, spring);
-        // Zaguán to the inner door (plan: rampa 0–1.75 m).
-        put("stone", box(op.x0, 0.0, 0.0, op.x1, 0.04, 1.75));
-        put("lamp", box(cx - 0.12, SOFFIT - 0.06, 0.8, cx + 0.12, SOFFIT, 1.0));
-        put("glow", box(cx - 0.09, SOFFIT - 0.1, 0.83, cx + 0.09, SOFFIT - 0.06, 0.97));
+        entryVestibule(put, op.x0, op.x1, spring);
       }
     }
   }
 
-  // Zócalo of rustic clay veneer on the wall piers between openings (render N1). No pilasters:
-  // the renders keep the corners in plain stucco.
+  // Piers between openings: laja base to 0.90 m (render, both sides of the arched windows).
   const piers: Array<[number, number]> = [];
   let cur = X0;
   for (const op of [...ops].sort((a, b) => a.x0 - b.x0)) {
-    if (op.x0 - cur > 0.05) piers.push([cur, op.x0]);
-    cur = op.x1;
+    if (op.x0 - RING - cur > 0.05) piers.push([cur, op.x0 - (op.kind === "store" ? 0 : RING)]);
+    cur = op.x1 + (op.kind === "store" ? 0 : RING);
   }
   if (X1 - cur > 0.05) piers.push([cur, X1]);
-  for (const [a, b] of piers) {
-    put("zocalo", box(a, 0, faceY - 0.04, b, PARK.plinth, faceY + 0.01));
-    put("brick", box(a - 0.005, PARK.plinth, faceY - 0.055, b + 0.005, PARK.plinth + 0.075, faceY + 0.01));
-  }
-  // Brick band at the slab, the base of the balconies above (not modelled), as in the render.
-  put("brick", box(X0 - 0.06, PARK.band0, faceY - 0.1, X1 + 0.06, SLAB, faceY + 0.02));
-  put("slabEdge", box(X0 - 0.16, SLAB, faceY - 0.2, X1 + 0.16, SLAB + 0.1, faceY + 0.4));
+  for (const [a, b] of piers) put("zocalo", box(a, 0, faceY - 0.03, b, PARK.plinth, faceY + 0.01));
 
-  // Colonial wall lanterns on the piers between openings (elevation AR_06).
-  for (const [a, b] of piers) {
-    if (b - a > 1.0 || a <= X0 + 0.01 || b >= X1 - 0.01) continue;
-    wallLantern(put, (a + b) / 2, 2.25, faceY);
+  // N2 slab: white soffit cantilevering 0.75 m over the shop fronts, downlights washing the
+  // wall; brick band at the N2 floor line; stucco N2 wall stub (massing hint, not designed).
+  const OVER = 0.75;
+  put("slabEdge", box(X0 - 0.05, SLAB - 0.3, faceY - OVER, X1 + 0.05, SLAB + 0.02, faceY));
+  put("brick", box(X0 - 0.02, SLAB + 0.02, faceY - 0.06, X1 + 0.02, SLAB + 0.36, faceY + 0.02));
+  put("stucco", box(X0, SLAB + 0.36, faceY, X1, SLAB + 2.62, faceY + 0.2));
+  put("slabEdge", box(X0 - 0.05, SLAB + 2.62, faceY - 0.5, X1 + 0.05, SLAB + 2.9, faceY + 0.2));
+  put("brick", box(X0 - 0.02, SLAB + 2.9, faceY - 0.06, X1 + 0.02, SLAB + 3.2, faceY + 0.02));
+  put("stucco", box(X0, SLAB + 3.2, faceY, X1, SLAB + 3.6, faceY + 0.2));
+  const lights: Array<[number, number]> = [];
+  for (const op of ops) {
+    const cx = (op.x0 + op.x1) / 2;
+    if (op.kind === "store") {
+      lights.push([op.x0 + 0.6, faceY - 0.35], [op.x1 - 0.6, faceY - 0.35]);
+    } else lights.push([cx, faceY - 0.35]);
+  }
+  for (const [x, z] of lights) downlight(put, x, SLAB - 0.3, z);
+
+  // N2 balconies (massing hint after render (3)): a big one over the first shop, a medium one
+  // over the second and a small one over the arched door; brick fascia and turned wood rail.
+  const st = ops.filter((o) => o.kind === "store").sort((p, q) => p.x0 - q.x0);
+  const rw = ops.filter((o) => o.kind === "window").sort((p, q) => p.x0 - q.x0)[1];
+  const balconies: Array<[number, number, number]> = [];
+  if (st[0]) balconies.push([st[0].x0 + 0.35, st[0].x1 - 0.35, 1.1]);
+  if (st[1]) {
+    const m = (st[1].x0 + st[1].x1) / 2;
+    balconies.push([m - 1.15, m + 1.15, 0.95]);
+  }
+  if (rw) balconies.push([rw.x0 - 0.2, rw.x1 + 0.2, 0.85]);
+  for (const [a, b, depth] of balconies) {
+    const out = faceY - depth;
+    // slab with a 0.40 m brick fascia (front and returns), white soffit underneath
+    put("brick", box(a, SLAB - 0.3, out, b, SLAB + 0.3, out + 0.12));
+    put("brick", box(a, SLAB - 0.3, out, a + 0.12, SLAB + 0.3, faceY - OVER));
+    put("brick", box(b - 0.12, SLAB - 0.3, out, b, SLAB + 0.3, faceY - OVER));
+    put("slabEdge", box(a, SLAB - 0.32, out, b, SLAB - 0.3, faceY - OVER));
+    put("slabEdge", box(a + 0.12, SLAB + 0.25, out + 0.12, b - 0.12, SLAB + 0.3, faceY));
+    downlight(put, (a + b) / 2, SLAB - 0.32, out + 0.25);
+    woodRail(put, a + 0.04, b - 0.04, out + 0.05, SLAB + 0.3);
+    const wx0 = a + Math.min(0.6, (b - a) * 0.18);
+    const wx1 = b - Math.min(0.6, (b - a) * 0.18);
+    put("brick", box(wx0 - 0.12, SLAB + 0.3, faceY - 0.03, wx1 + 0.12, SLAB + 2.45, faceY + 0.01));
+    put("glass", box(wx0, SLAB + 0.3, faceY - 0.05, wx1, SLAB + 2.3, faceY - 0.035));
+    put("frame", box(wx0, SLAB + 0.3, faceY - 0.07, wx1, SLAB + 0.34, faceY - 0.03));
+    put("frame", box(wx0, SLAB + 2.3, faceY - 0.07, wx1, SLAB + 2.36, faceY - 0.03));
+    for (const xm of wx1 - wx0 > 1.4 ? [wx0, (wx0 + wx1) / 2, wx1] : [wx0, wx1]) put("frame", box(xm - 0.025, SLAB + 0.3, faceY - 0.07, xm + 0.025, SLAB + 2.36, faceY - 0.03));
+    put("frame", box(wx0, SLAB + 1.55, faceY - 0.065, wx1, SLAB + 1.58, faceY - 0.035));
+    woodRailSide(put, a + 0.05, out + 0.05, faceY - 0.05, SLAB + 0.3);
+    woodRailSide(put, b - 0.05, out + 0.05, faceY - 0.05, SLAB + 0.3);
   }
 
-  // Brick planters in front of the shop fronts (render / fotomontaje).
-  for (const op of ops.filter((o) => o.kind === "store")) {
-    const a = op.x0 + 0.25;
-    const b = op.x1 - 0.25;
-    put("brick", box(a, 0.0, -0.95, b, 0.5, -0.3));
-    put("soil", box(a + 0.08, 0.5, -0.87, b - 0.08, 0.54, -0.38));
-    const n = Math.max(3, Math.round((b - a) / 0.55));
-    for (let i = 0; i < n; i++) {
-      const x = a + 0.3 + ((b - a - 0.6) * i) / Math.max(1, n - 1);
-      const s = 0.26 + 0.08 * Math.abs(Math.sin(i * 2.7));
-      const geo = new THREE.IcosahedronGeometry(s, 1);
-      geo.scale(1, 0.85, 0.9);
-      geo.translate(x, 0.62 + s * 0.6, -0.62);
-      put(i % 2 ? "leaf" : "leaf2", geo);
-    }
-  }
-
-  // Round sand-coloured planters with palms beside the entry arch (render N1).
+  // Coach lanterns: either side of the entry arch, outer side of each arched window, and on
+  // the narrow pier at the right of the first shop (renders (2) and (3)).
   const entry = ops.find((o) => o.kind === "entry");
-  if (entry) for (const x of [entry.x0 - 0.42, entry.x1 + 0.42]) pottedPalm(put, x, -0.5);
+  const wins = ops.filter((o) => o.kind === "window").sort((a, b) => a.x0 - b.x0);
+  const lanternX: number[] = [];
+  if (entry) lanternX.push(entry.x0 - RING - 0.22, entry.x1 + RING + 0.22);
+  if (wins[0]) lanternX.push(wins[0].x1 + RING + 0.18);
+  if (wins[1]) lanternX.push(wins[1].x0 - RING - 0.18);
+  for (const x of lanternX) wallLantern(put, x, 2.45, faceY);
 
-  // Shop-number plates on the narrow pier beside each shop front, under the lantern.
+  // Shop-number plates beside each shop front.
   const stores = ops.filter((o) => o.kind === "store").sort((a, b) => a.x0 - b.x0);
+  const plateX = [
+    stores[0] && wins[0] ? (wins[0].x1 + RING + stores[0].x0) / 2 : null,
+    stores[1] && wins[1] ? (stores[1].x1 + wins[1].x0 - RING) / 2 : null,
+  ];
   ["101", "102"].forEach((id, i) => {
-    if (stores[i]) pending.push(numberPlate(id, i ? stores[i].x1 + 0.25 : stores[i].x0 - 0.25, 1.55, faceY - 0.062));
+    const x = plateX[i];
+    if (x !== null) pending.push(numberPlate(id, x, 1.45, faceY - 0.035));
   });
 
-  // Andén (1.81 m to the VIAS line), sardinel, then the adoquín of the park street.
+  // Andén at +0.03 (1.81 m to the VIAS line) ending in a brick-faced plinth with a cream
+  // coping, then the dark asphalt of the park street with a brick gutter line (render (3)).
   const andenY = -1.81;
   put("andenTile", box(X0 - 0.3, -0.1, andenY, X1 + 2.2, 0.03, faceY));
-  put("concrete", box(X0 - 0.3, -0.16, andenY - 0.16, X1 + 2.2, 0.04, andenY));
+  put("brick", box(X0 - 0.3, -0.4, andenY - 0.12, X1 + 2.2, -0.02, andenY));
+  put("concrete", box(X0 - 0.3, -0.02, andenY - 0.14, X1 + 2.2, 0.04, andenY + 0.06));
+
+  // Low brick planters at the sides of the shop fronts and under the left arched window;
+  // cream bowls with palms flanking the entry and the arched door (renders).
+  if (wins[0]) brickPlanter(put, X0 + 0.15, wins[0].x1 + RING + 0.05, -0.95, faceY - 0.05, true);
+  if (stores[1]) brickPlanter(put, stores[1].x0 + 0.05, stores[1].x0 + 0.85, -0.85, faceY - 0.05, true);
+  if (stores[1]) brickPlanter(put, stores[1].x1 - 0.85, stores[1].x1 - 0.05, -0.85, faceY - 0.05, true);
+  if (entry) for (const x of [entry.x0 - RING - 0.45, entry.x1 + RING + 0.45]) pottedPalm(put, x, -0.55);
+  if (wins[1]) pottedPalm(put, wins[1].x0 - RING - 0.55, -0.6);
 }
 
-function pottedPalm(put: Put, x: number, z: number) {
-  const pot = new THREE.CylinderGeometry(0.3, 0.24, 0.5, 20);
-  pot.translate(x, 0.28, z);
-  put("matera", pot);
-  const rim = new THREE.TorusGeometry(0.29, 0.03, 6, 20);
-  rim.rotateX(Math.PI / 2);
-  rim.translate(x, 0.53, z);
-  put("matera", rim);
-  put("soil", new THREE.CylinderGeometry(0.27, 0.27, 0.02, 16).translate(x, 0.5, z));
-  for (let i = 0; i < 9; i++) {
-    const a = (i / 9) * Math.PI * 2 + 0.3;
-    const len = 0.55 + 0.15 * Math.sin(i * 2.3);
-    const frond = new THREE.IcosahedronGeometry(0.5, 0);
-    frond.scale(0.07, 0.03, len);
-    frond.translate(0, 0, len * 0.9);
-    frond.rotateX(-0.75 - 0.25 * Math.cos(i * 1.7));
-    frond.rotateY(a);
-    frond.translate(x, 0.75 + 0.08 * Math.sin(i), z);
-    put(i % 2 ? "leaf" : "leaf2", frond);
+/** Recessed downlight: white disc in the soffit plus a warm spot washing the wall. */
+function downlight(put: Put, x: number, y: number, z: number) {
+  const disc = new THREE.CylinderGeometry(0.06, 0.06, 0.02, 16);
+  disc.translate(x, y - 0.005, z);
+  put("glow", disc);
+  const spot = new THREE.SpotLight(0xffc690, 3.2, 5.5, 0.62, 0.7, 1.6);
+  spot.position.set(x, y - 0.03, z);
+  spot.target.position.set(x, 0.2, z + 0.5);
+  spot.name = "accent";
+  pending.push(spot, spot.target);
+}
+
+/** Turned-wood balcony railing (render): posts, handrail, base rail and balusters. */
+function woodRail(put: Put, a: number, b: number, z: number, y: number) {
+  put("woodDark", box(a, y + 0.98, z - 0.04, b, y + 1.06, z + 0.06));
+  put("woodDark", box(a, y + 0.06, z - 0.025, b, y + 0.12, z + 0.045));
+  for (let x = a + 0.05; x < b - 0.02; x += 0.13) {
+    const bal = new THREE.CylinderGeometry(0.022, 0.03, 0.86, 8);
+    bal.translate(x, y + 0.55, z + 0.01);
+    put("woodDark", bal);
   }
-  put("trunk", new THREE.CylinderGeometry(0.03, 0.04, 0.3, 6).translate(x, 0.65, z));
+  for (const x of [a + 0.04, b - 0.04]) put("woodDark", box(x - 0.045, y, z - 0.045, x + 0.045, y + 1.08, z + 0.065));
 }
 
-function storefront(put: Put, x0: number, x1: number) {
+function woodRailSide(put: Put, x: number, z0: number, z1: number, y: number) {
+  put("woodDark", box(x - 0.045, y + 0.98, z0, x + 0.045, y + 1.06, z1));
+  put("woodDark", box(x - 0.03, y + 0.06, z0, x + 0.03, y + 0.12, z1));
+  for (let z = z0 + 0.13; z < z1 - 0.05; z += 0.13) {
+    put("woodDark", new THREE.CylinderGeometry(0.022, 0.03, 0.86, 8).translate(x, y + 0.55, z));
+  }
+}
+
+/** One tall glass on a brick sill with a cream coping, a single vertical mullion, two steps. */
+function vitrina2(put: Put, x0: number, x1: number, inset: number) {
   const y = 0.075;
-  const H = PARK.storeHead;
-  const T = PARK.transom;
-  put("frame", box(x0, 0, y - 0.06, x1, 0.12, y + 0.06));
-  put("glass", box(x0 + 0.04, 0.12, y - 0.012, x1 - 0.04, T - 0.04, y + 0.012));
-  put("frame", box(x0, T - 0.05, y - 0.06, x1, T + 0.03, y + 0.06));
-  put("frame", box(x0, 0, y - 0.06, x0 + 0.07, H, y + 0.06));
-  put("frame", box(x1 - 0.07, 0, y - 0.06, x1, H, y + 0.06));
-  put("frame", box(x0, H - 0.06, y - 0.06, x1, H, y + 0.06));
-  const n = Math.max(1, Math.round((x1 - x0) / 2.1));
-  for (let i = 1; i < n; i++) {
-    const u = x0 + ((x1 - x0) * i) / n;
-    put("frame", box(u - 0.035, 0.12, y - 0.05, u + 0.035, T, y + 0.05));
-  }
-  // Transom glazed to the head, as in the render (the sign goes on the glass, not in a box).
-  put("glass", box(x0 + 0.04, T + 0.03, y - 0.012, x1 - 0.04, H - 0.06, y + 0.012));
-  for (let i = 1; i < n; i++) {
-    const u = x0 + ((x1 - x0) * i) / n;
-    put("frame", box(u - 0.03, T, y - 0.04, u + 0.03, H - 0.06, y + 0.04));
+  const H = PARK.storeHead - 0.3;
+  const S = PARK.sill;
+  const F = 0.035; // frame face width
+  put("brick", box(x0, 0, -0.03, x1, S - 0.04, 0.15));
+  put("concrete", box(x0, S - 0.04, -0.06, x1, S, 0.15));
+  put("stucco", box(x0, H, 0, x1, PARK.storeHead, 0.15));
+  put("glass", box(x0 + F, S, y - 0.008, x1 - F, H - F, y + 0.008));
+  put("frame", box(x0, S, y - 0.03, x0 + F, H, y + 0.03));
+  put("frame", box(x1 - F, S, y - 0.03, x1, H, y + 0.03));
+  put("frame", box(x0, S, y - 0.03, x1, S + F, y + 0.03));
+  put("frame", box(x0, H - F, y - 0.03, x1, H, y + 0.03));
+  const m = x0 + (x1 - x0) * 0.56;
+  put("frame", box(m - 0.02, S, y - 0.03, m + 0.02, H, y + 0.03));
+  // Two steps up to the sill, cream treads on brick risers (render (3)).
+  const a = x0 + inset;
+  const b = x1 - inset;
+  for (const [h, d] of [[0.15, 0.62], [0.3, 0.31]] as const) {
+    put("brick", box(a, 0.0, -d, b, h - 0.03, -0.03));
+    put("concrete", box(a - 0.02, h - 0.03, -d - 0.02, b + 0.02, h, -0.03));
   }
 }
 
-function archWindow(put: Put, x0: number, x1: number, spring: number) {
+/** Open entry arch: vestibule to the inner door, solid wood arched door (render (3)). */
+function entryVestibule(put: Put, x0: number, x1: number, spring: number) {
+  const cx = (x0 + x1) / 2;
+  const back = 1.75;
+  put("concrete", box(x0, 0.0, -0.02, x1, 0.045, back));
+  // Inner wall with an arched opening of the same width, leaves open against the jambs.
+  put("stucco", extrudeZ(spandrel(x0, x1, spring, SOFFIT), back, back + 0.15));
+  put("wood", extrudeZ(archSurround(x0 + 0.02, x1 - 0.02, spring, 0.08, 0.0), back - 0.02, back + 0.05, 20));
+  const leaf = (x1 - x0 - 0.2) / 2;
+  const r = (x1 - x0) / 2 - 0.1;
+  for (const side of [-1, 1]) {
+    // Solid plank leaves with a quarter-arch head, swung open against the vestibule walls.
+    const k = -side; // left leaf grows +x from its hinge, right leaf grows -x
+    const sh = new THREE.Shape();
+    sh.moveTo(0, 0.02);
+    sh.lineTo(k * leaf, 0.02);
+    sh.lineTo(k * leaf, spring);
+    for (let i = 0; i <= 10; i++) {
+      const t = (i / 10) * (Math.PI / 2);
+      sh.lineTo(k * (leaf - r + r * Math.cos(t)), spring + r * Math.sin(t));
+    }
+    sh.lineTo(0, spring + r * 0.98);
+    sh.lineTo(0, 0.02);
+    const geo = extrudeZ(sh, -0.025, 0.025, 10);
+    geo.rotateY(-side * Math.PI / 2);
+    geo.translate(side < 0 ? x0 + 0.06 : x1 - 0.06, 0, back - 0.05);
+    put("wood", geo);
+  }
+  put("lamp", box(cx - 0.12, SOFFIT - 0.05, 0.8, cx + 0.12, SOFFIT, 1.0));
+  put("glow", box(cx - 0.09, SOFFIT - 0.09, 0.83, cx + 0.09, SOFFIT - 0.05, 0.97));
+}
+
+/** Low brick planter with a cream coping, filled with shrubs (flowering ones in front). */
+function brickPlanter(put: Put, x0: number, x1: number, z0: number, z1: number, flowers: boolean) {
+  put("brick", box(x0, 0.0, z0, x1, 0.4, z1));
+  put("concrete", box(x0 - 0.02, 0.4, z0 - 0.02, x1 + 0.02, 0.44, z1 + 0.02));
+  put("soil", box(x0 + 0.08, 0.44, z0 + 0.08, x1 - 0.08, 0.45, z1 - 0.08));
+  const n = Math.max(2, Math.round((x1 - x0) / 0.42));
+  for (let i = 0; i < n; i++) {
+    const x = x0 + 0.2 + ((x1 - x0 - 0.4) * (i + 0.5)) / n;
+    const z = (z0 + z1) / 2 + 0.08 * Math.sin(i * 2.1);
+    shrub(put, x, z, 0.44, 0.27, 0.5 + 0.12 * Math.abs(Math.sin(i * 1.7)), flowers && i % 2 === 0, i * 13 + Math.round(x * 10));
+  }
+}
+
+/** Shrub of crossed alpha cards. */
+function shrub(put: Put, x: number, z: number, y0: number, r: number, h: number, flowers: boolean, seed: number) {
+  let s = seed * 9301 + 49297;
+  const rnd = () => ((s = (s * 9301 + 49297) % 233280) / 233280);
+  const cards = 9;
+  for (let i = 0; i < cards; i++) {
+    const w = r * (1.5 + 0.6 * rnd());
+    const hh = h * (0.75 + 0.35 * rnd());
+    const g = new THREE.PlaneGeometry(w, hh);
+    g.translate(0, hh / 2, 0);
+    g.rotateX((rnd() - 0.5) * 0.5);
+    g.rotateY((i / cards) * Math.PI + rnd() * 0.4);
+    g.translate(x + (rnd() - 0.5) * r * 0.6, y0 - 0.03, z + (rnd() - 0.5) * r * 0.6);
+    g.userData.uvDone = true;
+    put(flowers && i % 3 === 0 ? "foliageFlower" : "foliage", g);
+  }
+}
+
+/** Cream round bowl (render) with an areca palm of bent frond cards. */
+function pottedPalm(put: Put, x: number, z: number) {
+  const prof = [
+    [0.0, 0.0], [0.2, 0.0], [0.28, 0.05], [0.34, 0.16], [0.36, 0.3], [0.37, 0.34], [0.33, 0.34],
+  ].map(([a, b]) => new THREE.Vector2(a, b));
+  const pot = new THREE.LatheGeometry(prof, 28);
+  pot.translate(x, 0.04, z);
+  put("matera", pot);
+  put("soil", new THREE.CylinderGeometry(0.33, 0.33, 0.02, 20).translate(x, 0.35, z));
+  shrub(put, x, z, 0.36, 0.25, 0.32, false, Math.round(x * 31));
+  const fronds = 14;
+  for (let i = 0; i < fronds; i++) {
+    const a = (i / fronds) * Math.PI * 2 + 0.4 * Math.sin(i * 3.7);
+    const L = 0.7 + 0.35 * Math.abs(Math.sin(i * 2.3));
+    const e0 = 1.05 + 0.35 * Math.cos(i * 1.9);
+    const g = new THREE.PlaneGeometry(0.3, L, 1, 8);
+    const p = g.attributes.position as THREE.BufferAttribute;
+    for (let k = 0; k < p.count; k++) {
+      const lx = p.getX(k);
+      const s = p.getY(k) + L / 2; // 0..L along the frond
+      const th = e0 - 1.5 * (s / L) * (s / L);
+      // integrate the bent spine
+      let yy = 0;
+      let zz = 0;
+      const steps = 8;
+      for (let q = 0; q < steps; q++) {
+        const sq = (s * (q + 0.5)) / steps;
+        const t = e0 - 1.5 * (sq / L) * (sq / L);
+        yy += Math.sin(t) * (s / steps);
+        zz += Math.cos(t) * (s / steps);
+      }
+      void th;
+      p.setXYZ(k, lx * (1 - 0.4 * (s / L)), yy, zz);
+    }
+    g.rotateY(a);
+    g.translate(x, 0.5, z);
+    g.userData.uvDone = true;
+    put("frond", g);
+  }
+  put("trunk", new THREE.CylinderGeometry(0.025, 0.035, 0.25, 6).translate(x, 0.45, z));
+}
+
+/** Arched window / door: thin dark frame, one vertical mullion, horizontal muntins. */
+function archWindow(put: Put, x0: number, x1: number, spring: number, base = 0) {
   const y0 = 0.05;
-  const y1 = 0.1;
-  put("glass", extrudeZ(archShape(x0 + 0.04, x1 - 0.04, 0.06, spring), y0 + 0.012, y1 - 0.012, 20));
-  // Outer frame as a thin arch surround inside the opening.
-  put("frame", extrudeZ(archSurround(x0 + 0.06, x1 - 0.06, spring, 0.06, 0.0), y0, y1, 20));
+  const y1 = 0.09;
+  const F = 0.045;
+  const r = (x1 - x0) / 2 - F;
   const cx = (x0 + x1) / 2;
-  const r = (x1 - x0) / 2 - 0.06;
-  put("frame", box(cx - 0.02, 0.0, y0, cx + 0.02, spring + r, y1));
-  for (let h = 0.6; h < spring; h += 0.6) put("frame", box(x0 + 0.06, h - 0.02, y0, x1 - 0.06, h + 0.02, y1));
-  put("frame", box(x0 + 0.06, spring - 0.02, y0, x1 - 0.06, spring + 0.02, y1));
-}
-
-function fanlight(put: Put, x0: number, x1: number, spring: number) {
-  const r = (x1 - x0) / 2;
-  const cx = (x0 + x1) / 2;
-  const fan = new THREE.Shape();
-  fan.moveTo(x0, spring);
-  fan.lineTo(x1, spring);
-  fan.absarc(cx, spring, r, 0, Math.PI, false);
-  put("glass", extrudeZ(fan, 0.065, 0.085, 22));
-  put("frame", box(x0, spring - 0.06, 0.04, x1, spring + 0.02, 0.11));
-  for (const a of [Math.PI / 4, Math.PI / 2, (3 * Math.PI) / 4]) {
-    const geo = box(-0.02, 0, 0.04, 0.02, r, 0.11);
-    geo.rotateZ(a - Math.PI / 2);
-    geo.translate(cx, spring, 0);
-    put("frame", geo);
+  put("glass", extrudeZ(archShape(x0 + 0.02, x1 - 0.02, base, spring), y0 + 0.012, y1 - 0.012, 22));
+  put("frame", extrudeZ(archSurround(x0 + F, x1 - F, spring, F, base), y0, y1, 22));
+  put("frame", box(x0, base, y0, x1, base + F, y1));
+  put("frame", box(cx - 0.018, base, y0 + 0.005, cx + 0.018, spring + r, y1 - 0.005));
+  const rows = Math.max(3, Math.round((spring - base) / 0.65));
+  for (let i = 1; i <= rows; i++) {
+    const h = base + ((spring - base) * i) / rows;
+    put("frame", box(x0 + F, h - 0.016, y0 + 0.005, x1 - F, h + 0.016, y1 - 0.005));
   }
+  if (base > 0) put("concrete", box(x0 - 0.13, base - 0.04, -0.06, x1 + 0.13, base, 0.15));
 }
 
-/** Colonial wall lantern; dir = -1 sticks out towards -z (park), +1 towards +z (rear). */
+/**
+ * Black coach lantern (renders): wall plate, scrolled arm, tapered four-pane body glowing
+ * warm, pyramid roof with finial, drip bottom. dir = -1 sticks out towards -z (park).
+ */
 function wallLantern(put: Put, x: number, y: number, face: number, dir = -1) {
-  const Z = (k: number) => face - dir * k;
-  put("lamp", box(x - 0.05, y + 0.25, Z(-0.2), x + 0.05, y + 0.3, Z(0)));
-  put("lamp", box(x - 0.13, y - 0.05, Z(-0.32), x + 0.13, y, Z(-0.08)));
-  put("lamp", box(x - 0.1, y + 0.32, Z(-0.29), x + 0.1, y + 0.37, Z(-0.11)));
-  const cone = new THREE.ConeGeometry(0.15, 0.14, 4);
-  cone.rotateY(Math.PI / 4);
-  cone.translate(x, y + 0.44, Z(-0.2));
-  put("lamp", cone);
-  put("glow", box(x - 0.08, y, Z(-0.27), x + 0.08, y + 0.32, Z(-0.13)));
-  for (const [dx, dz] of [[-0.1, -0.29], [0.1, -0.29], [-0.1, -0.11], [0.1, -0.11]]) {
-    put("lamp", box(x + dx - 0.012, y, Z(dz) - 0.012, x + dx + 0.012, y + 0.33, Z(dz) + 0.012));
+  const Z = (k: number) => face - dir * k; // k < 0: away from the wall
+  put("lamp", box(x - 0.045, y - 0.12, Z(-0.02), x + 0.045, y + 0.16, Z(0)));
+  put("lamp", box(x - 0.015, y + 0.1, Z(-0.2), x + 0.015, y + 0.13, Z(-0.02)));
+  const scroll = new THREE.TorusGeometry(0.05, 0.008, 4, 12, Math.PI);
+  scroll.rotateY(Math.PI / 2);
+  scroll.translate(x, y + 0.06, Z(-0.08));
+  put("lamp", scroll);
+  const cx = Z(-0.2);
+  // body: frustum (wider at the top) with corner posts, glass glowing
+  const body = new THREE.CylinderGeometry(0.085, 0.065, 0.26, 4, 1, true);
+  body.rotateY(Math.PI / 4);
+  body.translate(x, y - 0.05, cx);
+  put("glow", body);
+  for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+    const post = new THREE.CylinderGeometry(0.007, 0.007, 0.27, 4);
+    post.rotateZ(dx * -0.075);
+    post.rotateX(dz * 0.075);
+    post.translate(x + dx * 0.054, y - 0.05, cx + dz * 0.054);
+    put("lamp", post);
   }
+  put("lamp", box(x - 0.07, y + 0.08, cx - 0.07, x + 0.07, y + 0.1, cx + 0.07));
+  const roof = new THREE.ConeGeometry(0.11, 0.12, 4);
+  roof.rotateY(Math.PI / 4);
+  roof.translate(x, y + 0.16, cx);
+  put("lamp", roof);
+  put("lamp", new THREE.SphereGeometry(0.018, 8, 6).translate(x, y + 0.235, cx));
+  const bottom = new THREE.ConeGeometry(0.06, 0.07, 4);
+  bottom.rotateX(Math.PI);
+  bottom.rotateY(Math.PI / 4);
+  bottom.translate(x, y - 0.215, cx);
+  put("lamp", bottom);
+  const light = new THREE.PointLight(0xffb36b, 1.4, 3.2, 1.8);
+  light.position.set(x, y - 0.05, cx);
+  light.name = "accent";
+  pending.push(light);
 }
 
 /**
@@ -916,12 +1174,16 @@ function buildRearFront(put: Put) {
     // Brick planter at the foot of the railing, with hanging plants (render).
     put("brick", box(a, 0.0, railY - 0.5, b, 0.42, railY - 0.06));
     put("soil", box(a + 0.06, 0.42, railY - 0.44, b - 0.06, 0.45, railY - 0.12));
-    for (let x = a + 0.3; x < b - 0.2; x += 0.55) {
-      const sz = 0.18 + 0.06 * Math.abs(Math.sin(x * 3.1));
-      const geo = new THREE.IcosahedronGeometry(sz, 1);
-      geo.scale(1.2, 0.8, 0.9);
-      geo.translate(x, 0.5 + sz * 0.4, railY - 0.28);
-      put(Math.sin(x * 7) > 0 ? "leaf" : "leaf2", geo);
+    for (let x = a + 0.3; x < b - 0.2; x += 0.5) {
+      shrub(put, x, railY - 0.28, 0.44, 0.22, 0.38, false, Math.round(x * 17));
+      // trailing plants spilling over the railing (render-posterior)
+      if (Math.round(x * 2) % 3 === 0) {
+        const g = new THREE.PlaneGeometry(0.26, 0.9);
+        g.rotateX(Math.PI);
+        g.translate(x, 0.0, railY + 0.03);
+        g.userData.uvDone = true;
+        put("frond", g);
+      }
     }
   }
 }
@@ -1006,54 +1268,21 @@ function buildDressing(put: Put) {
   put("wood", box(12.01, 0.03, 21.64, 13.71, 0.09, 26.63));
   put("pot", box(10.95, 0.03, 21.4, 11.45, 0.5, 26.9));
   put("soil", box(11.0, 0.5, 21.45, 11.4, 0.54, 26.85));
-  for (let z = 21.7; z < 26.8; z += 0.55) {
-    const g = new THREE.IcosahedronGeometry(0.3 + 0.06 * Math.sin(z * 3), 1);
-    g.translate(11.2, 0.82, z);
-    put(Math.round(z * 2) % 2 ? "leaf" : "leaf2", g);
-  }
+  for (let z = 21.7; z < 26.8; z += 0.45) shrub(put, 11.2, z, 0.54, 0.24, 0.55, Math.round(z * 2) % 3 === 0, Math.round(z * 7));
   planter(put, 15.7, 26.6, 0.35);
   planter(put, 20.6, 24.4, 0.35);
   planter(put, 11.3, 19.4, 0.4);
   planter(put, 20.8, 19.0, 0.4);
 
-  // Park plaza: adoquín, the low street beyond, umbrellas as in the photo.
-  put("adoquin", box(-8, -0.22, -18, W + 8, -0.12, -1.97));
-  put("asphalt", box(-10, -0.25, -26, W + 10, -0.16, -17.8));
-  put("concrete", box(-10, -0.2, -18.1, W + 10, -0.08, -17.8));
+  // Park street as in the renders: dark asphalt right at the andén plinth, a brick gutter
+  // line along the curb and a white edge line. No furniture, trees or cars (none in the renders).
+  put("asphalt", box(-10, -0.55, -26, W + 10, -0.35, -1.95));
+  put("brick", box(-10, -0.55, -2.37, W + 10, -0.345, -1.95));
+  put("lineWhite", box(-10, -0.35, -9.3, W + 10, -0.342, -9.18));
   put("paver", box(W + 0.3, -0.02, -1.8, W + 2.8, 0.03, D + 1));
   put("asphalt", box(W + 2.8, -0.05, -6, W + 10, 0.0, D + 3));
   put("paver", box(-2.6, -0.9, 8, -0.15, -0.84, D - 1));
   put("asphalt", box(-11, -0.92, 8, -2.6, -0.86, D));
-
-  for (const [x, z] of [
-    [6.5, -6.2],
-    [11.2, -7.4],
-    [18.5, -6.8],
-    [23.6, -8.2],
-  ] as Array<[number, number]>) {
-    umbrella(put, x, z);
-    const top = new THREE.CylinderGeometry(0.5, 0.5, 0.04, 20);
-    top.translate(x, 0.62, z);
-    put("wood", top);
-    chair(put, x - 0.8, z, -0.12);
-    chair(put, x + 0.8, z, -0.12);
-  }
-  tree(put, 1.5, -9, 0.18, 4.4);
-  tree(put, W + 4, -10, 0.16, 4);
-  tree(put, -4, 16, 0.16, 4.6);
-  tree(put, W + 5, 18, 0.16, 4.4);
-  tree(put, 6, D + 16, 0.18, 5);
-  tree(put, 22, D + 15, 0.16, 4.6);
-
-  const s1 = geom.gates.find((g) => g.id === "S1");
-  if (s1) car(put, s1.mid + 1.5, D + 8, sampleGround(s1.mid, D + 8) + 0.15);
-  car(put, 30.5, -10.5, 0.0);
-
-  for (const x of [7, W - 1]) {
-    put("lamp", box(x - 0.06, -0.12, -9.2, x + 0.06, 3.3, -9.08));
-    put("lamp", box(x - 0.28, 3.15, -9.45, x + 0.28, 3.28, -8.9));
-    put("glow", box(x - 0.2, 3.02, -9.38, x + 0.2, 3.15, -8.98));
-  }
 }
 
 function chair(put: Put, x: number, z: number, y = 0.03) {
@@ -1067,46 +1296,7 @@ function chair(put: Put, x: number, z: number, y = 0.03) {
 function planter(put: Put, x: number, z: number, s: number) {
   put("pot", box(x - s, 0.05, z - s, x + s, 0.48, z + s));
   put("soil", box(x - s + 0.08, 0.48, z - s + 0.08, x + s - 0.08, 0.55, z + s - 0.08));
-  const a = new THREE.IcosahedronGeometry(s * 0.85, 1);
-  a.translate(x, 0.9, z);
-  put("leaf", a);
-}
-
-function tree(put: Put, x: number, z: number, r: number, h: number) {
-  const trunk = new THREE.CylinderGeometry(r * 0.45, r, h * 0.45, 6);
-  trunk.translate(x, h * 0.22, z);
-  put("trunk", trunk);
-  const a = new THREE.IcosahedronGeometry(h * 0.28, 1);
-  a.translate(x, h * 0.62, z);
-  put("leaf", a);
-  const b = new THREE.IcosahedronGeometry(h * 0.18, 1);
-  b.translate(x + 0.25, h * 0.78, z);
-  put("leaf2", b);
-}
-
-function umbrella(put: Put, x: number, z: number) {
-  put("metal", box(x - 0.03, -0.12, z - 0.03, x + 0.03, 2.35, z + 0.03));
-  put("metal", box(x - 0.25, -0.12, z - 0.25, x + 0.25, -0.08, z + 0.25));
-  const cone = new THREE.ConeGeometry(1.55, 0.38, 12, 1, true);
-  cone.translate(x, 2.45, z);
-  put("cloth", cone);
-}
-
-function car(put: Put, x: number, z: number, y: number) {
-  put("carBody", box(x - 0.88, y + 0.28, z - 2.1, x + 0.88, y + 0.85, z + 2.1));
-  put("carBody", box(x - 0.8, y + 0.85, z - 1.1, x + 0.8, y + 1.0, z + 1.2));
-  put("glass", box(x - 0.78, y + 1.0, z - 1.0, x + 0.78, y + 1.42, z + 1.1));
-  put("carBody", box(x - 0.76, y + 1.42, z - 0.9, x + 0.76, y + 1.5, z + 1.0));
-  for (const sx of [-0.82, 0.82]) {
-    for (const sz of [-1.35, 1.35]) {
-      const w = new THREE.CylinderGeometry(0.33, 0.33, 0.24, 16);
-      w.rotateZ(Math.PI / 2);
-      w.translate(x + sx, y + 0.33, z + sz);
-      put("tyre", w);
-    }
-  }
-  put("glow", box(x - 0.75, y + 0.6, z - 2.12, x - 0.45, y + 0.7, z - 2.08));
-  put("glow", box(x + 0.45, y + 0.6, z - 2.12, x + 0.75, y + 0.7, z - 2.08));
+  shrub(put, x, z, 0.55, s * 0.9, s * 1.6, false, Math.round(x * 13 + z));
 }
 
 function buildTerrain(put: Put) {
@@ -1271,22 +1461,3 @@ function spriteLabel(text: string, x: number, y: number, z: number) {
   return s;
 }
 
-function skyMesh() {
-  const geo = new THREE.SphereGeometry(220, 28, 16);
-  const mat = new THREE.ShaderMaterial({
-    side: THREE.BackSide,
-    depthWrite: false,
-    uniforms: {
-      top: { value: new THREE.Color("#7eb0df") },
-      horizon: { value: new THREE.Color("#e7eef6") },
-      ground: { value: new THREE.Color("#c9b79a") },
-    },
-    vertexShader: "varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }",
-    fragmentShader: `varying vec3 vP; uniform vec3 top; uniform vec3 horizon; uniform vec3 ground;
-      void main(){ float h = normalize(vP).y;
-        vec3 c = mix(horizon, top, smoothstep(0.0, 0.62, max(h,0.0)));
-        c = mix(c, ground, smoothstep(0.0, -0.25, h));
-        gl_FragColor = vec4(c,1.0); }`,
-  });
-  return new THREE.Mesh(geo, mat);
-}

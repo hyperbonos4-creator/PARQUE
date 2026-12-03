@@ -1,5 +1,9 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+import { GTAOPass } from "three/addons/postprocessing/GTAOPass.js";
+import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import geom from "./data/nivel1.geometry.json";
 import { makeCollider, pointInRing, type CollisionGeom } from "./collision";
 import { createScene } from "./scene";
@@ -14,17 +18,32 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPrefere
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.08;
+renderer.toneMappingExposure = 0.85;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
 const { scene, guides, update, setShadows } = createScene();
 
-const pmrem = new THREE.PMREMGenerator(renderer);
-const envScene = new THREE.Scene();
-envScene.background = new THREE.Color("#b7d0ea");
-scene.environment = pmrem.fromScene(envScene, 0.04).texture;
-pmrem.dispose();
+// Warm late-afternoon sky (scripts/make-sky.py): background and image-based light, so the
+// glass reflects the pink-lit clouds like the renders.
+const skyReady = new Promise<void>((resolve) => {
+  new THREE.TextureLoader().load(
+    `${import.meta.env.BASE_URL}tex/cielo.jpg`,
+    (sky) => {
+      sky.mapping = THREE.EquirectangularReflectionMapping;
+      sky.colorSpace = THREE.SRGBColorSpace;
+      const pmrem = new THREE.PMREMGenerator(renderer);
+      scene.environment = pmrem.fromEquirectangular(sky).texture;
+      scene.environmentIntensity = 0.55;
+      pmrem.dispose();
+      scene.background = sky;
+      scene.backgroundIntensity = 0.95;
+      resolve();
+    },
+    undefined,
+    () => resolve(),
+  );
+});
 
 const persp = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.08, 400);
 const ortho = new THREE.OrthographicCamera(-20, 20, 20, -20, 0.1, 200);
@@ -52,13 +71,17 @@ type Preset = {
   plan?: boolean;
   levels?: boolean;
   walk?: boolean;
+  /** Only reachable from the screenshot hooks (render comparisons). */
+  hidden?: boolean;
+  /** Vertical field of view (default 48°); the render presets match the renders' lens. */
+  fov?: number;
 };
 
 const presets: Preset[] = [
   {
     id: "parque",
     label: "Fachada parque",
-    caption: "Fachada al parque en N+0.00: dos ventanas en arco, vitrinas con faja de aviso y el ingreso peatonal en arco (AR_06).",
+    caption: "Fachada al parque en N+0.00: dos ventanas en arco, vitrinas de un solo vidrio sobre antepecho con escalones y el ingreso en arco con puerta de madera (AR_06 y renders).",
     pos: [17.6, 2.1, -19],
     target: [17.4, 2.0, 2],
   },
@@ -106,6 +129,32 @@ const presets: Preset[] = [
     target: [17.7, 1.5, 6],
     walk: true,
   },
+  {
+    id: "render",
+    label: "Como el render",
+    caption: "Mismo encuadre que el render de la arquitecta (fachada al parque, Nivel 1, en oblicuo).",
+    pos: [8.2, 1.5, -6.6],
+    target: [17.2, 2.5, -0.6],
+    fov: 55,
+  },
+  {
+    id: "render-frontal",
+    label: "Render frontal",
+    caption: "Encuadre del render frontal de la fachada al parque.",
+    pos: [19.2, 1.0, -8.6],
+    target: [18.6, 3.3, 0],
+    fov: 60,
+    hidden: true,
+  },
+  {
+    id: "render-posterior",
+    label: "Render posterior",
+    caption: "Encuadre del render de la fachada posterior.",
+    pos: [30, 1.0, D + 11.6],
+    target: [8, 1.6, D - 1],
+    fov: 55,
+    hidden: true,
+  },
 ];
 
 const nav = $<HTMLElement>("#presets");
@@ -142,6 +191,21 @@ function fitOrtho() {
   ortho.updateProjectionMatrix();
 }
 
+// Ambient occlusion (GTAO) for the contact shadows of the renders, only in "Alta" quality.
+let composer: EffectComposer | null = null;
+let aoPass: GTAOPass | null = null;
+function ensureComposer() {
+  if (composer) return composer;
+  composer = new EffectComposer(renderer);
+  composer.addPass(new RenderPass(scene, persp));
+  aoPass = new GTAOPass(scene, persp, window.innerWidth, window.innerHeight);
+  aoPass.updateGtaoMaterial({ radius: 0.6, distanceExponent: 1.4, thickness: 1.2, scale: 1.0, samples: 12 });
+  aoPass.blendIntensity = 0.85;
+  composer.addPass(aoPass);
+  composer.addPass(new OutputPass());
+  return composer;
+}
+
 let quality: "auto" | "high" | "fast" = "auto";
 let pixelRatio = Math.min(window.devicePixelRatio, 1.75);
 function applyQuality() {
@@ -149,9 +213,18 @@ function applyQuality() {
   pixelRatio = fast ? 1 : Math.min(window.devicePixelRatio, quality === "high" ? 2 : 1.75);
   renderer.setPixelRatio(pixelRatio);
   renderer.setSize(window.innerWidth, window.innerHeight);
+  if (quality === "high") {
+    const c = ensureComposer();
+    c.setPixelRatio(pixelRatio);
+    c.setSize(window.innerWidth, window.innerHeight);
+  }
   const shadows = !fast && (shadowChk?.checked ?? true);
   renderer.shadowMap.enabled = shadows;
   setShadows(shadows);
+  // Warm accent lights (downlights, lanterns) are skipped in the fast mode.
+  scene.traverse((o) => {
+    if (o.name === "accent") o.visible = !fast;
+  });
   scene.traverse((o) => {
     const m = (o as THREE.Mesh).material as THREE.Material | undefined;
     if (m) m.needsUpdate = true;
@@ -160,6 +233,7 @@ function applyQuality() {
 
 function resize() {
   renderer.setSize(window.innerWidth, window.innerHeight);
+  composer?.setSize(window.innerWidth, window.innerHeight);
   persp.aspect = window.innerWidth / window.innerHeight;
   persp.updateProjectionMatrix();
   fitOrtho();
@@ -237,10 +311,14 @@ function applyPreset(p: Preset, opts: { caption?: boolean } = {}) {
     scene.fog = null;
     return;
   }
-  scene.fog = new THREE.Fog("#d5e2ee", 80, 170);
+  scene.fog = new THREE.Fog("#e2cfc4", 90, 230);
   // Leave walk mode first, so its "orbit around where you stood" does not override the preset.
   if (!p.walk && mode === "walk") setMode("orbit");
   camera = persp;
+  if (persp.fov !== (p.fov ?? 48)) {
+    persp.fov = p.fov ?? 48;
+    persp.updateProjectionMatrix();
+  }
   if (!p.pos || !p.target) return;
   persp.position.copy(toWorld(p.pos));
   orbit.target.copy(toWorld(p.target));
@@ -259,6 +337,7 @@ function applyPreset(p: Preset, opts: { caption?: boolean } = {}) {
 }
 
 presets.forEach((p, i) => {
+  if (p.hidden) return;
   const b = document.createElement("button");
   b.type = "button";
   b.className = "btn";
@@ -348,7 +427,7 @@ window.addEventListener("keydown", (e) => {
   }
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   const n = Number(e.key);
-  if (Number.isInteger(n) && n >= 1 && n <= presets.length && !e.repeat) {
+  if (Number.isInteger(n) && n >= 1 && n <= presets.length && !presets[n - 1].hidden && !e.repeat) {
     applyPreset(presets[n - 1]);
     return;
   }
@@ -626,7 +705,7 @@ function whereAmI(x: number, y: number) {
   const [px] = geom.landmarks.plazoleta;
   if (Math.abs(x - px) < 6 && y > 17.8 && y < 27.6) return ["Plazoleta", "N+0.00 · fuente"];
   if (y < 0 && y > -2) return ["Andén del parque", "N+0.00"];
-  if (y < 0) return ["Parque", "Plaza en adoquín"];
+  if (y < 0) return y < -1.97 ? ["Parque", "Calle del parque"] : ["Parque", "Andén de la fachada"];
   if (y > D) {
     const z = sampleGround(x, y);
     return ["Calle posterior", `N${z >= 0 ? "+" : "−"}${Math.abs(z).toFixed(2)}`];
@@ -686,7 +765,8 @@ function tick() {
     orbit.update();
   }
   updateTags();
-  renderer.render(scene, camera);
+  if (quality === "high" && composer && camera === persp) composer.render();
+  else renderer.render(scene, camera);
 
   frames++;
   fpsTime += dt;
@@ -720,6 +800,16 @@ function tick() {
     setMode("walk");
   },
   mode: () => mode,
+  // Free camera for the render comparisons: plan coordinates (x, height, plan y).
+  cam: (px: number, ph: number, py: number, tx: number, th: number, ty: number, fov = 48) => {
+    setMode("orbit");
+    camera = persp;
+    persp.fov = fov;
+    persp.updateProjectionMatrix();
+    persp.position.copy(toWorld([px, ph, py]));
+    orbit.target.copy(toWorld([tx, th, ty]));
+    orbit.update();
+  },
   key: (code: string, down: boolean) => (down ? keys.add(code) : keys.delete(code)),
   openLocal: (id: string) => {
     const r = geom.rooms.find((q) => q.id === id);
@@ -730,7 +820,7 @@ function tick() {
 };
 
 // Ready once the generated textures are in (they load asynchronously from ./tex/).
-texturesReady.then(() =>
+Promise.all([texturesReady, skyReady]).then(() =>
   requestAnimationFrame(() => {
     (window as unknown as { __PARQUE_READY?: boolean }).__PARQUE_READY = true;
   }),

@@ -79,7 +79,8 @@ export function sampleGround(x: number, y: number): number {
     return -0.86 * ramp;
   }
 
-  if (y < 0.3 && y > -30 && x > -18 && x < W + 18) return 0;
+  // Park street (asphalt 0.35 m below the andén, renders) beyond the curb at y = -1.95.
+  if (y < 0.3 && y > -30 && x > -18 && x < W + 18) return y < -1.97 ? -0.35 : 0;
   if (x > W && x < W + 16 && y > -8 && y < faceN + 6) return 0;
 
   return streetZ(Math.min(W, Math.max(0, x))) * 0.15;
