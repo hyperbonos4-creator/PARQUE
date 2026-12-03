@@ -47,8 +47,8 @@ npm run shots
 
 - 72 muros de Nivel 1 (55 de `A-MUROS`, 4 de `MUROS`, 7 de `PS-ARQ-MUROS`, 6 de la lámina), 31 vitrinas, 40 columnas y los 18 locales 101–118, con el polígono de área de cada uno.
 - Plazoleta, fuente, núcleo (escalera y dos ascensores), baños y los dos accesos peatonales.
-- Fachada al parque en N+0.00, según el fotomontaje: arcos y pilastras de esquina en ladrillo, vitrinas con parteluces y faja de aviso, ventanas en arco, ingreso con abanico, zócalo, jardineras, andén, sardinel y plaza en adoquín. Los sótanos quedan enterrados. Sin puertas de garaje.
-- Fachada posterior: cinco vanos en N+0 (cuatro arcos y la puerta recta) y el muro de contención con S1, S2 y S3.
+- Fachada al parque en N+0.00, según los renders y el fotomontaje: estuco rosa palo, anillos de ladrillo en los arcos, vitrinas bronce con montante vidriado, ventanas en arco, ingreso con abanico, zócalo rústico, faroles, jardineras, materas con palmas, andén, sardinel y plaza en adoquín. Los sótanos quedan enterrados. Sin puertas de garaje.
+- Fachada posterior: muro de ladrillo con cinco vanos en N+0 (cuatro arcos con carpintería negra y la puerta recta), terraza con baranda y jardinera, y el muro de contención con las puertas de S1, S2 y S3.
 
 ## Medidas extraídas
 
@@ -89,6 +89,28 @@ N+0.00 del visor es el cero arquitectónico. Los V-NODE van de Z 992,36 a 1015,8
 El 2 de diciembre de 2026 PLANEX mostró un SketchUp que describió como más reciente (más lote, otra línea de apartamentos, otra entrada de parqueadero). No está en los planos del 26-06-26 y no entra en esta fase.
 
 Los renders fijan materiales, no el muro. En el PDF la fachada posterior de Nivel 1 tiene cuatro arcos y una puerta recta; eso es lo que está modelado.
+
+## Materiales
+
+El lenguaje de fachada sigue los renders y el fotomontaje que mandó la arquitecta («este es el lenguaje que buscamos»): revoque pintado rosa palo, ladrillo tolete a soga en la faja de la losa, jardineras y todo el muro posterior del Nivel 1, anillos de los arcos a sardinel (radiales), zócalo de enchape rústico en los machones, carpintería de aluminio bronce al parque y negra en los arcos posteriores, faroles de hierro negro, materas redondas con palmas, baranda negra con jardinera en la terraza posterior y adoquín de concreto gris en la calle del parque (de la foto real).
+
+`scripts/make-textures.py` genera las texturas PBR tileables (albedo, normal y rugosidad) en `public/tex/` a escala real (1 px ≈ 1 mm en ladrillo y zócalo). La paleta de cada material sale de un k-means sobre los píxeles de la referencia, llevada a luz de día. El despiece es el de la pieza estándar (tolete 24,5 × 6,5 cm con junta de 1 cm, adoquín 20 × 10 cm, tableta 40 × 40 cm). `docs/materiales.json` guarda medidas, paletas y fuente de cada material, y `scripts/material-board.py` dibuja el tablero de materiales. El tablero no se versiona porque lleva recortes de los renders y la foto, que no van en el repositorio.
+
+```bash
+python3 scripts/make-textures.py /ruta/referencias
+python3 scripts/material-board.py /ruta/referencias /ruta/tablero-materiales.png
+```
+
+Los renders son anteriores al proyecto vigente: en el plano hay más sótanos y accesos que en ellos. Para la geometría manda el DWG: tres sótanos, tres puertas vehiculares (S3, S2, y S1 con rampa) y los dos accesos peatonales. Los renders solo fijan los materiales.
+
+## Columnas
+
+Las 40 columnas modeladas son las del bloque estructural `columnas` del DWG (capa `30_COLUMNA`, piezas de 0,45 × 0,50 y 1,00 × 0,50 m), insertado en el Nivel 1. Coinciden con una distancia máxima entre centros de 2 mm. El snapshot JSON no trae la geometría de los bloques, así que la comprobación lee el DWG convertido a DXF con LibreDWG:
+
+```bash
+dwg2dxf -y -o parque.dxf "ARQ_EDIFICIO PARQUE TORRE PLANEX.dwg"
+python3 scripts/check-columns-dwg.py parque.dxf
+```
 
 ## Registro con la lámina
 
