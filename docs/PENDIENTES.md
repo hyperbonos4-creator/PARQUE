@@ -20,3 +20,13 @@
 - Sin pilastras de ladrillo: los renders dejan las esquinas en estuco.
 - Muros de la plazoleta sin vestir (estuco liso); el plano no da materiales interiores.
 - El material fuente (PDF, DWG, JSON, fotos) sigue en el repositorio público y en su historial (commit `e7e6f7a`). Sacarlo requiere reescribir la historia: decisión del propietario.
+
+## Auditoría de planos (2026-12-03) — preguntas abiertas a PLANEX
+
+Ver `docs/auditoria-planos.md`.
+- Nivel del andén y de la "rampa de bajada" del ingreso (sin cota).
+- Contrahuellas N1→N2: la planta dibuja 16 (3.00 m) y la altura es 4.20 m.
+- Vitrinas a piso (AR_06) o con antepecho y escalones (render).
+- Alturas de puertas interiores y acabados de baños.
+- Anchos de fachada: AR_02 vs AR_06 difieren hasta 8.4 cm (se usa la planta).
+- Archivo SketchUp (.skp) original.

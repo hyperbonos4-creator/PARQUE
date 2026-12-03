@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { barrierRings, makeCollider, pointInRing, type CollisionGeom } from "../src/collision.ts";
-import { FOUNTAIN, plazaObstacles } from "../src/plaza.ts";
+import { BENCHES, CHAIRS, DECK, FIELD, FOUNTAIN, PLANTERS, STAIRS, TABLES, VOID, plazaObstacles } from "../src/plaza.ts";
 
 const geom = JSON.parse(
   readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../src/data/nivel1.geometry.json"), "utf8"),
@@ -149,5 +149,137 @@ console.log(`N1 area polyline ${geom.lot.n1AreaPolyline.area} m², bbox ${geom.l
 console.log(`rear grade S3→S2 ${(g32 * 100).toFixed(1)}% over ${(byId.S2.mid - byId.S3.mid).toFixed(2)} m`);
 console.log(`rear grade S2→S1 ${(g21 * 100).toFixed(1)}% over ${(byId.S1.mid - byId.S2.mid).toFixed(2)} m`);
 console.log("locales", Object.keys(expected).sort().join(" "));
+
+// ---------------------------------------------------------------------------------------
+// Plan audit (docs/auditoria-planos.md): every measurement taken off the DWG / AR_02 / AR_06
+// by scripts/audit-plans.py, checked against what the model builds. Tolerance 1 cm.
+// ---------------------------------------------------------------------------------------
+const audit = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../src/data/nivel1.audit.json"), "utf8"));
+const TOL = 0.01;
+let checks = 0;
+const near = (label: string, model: number, plan: number, tol = TOL) => {
+  checks++;
+  if (!(Math.abs(model - plan) <= tol)) fail(`${label}: model ${model.toFixed(3)} vs plan ${plan.toFixed(3)} (Δ ${((model - plan) * 100).toFixed(1)} cm)`);
+};
+const nearRect = (label: string, r: { x0: number; y0: number; x1: number; y1: number }, b: number[]) => {
+  near(`${label} x0`, r.x0, b[0]);
+  near(`${label} y0`, r.y0, b[1]);
+  near(`${label} x1`, r.x1, b[2]);
+  near(`${label} y1`, r.y1, b[3]);
+};
+const bboxOf = (ring: number[][]) => [
+  Math.min(...ring.map((p) => p[0])),
+  Math.min(...ring.map((p) => p[1])),
+  Math.max(...ring.map((p) => p[0])),
+  Math.max(...ring.map((p) => p[1])),
+];
+
+// 1. Walls: every wall polyline of the DWG Nivel 1 (A-MUROS, MUROS, PS-ARQ-MUROS) is in the model.
+const modelWalls = (geom.walls as number[][][]).map(bboxOf);
+let wallWorst = 0;
+for (const w of audit.walls as Array<{ layer: string; bbox: number[] }>) {
+  const d = Math.min(...modelWalls.map((m) => Math.max(...m.map((v, i) => Math.abs(v - w.bbox[i])))));
+  wallWorst = Math.max(wallWorst, d);
+  checks++;
+  if (d > TOL) fail(`DWG wall ${w.layer} [${w.bbox.join(", ")}] missing from the model (Δ ${(d * 100).toFixed(1)} cm)`);
+}
+if (audit.walls.length !== 67) fail(`expected 67 DWG wall polylines in Nivel 1, got ${audit.walls.length}`);
+
+// 2. Plazoleta block.
+const floorAt = (x0: number, y0: number) => {
+  const f = (audit.plazoleta.floor as Array<{ bbox: number[] }>).find((q) => Math.abs(q.bbox[0] - x0) < 0.005 && Math.abs(q.bbox[1] - y0) < 0.005);
+  if (!f) throw new Error(`no outline at ${x0},${y0}`);
+  return f.bbox;
+};
+nearRect("vacío N2", VOID, audit.voidN2);
+near("vacío N2 = línea de proyección N1", VOID.x1, audit.voidEdgeLineX);
+nearRect("campo de piso plazoleta", FIELD, floorAt(11.701, 19.311));
+nearRect("fuente, vaso exterior", FOUNTAIN.outerRect, floorAt(14.885, 22.017));
+nearRect("fuente, taza", FOUNTAIN.bowlRect, floorAt(15.463, 22.599));
+nearRect("fuente, espejo de agua", FOUNTAIN.waterRect, floorAt(15.613, 22.713));
+nearRect("deck", DECK, floorAt(12.013, 21.633));
+const sw = floorAt(11.734, 19.311);
+const fb = floorAt(16.932, 23.741);
+nearRect("jardinera SO", PLANTERS[0], [sw[0], sw[1], 12.819, sw[3]]);
+nearRect("jardinera franja", PLANTERS[1], floorAt(11.734, 23.32));
+nearRect("jardinera escalera", PLANTERS[2], floorAt(13.776, 27.08));
+nearRect("jardinera fuente", PLANTERS[3], [17.791, fb[1], fb[2], 24.932]);
+nearRect("banca L", BENCHES[0], [12.819, sw[1], sw[2], 19.746]);
+nearRect("banca fuente", BENCHES[1], [fb[0], 24.932, fb[2], fb[3]]);
+if (TABLES.length !== 7) fail(`expected 7 tables, got ${TABLES.length}`);
+for (const [i, t] of (audit.plazoleta.tables as Array<{ x: number; y: number; r: number }>).entries()) {
+  near(`mesa ${i + 1} x`, TABLES[i].x, t.x);
+  near(`mesa ${i + 1} y`, TABLES[i].y, t.y);
+  near(`mesa ${i + 1} radio`, TABLES[i].r, 0.4);
+}
+if (CHAIRS.length !== 24) fail(`expected 24 chairs, got ${CHAIRS.length}`);
+const chairsBySide = TABLES.reduce((n, t) => n + t.chairs.length, 0);
+if (chairsBySide !== 24) fail(`every chair must belong to a table (${chairsBySide} of 24)`);
+checks += 2;
+
+// 3. Doors: 10 door blocks; widths of the openings and leaves as drawn.
+const doors = audit.doors as Array<{ bbox: number[]; leafOpen: number[]; jambs: number[][] }>;
+if (doors.length !== 10) fail(`expected 10 door blocks, got ${doors.length}`);
+const leafLen = (d: { leafOpen: number[] }) => Math.max(d.leafOpen[2] - d.leafOpen[0], d.leafOpen[3] - d.leafOpen[1]);
+const doorAt = (x: number, y: number) => doors.find((d) => d.bbox[0] <= x && x <= d.bbox[2] && d.bbox[1] <= y && y <= d.bbox[3])!;
+near("acceso parque, hoja izq.", leafLen(doorAt(17.0, 1.8)), 1.03);
+near("acceso parque, hoja der.", leafLen(doorAt(18.4, 1.8)), 1.04);
+near("acceso parque, vano", doorAt(18.4, 1.8).bbox[2] - doorAt(17.0, 1.8).bbox[0], 2.3);
+near("acceso posterior, vano", doorAt(19.8, 43.3).bbox[2] - doorAt(18.6, 43.3).bbox[0], 2.3);
+near("puerta escalera núcleo, vano", doorAt(11.1, 28.2).bbox[3] - doorAt(11.1, 28.2).bbox[1], 1.0);
+near("puerta escalera oriental, vano", doorAt(20.6, 22.0).bbox[3] - doorAt(20.6, 22.0).bbox[1], 1.0);
+near("puerta baño 1, vano", doorAt(22.2, 26.5).bbox[2] - doorAt(22.2, 26.5).bbox[0], 0.802);
+near("puerta baño 2, vano", doorAt(23.3, 26.5).bbox[2] - doorAt(23.3, 26.5).bbox[0], 0.803);
+near("cuartos técnicos, vano doble", doorAt(25.2, 26.5).bbox[2] - doorAt(24.4, 26.5).bbox[0], 1.527);
+// nothing of the extraction may stand in a door opening as a wall (scene.ts skips these)
+const inDoor = (r: { x0: number; y0: number; x1: number; y1: number }) =>
+  {
+    // inside the union of the door blocks it overlaps (a double door is two blocks)
+    const hit = doors.filter((d) => r.x0 < d.bbox[2] && r.x1 > d.bbox[0] && r.y0 < d.bbox[3] && r.y1 > d.bbox[1]);
+    if (!hit.length) return false;
+    const u = [Math.min(...hit.map((d) => d.bbox[0])), Math.min(...hit.map((d) => d.bbox[1])), Math.max(...hit.map((d) => d.bbox[2])), Math.max(...hit.map((d) => d.bbox[3]))];
+    return r.x0 >= u[0] - 0.02 && r.x1 <= u[2] + 0.02 && r.y0 >= u[1] - 0.02 && r.y1 <= u[3] + 0.11;
+  };
+const tecnico = (geom.partitions as Array<{ x0: number; y0: number; x1: number; y1: number }>).filter((p) => p.y0 > 26 && p.y0 < 26.2 && p.x0 > 24);
+checks++;
+if (!tecnico.every(inDoor)) fail("the cuarto-técnico door line would be built as a wall");
+
+// 4. Toilets.
+const fx = audit.fixtures;
+if (fx.wc.length !== 2) fail(`expected 2 WCs, got ${fx.wc.length}`);
+near("sanitario 1 eje x", (fx.wc[0].bbox[0] + fx.wc[0].bbox[2]) / 2, 22.342);
+near("sanitario 2 eje x", (fx.wc[1].bbox[0] + fx.wc[1].bbox[2]) / 2, 23.406);
+near("sanitario fondo", fx.wc[0].bbox[3] - fx.wc[0].bbox[1], 0.958);
+near("mesón lavamanos largo", fx.counter[0][2] - fx.counter[0][0], 1.173);
+near("mesón lavamanos fondo", fx.counter[0][3] - fx.counter[0][1], 0.6);
+near("eje lavamanos 1", fx.axes[0], 22.187);
+near("eje lavamanos 2", fx.axes[1], 22.628);
+
+// 5. Stairs: 16 risers, 8 nosing lines per flight every ~0.30 m, two 1.20 m flights.
+for (const s of STAIRS) {
+  if (s.nosings.length !== 8) fail(`${s.id} stair: ${s.nosings.length} nosing lines`);
+  for (let i = 1; i < s.nosings.length; i++) near(`${s.id} huella ${i}`, s.nosings[i] - s.nosings[i - 1], 0.3, 0.005);
+  near(`${s.id} tramo 1 ancho`, s.divider - s.y0, 1.2);
+  near(`${s.id} tramo 2 ancho`, s.y1 - s.divider, 1.2);
+}
+
+// 6. Lifts: two cars, car doors on the NORTH face, centred at 17.213 / 19.293.
+const lifts = audit.lifts as Array<{ bbox: number[] }>;
+near("ascensor 1 eje", (lifts[0].bbox[0] + lifts[0].bbox[2]) / 2, 17.213);
+near("ascensor 2 eje", (lifts[1].bbox[0] + lifts[1].bbox[2]) / 2, 19.293);
+
+// 7. Entrance ramp hatch and rear steps.
+nearRect("rampa de acceso (hatch)", { x0: audit.entryRamp[0], y0: audit.entryRamp[1], x1: audit.entryRamp[2], y1: audit.entryRamp[3] }, [16.56, 0, 18.86, 1.75]);
+if (audit.rearSteps.length !== 8) fail(`expected 8 rear steps, got ${audit.rearSteps.length}`);
+checks++;
+
+// 8. Front elevation AR_06: internal consistency of the heights the façade is built from.
+const el = audit.elevationAR06;
+near("escala AR_06 (pt/m)", el.scalePtPerM, 25.283, 0.01);
+checks++;
+if (!(el.vitrinaBottom < el.transom[0] && el.transom[1] < el.vitrinaGlassTop && el.vitrinaGlassTop < el.vitrinaHead)) fail("AR_06 vitrina heights out of order");
+if (!(el.vitrinaHead <= el.bandBottom && el.bandTop <= el.slab)) fail("AR_06 band heights out of order");
+
+console.log(`plan audit: ${checks} checks, DWG walls ${audit.walls.length} (worst ${(wallWorst * 1000).toFixed(1)} mm), doors ${doors.length}, WCs ${fx.wc.length}, tables ${TABLES.length}, chairs ${CHAIRS.length}`);
 if (errors) process.exit(1);
 console.log("audit ok");

@@ -1,8 +1,12 @@
 /**
- * Plazuela (plazoleta) of Nivel 1: layout read off AR_02 (sheet 2, registered on the DWG
- * columns: x = 15.79 + (px − 390)/47.86, y = 17.76 − (py − 622)/48.1 on the 300 dpi crop).
+ * Plazuela (plazoleta) of Nivel 1, straight from the DWG: the block "plazoleta" (layer
+ * X-253: floor outlines on X-PISOS, round tables on X-MUEBLES, chairs2, plant blocks) and the
+ * VACIO polygon of the Nivel 2 plan (X-AREAS). Numbers come from src/data/nivel1.audit.json,
+ * written by scripts/audit-plans.py; scripts/verify.ts checks them to the millimetre.
  * Pure data, shared by the scene, the walk collider and scripts/verify.ts.
  */
+import audit from "./data/nivel1.audit.json" with { type: "json" };
+
 export interface Rect {
   x0: number;
   y0: number;
@@ -10,49 +14,93 @@ export interface Rect {
   y1: number;
 }
 
-/** Open void over the plazuela (thin overhead line of the sheet): N+4.20 slab edge. */
-export const VOID: Rect = { x0: 11.61, y0: 19.26, x1: 20.49, y1: 27.5 };
-/** Floor of the plazuela including the covered gallery around the void. */
-export const COURT: Rect = { x0: 9.95, y0: 17.95, x1: 21.64, y1: 27.5 };
-/** Passage from the park entrance (inner door at y = 1.90) into the plazuela. */
+const bboxRect = (b: number[]): Rect => ({ x0: b[0], y0: b[1], x1: b[2], y1: b[3] });
+const floor = audit.plazoleta.floor.map((f) => bboxRect(f.bbox));
+const near = (r: Rect, x0: number, y0: number) => Math.abs(r.x0 - x0) < 0.005 && Math.abs(r.y0 - y0) < 0.005;
+const pick = (x0: number, y0: number): Rect => {
+  const r = floor.find((f) => near(f, x0, y0));
+  if (!r) throw new Error(`plazoleta outline at ${x0}, ${y0} not in the audit data`);
+  return r;
+};
+
+/** Open void over the plazuela: edge of the N+4.20 slab (VACIO of the N2 plan). */
+export const VOID: Rect = bboxRect(audit.voidN2 as number[]);
+/** Paving field of the plazoleta (outer X-PISOS outline). */
+export const FIELD: Rect = pick(11.701, 19.311);
+/** Floor of the plazuela including the covered gallery around the void (walls of the sheet). */
+export const COURT: Rect = { x0: 9.95, y0: 17.95, x1: 21.64, y1: 27.577 };
+/** Passage from the park entrance (inner door at y = 1.75–1.90) into the plazuela. */
 export const PASSAGE: Rect = { x0: 16.56, y0: 1.9, x1: 18.86, y1: 17.95 };
-/** Side strips beside the core (stair door on the west, lifts on the east). */
+/** Side strips beside the core (stair door on the west, the gallery on the east). */
 export const CORE_STRIPS: Rect[] = [
-  { x0: 9.95, y0: 27.5, x1: 11.62, y1: 30.15 },
-  { x0: 20.45, y0: 27.5, x1: 21.64, y1: 30.15 },
+  { x0: 9.95, y0: 27.577, x1: 11.549, y1: 30.15 },
+  { x0: 20.411, y0: 27.577, x1: 21.64, y1: 30.15 },
 ];
 
-/** Fountain: outer basin 2.95 m square, inner bowl 1.80 m (AR_02). */
-export const FOUNTAIN = { cx: 16.34, cy: 23.47, outer: 1.475, inner: 0.9 };
+/** Fountain: three nested squares of the sheet (basin, bowl, water). */
+const fOuter = pick(14.885, 22.017);
+export const FOUNTAIN = {
+  cx: (fOuter.x0 + fOuter.x1) / 2,
+  cy: (fOuter.y0 + fOuter.y1) / 2,
+  outerRect: fOuter,
+  bowlRect: pick(15.463, 22.599),
+  waterRect: pick(15.613, 22.713),
+  /** half sizes, for the walk check */
+  outer: Math.max(fOuter.x1 - fOuter.x0, fOuter.y1 - fOuter.y0) / 2,
+};
 
-/** Café tables of the sheet; chairs lists the sides that get one (N, E, S, W). */
-export const TABLES: Array<{ x: number; y: number; chairs: string }> = [
-  { x: 12.87, y: 25.7, chairs: "NSE" },
-  { x: 12.87, y: 22.75, chairs: "NSE" },
-  { x: 16.79, y: 26.55, chairs: "SEW" },
-  { x: 19.19, y: 26.55, chairs: "SEW" },
-  { x: 19.24, y: 23.52, chairs: "NSEW" },
-  { x: 17.84, y: 21.02, chairs: "NSEW" },
-  { x: 13.87, y: 20.35, chairs: "NEW" },
-];
+/** Round tables (r = 0.40) with the chairs drawn around each (N, E, S, W). */
+export const TABLES: Array<{ x: number; y: number; r: number; chairs: string }> = audit.plazoleta.tables.map((t) => {
+  let chairs = "";
+  for (const [cx, cy] of audit.plazoleta.chairs) {
+    const dx = cx - t.x;
+    const dy = cy - t.y;
+    if (Math.hypot(dx, dy) > 0.85) continue;
+    chairs += Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "E" : "W") : dy > 0 ? "N" : "S";
+  }
+  return { x: t.x, y: t.y, r: t.r, chairs };
+});
+/** Chair centres exactly as drawn. */
+export const CHAIRS: number[][] = audit.plazoleta.chairs;
 
-/** Raised planters (brick with a stone coping). */
+/** Raised planters: the parts of the outlines that carry the plant blocks. */
+const sw = pick(11.734, 19.311); // L: planter + bench
+const fb = pick(16.932, 23.741); // L around the fountain corner: planter + bench
 export const PLANTERS: Rect[] = [
-  { x0: 11.5, y0: 19.3, x1: 12.85, y1: 21.1 }, // south-west corner, by the L bench
-  { x0: 11.66, y0: 23.3, x1: 12.08, y1: 26.45 }, // strip along the deck
-  { x0: 13.8, y0: 26.95, x1: 15.15, y1: 27.45 }, // against the stair wall
-  { x0: 17.95, y0: 23.6, x1: 18.55, y1: 24.42 }, // beside the fountain bench
+  { x0: sw.x0, y0: sw.y0, x1: 12.819, y1: sw.y1 },
+  pick(11.734, 23.32),
+  pick(13.776, 27.08),
+  { x0: 17.791, y0: fb.y0, x1: fb.x1, y1: 24.932 },
 ];
 
-/** Benches: wood slats on a laja base (L of the sheet and the one by the fountain). */
+/** Benches: the other arm of each L. */
 export const BENCHES: Rect[] = [
-  { x0: 12.85, y0: 19.3, x1: 17.42, y1: 19.75 },
-  { x0: 12.85, y0: 19.75, x1: 13.3, y1: 21.1 },
-  { x0: 17.0, y0: 24.5, x1: 18.55, y1: 24.95 },
+  { x0: 12.819, y0: sw.y0, x1: sw.x1, y1: 19.746 },
+  { x0: fb.x0, y0: 24.932, x1: fb.x1, y1: fb.y1 },
 ];
 
-/** Timber deck on the west side (rectangle of the sheet). */
-export const DECK: Rect = { x0: 12.01, y0: 21.64, x1: 13.71, y1: 26.63 };
+/** Timber deck on the west side. */
+export const DECK: Rect = pick(12.013, 21.633);
+
+/** Plant blocks of the sheet (palms, banana, shrubs) with their drawn diameter. */
+export const PLANTS: Array<{ kind: string; x: number; y: number; d: number }> = audit.plazoleta.plants;
+
+/** The two U stairs of AR_02 (16 risers, nosings every ~0.30 m, flight divider). */
+export const STAIRS = (["core", "east"] as const).map((k) => {
+  const s = audit.stairs[k];
+  return {
+    id: k,
+    x0: k === "core" ? 11.651 : 21.157, // inner face of the wall with the door
+    x1: s.landingEnd ?? 25.256, // far wall
+    y0: s.y0,
+    y1: s.y1,
+    divider: s.divider as number,
+    nosings: s.nosings,
+    risers: s.risers,
+  };
+});
+/** Riser height: 16 risers drawn; not dimensioned on the sheets. 3.00 m / 16 (basement storey). */
+export const STAIR_RISE = 3.0 / 16;
 
 function ring(r: Rect, pad = 0): number[][] {
   return [
@@ -63,13 +111,19 @@ function ring(r: Rect, pad = 0): number[][] {
   ];
 }
 
-/** Walk barriers of the furniture (rings in plan metres). */
+/** Walk barriers of the furniture, the stair flights and the toilet fixtures (plan rings). */
 export function plazaObstacles(): number[][][] {
-  const f = FOUNTAIN;
-  return [
-    ring({ x0: f.cx - f.outer, y0: f.cy - f.outer, x1: f.cx + f.outer, y1: f.cy + f.outer }),
+  const f = FOUNTAIN.outerRect;
+  const out = [
+    ring(f),
     ...PLANTERS.map((p) => ring(p)),
     ...BENCHES.map((b) => ring(b)),
-    ...TABLES.map((t) => ring({ x0: t.x - 0.45, y0: t.y - 0.45, x1: t.x + 0.45, y1: t.y + 0.45 })),
+    ...TABLES.map((t) => ring({ x0: t.x - t.r, y0: t.y - t.r, x1: t.x + t.r, y1: t.y + t.r })),
   ];
+  for (const s of STAIRS) out.push(ring({ x0: s.nosings[0], y0: s.y0, x1: s.x1, y1: s.y1 }));
+  // the upper landing of each U sits at +3.00 above the start landing
+  for (const s of STAIRS) out.push(ring({ x0: s.x0, y0: s.divider, x1: s.nosings[0], y1: s.y1 }));
+  for (const w of audit.fixtures.wc) out.push(ring({ x0: w.bbox[0], y0: w.bbox[1], x1: w.bbox[2], y1: Math.min(w.bbox[3], 27.624) }));
+  for (const c of audit.fixtures.counter) out.push(ring({ x0: c[0], y0: c[1], x1: c[2], y1: c[3] }));
+  return out;
 }

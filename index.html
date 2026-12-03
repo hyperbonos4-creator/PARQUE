@@ -90,7 +90,8 @@
           <li><b>Columnas:</b> las 40 del bloque estructural <i>columnas</i> del DWG (capa 30_COLUMNA; 0,45 × 0,50 y 1,00 × 0,50 m), con error de posición ≤ 2 mm.</li>
           <li><b>Registro con la lámina:</b> escala con las 18 áreas rotuladas y traslación con los dos ductos de 0,70 m (shut de basura). Residual &lt; 1 cm; ver <i>docs/verificacion/06</i>.</li>
           <li><b>Locales 101–118:</b> polígono y área del DWG (90,08 a 15,73 m²).</li>
-          <li><b>Fachada al parque:</b> vanos del DWG; alturas de vitrinas y arcos leídas en la fachada frontal (AR_06).</li>
+          <li><b>Fachada al parque:</b> posiciones de vanos del DWG (la planta gobierna en horizontal); alturas de vitrinas, travesaños, arcos, zócalo y franja de ladrillo de la fachada frontal AR_06 (la elevación gobierna en vertical). Vitrinas a piso como en AR_06.</li>
+          <li><b>Plazoleta, baños, escaleras y ascensores:</b> fuente, 7 mesas, 24 sillas, jardineras, bancas y deck del bloque X-253; aparatos sanitarios, mesón y ejes de lavamanos; dos escaleras en U; puertas de ascensor en la cara norte. Auditoría completa (183 medidas) en <i>docs/auditoria-planos.md</i>.</li>
           <li><b>Calle posterior:</b> tres sótanos y tres puertas vehiculares del plano vigente (S3 N−9.00, S2 N−6.00, S1 N−3.00 con rampa); perfil por los tres umbrales. Los renders son anteriores y muestran menos accesos.</li>
         </ul>
         <h3>Aproximado</h3>
@@ -98,23 +99,24 @@
           <li><b>Decisiones de diseño tomadas de las fotos</b> (la arquitecta no tiene más especificación; ver <i>docs/materiales.json</i>):
             <ul>
               <li>Ladrillo: tolete prensado a soga, terracota-pardo parejo, junta fina; anillos de arco y jambas a sardinel radial; faja de ladrillo bajo el borde de cada losa (no un antepecho macizo).</li>
-              <li>Zócalo: piedra laja apilada gris-café en los machones (render), también en los muros de la plazoleta.</li>
+              <li>Zócalo: ladrillo hasta 1,00 m en los machones (AR_06); piedra laja en los muros de la plazoleta (render).</li>
               <li>Pintura: rosa palo claro mate (blanco rosado cálido), tomado de los renders; sin código de marca.</li>
-              <li>Carpintería: bronce oscuro hacia el parque y negra atrás. Vitrinas de un solo vidrio claro con un único parante vertical, sobre antepecho de ladrillo con dos escalones; ingreso en arco con zaguán y puerta maciza de madera; faroles negros tipo cochero.</li>
+              <li>Carpintería: bronce oscuro hacia el parque y negra atrás. Vitrinas de vidrio claro con travesaño y un parante; ingreso en arco con puerta doble de madera y vidrio (abre sola al acercarse); faroles negros tipo cochero. El render muestra antepecho y escalones en las vitrinas, pero AR_06 las lleva a piso: se siguió el plano.</li>
               <li>Calle del parque en asfalto con línea de ladrillo junto al sardinel y línea blanca, como en los renders (la foto real muestra hoy adoquín).</li>
               <li>Señalización: los renders no muestran avisos; solo una placa discreta de bronce con el número del local junto a cada vitrina.</li>
               <li>Parqueaderos: se sigue el DWG (tres puertas vehiculares); el ingreso nuevo del SketchUp no está en el plano.</li>
             </ul></li>
-          <li>Espesor de losa 0,32 m (constante editable; el plano no lo da).</li>
+          <li>Espesor de losa 0,32 m (constante editable; el plano no lo da). Alturas de puertas interiores 2,30 / 2,10 y acabados de baños (cerámica clara) son supuestos: el plano no los acota.</li>
+          <li>Escaleras con 16 contrahuellas de 0,1875 m como en la planta; N1→N2 mide 4,20 m y pediría unas 23–24 (pendiente con PLANEX). El andén se deja plano en N+0: la "rampa de bajada" del ingreso no tiene cota.</li>
           <li>Iluminación de tarde cálida y cielo generado imitan el ambiente de los renders; no es un estudio solar. Los lavados de luz de las luminarias y faroles están pintados (no son luces dinámicas). Si la tarjeta gráfica no dibuja bien la escena, el visor baja solo a un modo seguro; también se puede forzar con <i>?seguro=1</i>.</li>
-          <li>Sobre la fachada al parque solo se modela el voladizo de la losa N+4.20 con sus luces empotradas y la faja de ladrillo del borde. Balcones, muros y ventanas del piso 2 se ven en los renders pero pertenecen a la fase de apartamentos y no se modelan todavía.</li>
-          <li>Jardineras bajas de ladrillo, materas crema con palmas y arbustos son referenciales (como en los renders). Se quitaron sombrillas, mesas, árboles y carros del parque porque no aparecen en los renders; las mesas de la plazoleta siguen siendo referenciales.</li>
+          <li>Sobre la fachada al parque solo se modela la losa N+4.20 con el balcón de 1,00 m de AR_03, sus luces empotradas y la faja de ladrillo del borde. Balcones, muros y ventanas del piso 2 se ven en los renders pero pertenecen a la fase de apartamentos y no se modelan todavía.</li>
+          <li>La jardinera de ladrillo y las materas con palmas del frente son ambientación de los renders. Las matas del pasaje se quitaron porque no están en planos ni renders. Se quitaron sombrillas, mesas, árboles y carros del parque porque no aparecen en los renders.</li>
           <li>N+0.00 es el cero arquitectónico; no está amarrado a la topografía (V-NODE Z 992–1016).</li>
         </ul>
         <h3>No incluido</h3>
         <ul>
           <li>Pisos 2 a 7, cubierta e interiores de los parqueaderos.</li>
-          <li>El SketchUp más reciente que mostró PLANEX (2-dic-2026) no se ha entregado; este modelo sigue el DWG/PDF 26-06-26.</li>
+          <li>El SketchUp (.skp) que mostró PLANEX (2-dic-2026) no se ha entregado (solo capturas y video); este modelo sigue el DWG (21-oct) y los PDF 26-06-26 (20-oct).</li>
         </ul>
       </div>
     </div>

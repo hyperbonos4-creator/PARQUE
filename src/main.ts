@@ -100,6 +100,14 @@ const presets: Preset[] = [
     walk: true,
   },
   {
+    id: "banos",
+    label: "Baños",
+    caption: "Baños del Nivel 1 según AR_02 y el DWG: dos cabinas con sanitario (puertas de 0,80 m abiertas como en el plano) y el mesón de lavamanos junto a los shuts de basura.",
+    pos: [22.33, 1.6, 25.3],
+    target: [22.33, 1.2, 27.5],
+    walk: true,
+  },
+  {
     id: "planta",
     label: "Planta nivel 1",
     caption: "Planta del Nivel 1 sin losa: 72 muros, 31 vitrinas y 40 columnas, registrados sobre la lámina AR_02.",
