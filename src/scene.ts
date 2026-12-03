@@ -4,6 +4,7 @@ import geom from "./data/nivel1.geometry.json";
 import { D, STAIR_RISER, STAIR_STEPS, STAIR_TREAD, W, entrance, sampleGround } from "./site";
 import { BENCHES, CHAIRS, CORE_STRIPS, COURT, DECK, FIELD, FOUNTAIN, PASSAGE, PLANTERS, STAIRS, STAIR_RISE, TABLES, VOID } from "./plaza";
 import audit from "./data/nivel1.audit.json";
+import { doorOnFront, SHOP_DOORS, SHOP_DOOR_HEAD, SHOP_DOOR_SILL, type ShopDoor } from "./shopDoors";
 import { makePBR, makeTextures, type PBR, type PBRSet, type TexSet } from "./textures";
 
 const SLAB = geom.levels.slab;
@@ -30,7 +31,7 @@ const PARK = {
 export interface ParqueScene {
   scene: THREE.Scene;
   guides: THREE.Group;
-  update: (t: number, doorOpen?: number) => void;
+  update: (t: number, doorOpen?: number, shopOpen?: Record<string, number>) => void;
   setShadows: (on: boolean) => void;
 }
 
@@ -98,6 +99,8 @@ export function createScene(): ParqueScene {
     if (hinge) {
       mesh.position.set(hinge[0], 0, hinge[1]);
       mesh.userData.leafSign = hinge[2];
+      mesh.userData.baseYaw = hinge[4] ?? 0;
+      mesh.userData.doorId = part.startsWith("shop-") ? part : "park";
       leaves.push(mesh);
     }
     mesh.castShadow = !SHADOWLESS.has(matName);
@@ -155,9 +158,12 @@ export function createScene(): ParqueScene {
       sun.castShadow = on;
       for (const m of casters) m.castShadow = on;
     },
-    update(t: number, doorOpen = 0) {
-      // Park door leaves swing inward (towards +plan y) by up to 82°.
-      for (const m of leaves) m.rotation.y = -m.userData.leafSign * doorOpen * (Math.PI / 2);
+    update(t: number, doorOpen = 0, shopOpen: Record<string, number> = {}) {
+      // Park door and proposed shop doors: each leaf swings inward up to 90°.
+      for (const m of leaves) {
+        const amt = m.userData.doorId === "park" ? doorOpen : (shopOpen[m.userData.doorId] ?? 0);
+        m.rotation.y = (m.userData.baseYaw ?? 0) - m.userData.leafSign * amt * (Math.PI / 2);
+      }
       if (!shader) {
         const water = scene.getObjectByName("water") as THREE.Mesh | undefined;
         const mat = water?.material as THREE.MeshPhysicalMaterial | undefined;
@@ -740,6 +746,7 @@ function buildStructure(put: Put) {
     if (f.edge) continue;
     vitrina(put, f);
   }
+  for (const d of SHOP_DOORS) if (d.edge !== "rear") shopLeaf(put, d);
 
   // Small leaves not in a door block: the 0.50 m hatches of the waste chutes, closed.
   for (const l of geom.leaves) {
@@ -1020,7 +1027,43 @@ function buildStairs(put: Put) {
   }
 }
 
-/** Glass shop front on a 0.15 m door-layer rectangle: one glass, one mullion, header. */
+
+/**
+ * Proposed 0.90 m glass door leaf (propuesta, no está en el plano): dark aluminum frame
+ * matching the vitrina mullions, a single glass pane and a pull handle. Built in local
+ * coordinates along +x (or −x if leafDir is −1) so a yaw of 0 lies in an axis-x front;
+ * axis-y fronts add a π/2 base yaw. Inward swing uses the same sign convention as the park door.
+ */
+function shopLeaf(put: Put, d: ShopDoor, frameMat = "frame") {
+  const [hx, hy] = d.hinge;
+  const len = d.width;
+  // Leaf is always built along local +x. baseYaw maps that to the closed direction
+  // (from the hinge toward the latch); sign swings it inward, same convention as the park door.
+  const baseYaw =
+    d.axis === "y" ? (d.leafDir === 1 ? -Math.PI / 2 : Math.PI / 2) : d.leafDir === 1 ? 0 : Math.PI;
+  const sign = d.axis === "x" ? d.leafDir * d.inward[1] : -d.leafDir * d.inward[0];
+  DOOR_HINGES[d.id] = [hx, hy, sign, len, baseYaw];
+  const T = 0.02; // half thickness
+  const F = 0.045; // stile / rail width
+  const P = (mat: string, a: number, y0: number, b: number, y1: number, dd = T) => {
+    put(`${d.id}:${mat}`, box(a, y0, -dd, b, y1, dd));
+  };
+  const y0 = SHOP_DOOR_SILL;
+  const y1 = SHOP_DOOR_HEAD;
+  P(frameMat, 0, y0, F, y1); // hinge stile
+  P(frameMat, len - F, y0, len, y1); // meeting stile
+  P(frameMat, F, y0, len - F, y0 + F); // bottom rail
+  P(frameMat, F, y1 - F, len - F, y1); // top rail
+  P("glass", F, y0 + F, len - F, y1 - F, 0.008);
+  // vertical pull on the meeting stile, proud of both faces
+  const hxPull = len - F / 2;
+  put(`${d.id}:lamp`, box(hxPull - 0.012, 0.95, -T - 0.03, hxPull + 0.012, 1.25, T + 0.03));
+}
+
+/** Glass shop front on a 0.15 m door-layer rectangle: one glass, one mullion, header.
+ * If the front has a proposed 0.90 m door, the sill and glass are cut at the opening and
+ * the transom (T) is the door head; the leaf itself is built by shopLeaf().
+ */
 function vitrina(put: Put, f: { x0: number; y0: number; x1: number; y1: number; axis: string }) {
   const along = f.axis === "x";
   const a0 = along ? f.x0 : f.y0;
@@ -1032,23 +1075,40 @@ function vitrina(put: Put, f: { x0: number; y0: number; x1: number; y1: number; 
     along ? box(u0, h0, v0, u1, h1, v1) : box(v0, h0, u0, v1, h1, u1);
   const head = 2.95;
   const F = 0.035;
-  // Same language as the park shop fronts: brick sill with a stone coping, one glass,
-  // thin dark frame, one vertical mullion.
   const S = 0.42;
-  put("brick", B(a0, 0.03, b0, a1, S - 0.04, b1));
-  put("concrete", B(a0, S - 0.04, b0 - 0.03, a1, S, b1 + 0.03));
-  put("frame", B(a0, S, mid - 0.03, a1, S + F, mid + 0.03));
-  put("glass", B(a0 + F, S + F, mid - 0.008, a1 - F, head - F, mid + 0.008));
-  put("frame", B(a0, head - F, mid - 0.03, a1, head, mid + 0.03));
+  const T = head - (head - S) / 3; // 2.107, the vitrina transom and the proposed-door head
+  const door = doorOnFront(f);
+  const d0 = door ? (along ? door.bbox[0] : door.bbox[1]) : 0;
+  const d1 = door ? (along ? door.bbox[2] : door.bbox[3]) : 0;
+  const runs: Array<[number, number]> = door ? [[a0, d0], [d1, a1]] : [[a0, a1]];
+
+  for (const [u0, u1] of runs) {
+    if (u1 - u0 < 0.03) continue;
+    put("brick", B(u0, 0.03, b0, u1, S - 0.04, b1));
+    put("concrete", B(u0, S - 0.04, b0 - 0.03, u1, S, b1 + 0.03));
+  }
+  if (door) put("plaza", B(d0, 0.0, mid - 0.06, d1, SHOP_DOOR_SILL, mid + 0.06)); // threshold
+
   put("frame", B(a0, S, mid - 0.03, a0 + F, head, mid + 0.03));
   put("frame", B(a1 - F, S, mid - 0.03, a1, head, mid + 0.03));
+  put("frame", B(a0, head - F, mid - 0.03, a1, head, mid + 0.03));
   put("stucco", B(a0, head, b0, a1, SOFFIT, b1));
-  // T layout like the park vitrinas: transom at 1/3 from the top, one mullion below it.
-  const T = head - (head - S) / 3;
   put("frame", B(a0, T - 0.02, mid - 0.03, a1, T + 0.02, mid + 0.03));
+
+  for (const [u0, u1] of runs) {
+    if (u1 - u0 < 0.04) continue;
+    put("frame", B(u0, S, mid - 0.03, u1, S + F, mid + 0.03));
+    put("glass", B(u0 + (u0 === a0 ? F : 0), S + F, mid - 0.008, u1 - (u1 === a1 ? F : 0), T - 0.02, mid + 0.008));
+    put("glass", B(u0 + (u0 === a0 ? F : 0), T + 0.02, mid - 0.008, u1 - (u1 === a1 ? F : 0), head - F, mid + 0.008));
+  }
+  if (door) {
+    // door jambs, from the sill cut up to the transom
+    put("frame", B(d0 - F, SHOP_DOOR_SILL, mid - 0.03, d0, T, mid + 0.03));
+    put("frame", B(d1, SHOP_DOOR_SILL, mid - 0.03, d1 + F, T, mid + 0.03));
+  }
   if (a1 - a0 > 1.6) {
     const u = (a0 + a1) / 2;
-    put("frame", B(u - 0.02, S, mid - 0.03, u + 0.02, T, mid + 0.03));
+    if (!door || u < d0 - 0.03 || u > d1 + 0.03) put("frame", B(u - 0.02, S, mid - 0.03, u + 0.02, T, mid + 0.03));
   }
 }
 
@@ -1236,7 +1296,7 @@ function vitrina2(put: Put, x0: number, x1: number) {
 }
 
 /** Hinges of the two park-door leaves [plan x, plan y, sign, leaf length]; animated meshes. */
-const DOOR_HINGES: Record<string, [number, number, number, number]> = {};
+const DOOR_HINGES: Record<string, [number, number, number, number, number?]> = {};
 
 /**
  * Entry arch: recessed vestibule (the "rampa de bajada" hatch of AR_02, y 0–1.75) and at the
@@ -1491,20 +1551,43 @@ function buildRearFront(put: Put) {
     if (bay.kind === "arch") {
       const r = (bay.x1 - bay.x0) / 2;
       const spring = 3.5 - r - 0.02;
+      const shop = SHOP_DOORS.find((d) => d.edge === "rear" && d.bbox[0] >= bay.x0 - 0.05 && d.bbox[2] <= bay.x1 + 0.05);
       put("stucco", extrudeZ(spandrel(bay.x0, bay.x1, spring, 3.5), y, y + 0.15));
       brickRing(put, bay.x0, bay.x1, spring, 0.255, face, face + 0.088, sill);
-      put("glass", extrudeZ(archShape(bay.x0 + 0.05, bay.x1 - 0.05, sill, spring), y + 0.08, y + 0.1, 24));
+      const glass = archShape(bay.x0 + 0.05, bay.x1 - 0.05, sill, spring);
+      if (shop) {
+        const hole = new THREE.Path();
+        hole.moveTo(shop.bbox[0], sill);
+        hole.lineTo(shop.bbox[2], sill);
+        hole.lineTo(shop.bbox[2], SHOP_DOOR_HEAD);
+        hole.lineTo(shop.bbox[0], SHOP_DOOR_HEAD);
+        hole.lineTo(shop.bbox[0], sill);
+        glass.holes.push(hole);
+      }
+      put("glass", extrudeZ(glass, y + 0.08, y + 0.1, 24));
       // Black aluminium: perimeter, one transom at the spring, three mullions.
       put("frameBlack", extrudeZ(archSurround(bay.x0 + 0.05, bay.x1 - 0.05, spring, 0.05, sill), y + 0.06, y + 0.12, 24));
       put("frameBlack", box(bay.x0 + 0.04, sill, y + 0.06, bay.x1 - 0.04, sill + 0.06, y + 0.12));
       put("frameBlack", box(bay.x0 + 0.05, spring - 0.02, y + 0.06, bay.x1 - 0.05, spring + 0.02, y + 0.12));
       const cx = (bay.x0 + bay.x1) / 2;
-      put("frameBlack", box(cx - 0.025, sill, y + 0.06, cx + 0.025, spring + r - 0.05, y + 0.12));
+      const hitsDoor = (x: number) => shop && x > shop.bbox[0] - 0.03 && x < shop.bbox[2] + 0.03;
+      if (!hitsDoor(cx)) put("frameBlack", box(cx - 0.025, sill, y + 0.06, cx + 0.025, spring + r - 0.05, y + 0.12));
       for (const f of [0.25, 0.75]) {
         const x = bay.x0 + (bay.x1 - bay.x0) * f;
-        put("frameBlack", box(x - 0.02, sill, y + 0.06, x + 0.02, spring, y + 0.12));
+        if (!hitsDoor(x)) put("frameBlack", box(x - 0.02, sill, y + 0.06, x + 0.02, spring, y + 0.12));
       }
-      put("brick", box(bay.x0 - 0.02, sill - 0.08, face, bay.x1 + 0.02, sill, face + 0.14));
+      if (shop) {
+        // sill cut at the door, jambs up to the door head, threshold
+        put("brick", box(bay.x0 - 0.02, sill - 0.08, face, shop.bbox[0], sill, face + 0.14));
+        put("brick", box(shop.bbox[2], sill - 0.08, face, bay.x1 + 0.02, sill, face + 0.14));
+        put("frameBlack", box(shop.bbox[0] - 0.04, 0.02, y + 0.06, shop.bbox[0], SHOP_DOOR_HEAD, y + 0.12));
+        put("frameBlack", box(shop.bbox[2], 0.02, y + 0.06, shop.bbox[2] + 0.04, SHOP_DOOR_HEAD, y + 0.12));
+        put("frameBlack", box(shop.bbox[0], SHOP_DOOR_HEAD - 0.04, y + 0.06, shop.bbox[2], SHOP_DOOR_HEAD, y + 0.12));
+        put("concrete", box(shop.bbox[0], 0.0, y, shop.bbox[2], 0.03, y + 0.16));
+        shopLeaf(put, shop, "frameBlack");
+      } else {
+        put("brick", box(bay.x0 - 0.02, sill - 0.08, face, bay.x1 + 0.02, sill, face + 0.14));
+      }
     } else {
       put("stucco", box(bay.x0, 2.7, y, bay.x1, 3.5, y + 0.15));
       put("frameBlack", box(bay.x0, 0.02, y + 0.04, bay.x0 + 0.06, 2.7, y + 0.14));
@@ -1520,7 +1603,17 @@ function buildRearFront(put: Put) {
   // Terrace railing over the retaining wall, open in front of the door.
   const door = geom.rearBays.find((b) => b.kind === "door");
   const railY = D - 0.12;
-  const runs: Array<[number, number]> = door ? [[xa, door.x0 - 0.4], [door.x1 + 0.4, xb]] : [[xa, xb]];
+  const cuts: Array<[number, number]> = [];
+  if (door) cuts.push([door.x0 - 0.4, door.x1 + 0.4]);
+  for (const d of SHOP_DOORS) if (d.edge === "rear") cuts.push([d.bbox[0] - 0.15, d.bbox[2] + 0.15]);
+  cuts.sort((a, b) => a[0] - b[0]);
+  const runs: Array<[number, number]> = [];
+  let cursor = xa;
+  for (const [c0, c1] of cuts) {
+    if (c0 > cursor + 0.05) runs.push([cursor, c0]);
+    cursor = Math.max(cursor, c1);
+  }
+  if (xb - cursor > 0.05) runs.push([cursor, xb]);
   for (const [a, b] of runs) {
     put("lamp", box(a, 0.98, railY - 0.025, b, 1.02, railY + 0.025));
     put("lamp", box(a, 0.12, railY - 0.015, b, 0.15, railY + 0.015));

@@ -3,6 +3,7 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import geom from "./data/nivel1.geometry.json";
 import { makeCollider, pointInRing, type CollisionGeom } from "./collision";
 import { plazaObstacles } from "./plaza";
+import { gappedFronts, SHOP_DOORS, shopDoorApproach, shopDoorClosedRect } from "./shopDoors";
 import { createScene } from "./scene";
 import { texturesReady } from "./textures";
 import { D, W, sampleGround } from "./site";
@@ -55,7 +56,12 @@ orbit.minDistance = 1.4;
 orbit.maxDistance = 110;
 orbit.update();
 
-const collider = makeCollider({ ...(geom as unknown as CollisionGeom), obstacles: plazaObstacles() });
+const collider = makeCollider({
+  ...(geom as unknown as CollisionGeom),
+  fronts: gappedFronts(geom.fronts),
+  obstacles: plazaObstacles(),
+  doorLeaves: SHOP_DOORS.map((d) => ({ id: d.id, ...shopDoorClosedRect(d) })),
+});
 
 // ------------------------------------------------------------------ presets
 
@@ -721,6 +727,8 @@ function whereAmI(x: number, y: number) {
 
 const clock = new THREE.Clock();
 let doorOpen = 0;
+const shopOpen: Record<string, number> = {};
+const shopForce: Record<string, number> = {};
 let frames = 0;
 let fpsTime = 0;
 let slowFor = 0;
@@ -739,7 +747,20 @@ function tick() {
     const near = camera === persp && Math.hypot(dx, dy) < 4 ? 1 : 0;
     doorOpen += (near - doorOpen) * (1 - Math.exp(-dt * 3));
   }
-  update(clock.elapsedTime, doorOpen);
+  // Proposed shop doors: auto-open within 2 m of the public face.
+  const px = persp.position.x;
+  const py = -persp.position.z;
+  const openIds: string[] = [];
+  for (const d of SHOP_DOORS) {
+    const [ax, ay] = shopDoorApproach(d);
+    const target = shopForce[d.id] ?? (camera === persp && Math.hypot(px - ax, py - ay) < 2 ? 1 : 0);
+    const cur = shopOpen[d.id] ?? 0;
+    const next = cur + (target - cur) * (1 - Math.exp(-dt * 3));
+    shopOpen[d.id] = next;
+    if (next > 0.5) openIds.push(d.id);
+  }
+  collider.setOpen(openIds);
+  update(clock.elapsedTime, doorOpen, shopOpen);
   if (mode === "walk") {
     const run = keys.has("ShiftLeft") || keys.has("ShiftRight");
     const speed = (run ? 6.5 : 3.2) * dt;
@@ -836,6 +857,11 @@ function tick() {
   },
   position: () => ({ x: walk.x, y: walk.y }),
   tags: () => tagEls.filter((t) => t.el.style.display !== "none").map((t) => t.room.id),
+  /** Force a proposed shop door open (1) or closed (0); pass null to restore auto-open. */
+  shopDoor: (id: string, amt: number | null) => {
+    if (amt === null) delete shopForce[id];
+    else shopForce[id] = amt;
+  },
 };
 
 // Ready once the generated textures are in (they load asynchronously from ./tex/).

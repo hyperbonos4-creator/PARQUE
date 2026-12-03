@@ -42,4 +42,6 @@ Ver `docs/auditoria-planos.md`.
   de SketchUp, no de la arquitecta (extraídas en /workspace/parque-skp/texturas, fuera del repo).
 - Componentes 2D/3D de ambientación: camas, sillas (CHAIR7, stoel15), carros (NEW BEETLE),
   figura humana, bloques de parqueaderos y medidores del DWG importado.
-- Puertas de los locales 101–118: no dibujadas en el DWG ni en el SKP (ver auditoría §7).
+- Puertas de los locales 101–118: no dibujadas en el DWG ni en el SKP. Se modeló una puerta
+  provisional de 0,90 m por local (propuesta, no está en el plano; ver auditoría §7). PLANEX
+  debe confirmar posición, ancho y giro.

@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { barrierRings, makeCollider, pointInRing, type CollisionGeom } from "../src/collision.ts";
+import { SHOP_DOORS, SHOP_DOOR_WIDTH, gappedFronts, shopDoorClosedRect } from "../src/shopDoors.ts";
 import { BENCHES, CHAIRS, DECK, FIELD, FOUNTAIN, PLANTERS, STAIRS, TABLES, VOID, plazaObstacles } from "../src/plaza.ts";
 
 const geom = JSON.parse(
@@ -79,7 +80,7 @@ for (const room of geom.rooms) {
 }
 
 // Walk-mode collision: nobody leaves a local, the two doors stay passable.
-const collider = makeCollider({ ...(geom as CollisionGeom), obstacles: plazaObstacles() });
+const collider = makeCollider({ ...(geom as CollisionGeom), fronts: gappedFronts(geom.fronts), obstacles: plazaObstacles(), doorLeaves: SHOP_DOORS.map((d) => ({ id: d.id, ...shopDoorClosedRect(d) })) });
 const flat = () => 0.4;
 let escapes = 0;
 for (const room of geom.rooms) {
@@ -280,30 +281,44 @@ checks++;
 if (!(el.vitrinaBottom < el.transom[0] && el.transom[1] < el.vitrinaGlassTop && el.vitrinaGlassTop < el.vitrinaHead)) fail("AR_06 vitrina heights out of order");
 if (!(el.vitrinaHead <= el.bandBottom && el.bandTop <= el.slab)) fail("AR_06 band heights out of order");
 
-// Locale access doors: the DWG draws every glazed shop front as fixed glass panels (dynamic
-// block, same content for all *U panels) and no door block / swing arc touches any front. So
-// the model must not invent doors there (listed for PLANEX in docs/auditoria-planos.md).
-// The only doors of the locales are the park-front arched window-door of 102 (AR_06 handle).
+// Locale access doors: the DWG still has no door block on any shop front (confirmed below).
+// Each local has exactly one proposed 0.90 m door (propuesta, no está en el plano).
 type Front = { x0: number; y0: number; x1: number; y1: number; axis: string; edge?: string };
 const shopFronts = (geom.fronts as Front[]).filter((f) => !f.edge);
-const roomOf = (f: Front) => {
-  // the locale on either side of the front (sample 0.4 m to both sides of its midpoint)
-  const mx = (f.x0 + f.x1) / 2, my = (f.y0 + f.y1) / 2;
-  const pts = f.axis === "y" ? [[f.x0 - 0.4, my], [f.x1 + 0.4, my]] : [[mx, f.y0 - 0.4], [mx, f.y1 + 0.4]];
-  for (const [x, y] of pts) for (const r of geom.rooms as Array<{ id: string; polygon: number[][] }>) if (pointInRing(x, y, r.polygon)) return r.id;
-  return "?";
-};
-const localeDoors: Record<string, number> = {};
 for (const f of shopFronts) {
   checks++;
-  const id = roomOf(f);
-  localeDoors[id] = localeDoors[id] ?? 0;
   const hit = doors.filter((d) => d.bbox[0] < f.x1 - 0.01 && d.bbox[2] > f.x0 + 0.01 && d.bbox[1] < f.y1 - 0.01 && d.bbox[3] > f.y0 + 0.01);
-  localeDoors[id] += hit.length;
-  if (hit.length) fail(`front of ${id} has a DWG door block: model it`);
+  if (hit.length) fail(`front ${f.x0},${f.y0} has a DWG door block — the proposed doors must not overwrite a plan door`);
 }
-const noDoor = Object.entries(localeDoors).filter(([, n]) => n === 0).map(([id]) => id).sort();
-console.log(`locales sin puerta en el DWG (fachada de vidrio fijo): ${noDoor.join(", ")}`);
+const locales = (geom.rooms as Array<{ id: string }>).map((r) => r.id).sort((a, b) => Number(a) - Number(b));
+for (const id of locales) {
+  checks++;
+  const mine = SHOP_DOORS.filter((d) => d.local === id);
+  if (mine.length !== 1) fail(`local ${id} should have exactly one proposed door, got ${mine.length}`);
+  else if (Math.abs(mine[0].width - SHOP_DOOR_WIDTH) > 0.001) fail(`local ${id} door width ${mine[0].width}, expected ${SHOP_DOOR_WIDTH}`);
+  else if (mine[0].source !== "propuesta, no está en el plano") fail(`local ${id} door is not marked as propuesta`);
+}
+// Proposed doors must stay clear of the main park access arches (16.56–18.86).
+for (const d of SHOP_DOORS) {
+  checks++;
+  const [x0, y0, x1, y1] = d.bbox;
+  if (x0 < 18.86 - 0.01 && x1 > 16.56 + 0.01 && y0 < 1.95 && y1 > -0.1) fail(`proposed door of ${d.local} touches the park entry arch`);
+}
+// Walker can enter local 101 through its proposed door when the leaf is open, and is blocked when closed.
+{
+  const d = SHOP_DOORS.find((q) => q.local === "101")!;
+  const midY = (d.bbox[1] + d.bbox[3]) / 2;
+  collider.setOpen([]);
+  const closed = collider.move(17.2, midY, -2.0, 0, () => 0.4);
+  checks++;
+  if (closed.x < 16.56) fail(`closed door of 101 did not block the walker (x=${closed.x})`);
+  collider.setOpen([d.id]);
+  const opened = collider.move(17.2, midY, -2.0, 0, () => 0.4);
+  checks++;
+  if (opened.x > 16.2) fail(`open door of 101 did not let the walker in (x=${opened.x})`);
+  collider.setOpen([]);
+  console.log(`puertas propuestas (0,90 m, no están en el plano): ${SHOP_DOORS.map((q) => q.local).join(", ")}`);
+}
 // N2 balcony bays centred on the entry axis (AR_06 symmetric jambs ±1.001 at pt 2006.4).
 const EL6 = audit.elevationAR06;
 checks++;

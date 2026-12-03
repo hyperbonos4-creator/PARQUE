@@ -178,22 +178,44 @@ balcones), sin mobiliario 3D en N1.
 El DWG dibuja **todas** las fachadas de vidrio de los locales con un mismo bloque de paño fijo
 (los `*U106…*U402`, todos con el mismo contenido: marco + vidrio + wipeout) y **ningún bloque
 de puerta ni arco de giro toca esas fachadas**. AR_02 es la impresión de ese mismo dibujo. El
-SKP tampoco tiene puertas de locales. Por regla de la auditoría no se inventan puertas; `verify`
-comprueba que ninguna fachada tenga bloque de puerta.
+SKP tampoco tiene puertas de locales. Las únicas puertas del N1 en el DWG son: acceso parque
+(2 hojas), acceso posterior (2 hojas), escalera núcleo, escalera oriental, 2 cabinas de baño y
+cuarto técnico (doble). El arco de 102 al parque se modeló con manija porque AR_06 la dibuja.
 
-| Local | Fachadas de vidrio | Puerta en DWG | Nota |
-|---|---|---|---|
-| 101 | parque (vitrina + ventana arco) y pasaje | no | — |
-| 102 | parque (vitrina + arco) y pasaje | no en planta | AR_06 dibuja manija en el arco derecho: se modeló como puerta |
-| 103, 104, 105 | pasaje / plazuela | no | — |
-| 106, 107, 108 | corredor oriental | no | — |
-| 109, 110, 111, 113 | corredor posterior | no | — |
-| 112, 114 | solo fachada posterior | no | — |
-| 115, 116, 117, 118 | corredor occidental | no | — |
+A petición del 3-dic se modeló **una puerta provisional de 0,90 m en cada local** (hoja de vidrio
+en marco de aluminio oscuro, manija, altura al travesaño de la vitrina 2,107 m). Van en un
+módulo de vitrina, alineadas con el centro del local o con la circulación del pasaje/plazuela,
+sin apoyar en columna ni tocar los arcos de acceso al parque. 112 y 114, que solo tienen la
+fachada posterior, la tienen en el centro del arco, con el antepecho recortado. Abren solas a
+menos de 2 m (o se pueden forzar) y el vidrio fijo sigue en la colisión del paseo. **Todas
+están marcadas como «propuesta, no está en el plano»** en `src/data/locales.doors.json`.
+`verify` comprueba: ninguna fachada tiene bloque de puerta del DWG; cada local 101–118 tiene
+exactamente una puerta propuesta de 0,90 m; el vano de 101 deja pasar al caminar con la hoja
+abierta y lo bloquea con la hoja cerrada.
 
-**Para PLANEX:** indicar posición, ancho y giro de la puerta de cada local (103–118, y 101 hacia el
-pasaje). Las únicas puertas del N1 en el DWG son: acceso parque (2 hojas), acceso posterior
-(2 hojas), escalera núcleo, escalera oriental, 2 cabinas de baño y cuarto técnico (doble).
+| Local | Fachada de la propuesta | Vano (x0, y0, x1, y1) | Bisagra | Apertura |
+|---|---|---|---|---|
+| 101 | pasaje, muro este | 16,410–16,560 × 6,790–7,690 | y = 7,690 | hacia adentro (−x) |
+| 102 | pasaje, muro oeste | 18,860–19,010 × 6,300–7,200 | y = 7,200 | hacia adentro (+x) |
+| 103 | pasaje, muro este | 16,410–16,560 × 16,088–16,988 | y = 16,988 | hacia adentro (−x) |
+| 104 | pasaje, muro oeste | 18,860–19,010 × 15,434–16,334 | y = 16,334 | hacia adentro (+x) |
+| 105 | corredor este de la plazuela | 21,720–21,870 × 18,740–19,640 | y = 18,740 | hacia adentro (+x) |
+| 106 | corredor este de la plazuela | 21,720–21,870 × 29,102–30,002 | y = 29,102 | hacia adentro (+x) |
+| 107 | corredor oriental | 21,720–21,870 × 33,240–34,140 | y = 33,240 | hacia adentro (+x) |
+| 108 | corredor posterior | 20,426–20,576 × 37,144–38,044 | y = 37,144 | hacia adentro (+x) |
+| 109 | corredor posterior | 20,426–20,576 × 40,644–41,544 | y = 40,644 | hacia adentro (+x) |
+| 110 | corredor posterior | 17,975–18,126 × 40,159–41,059 | y = 41,059 | hacia adentro (−x) |
+| 111 | corredor posterior | 17,976–18,126 × 33,564–34,464 | y = 33,564 | hacia adentro (−x) |
+| 112 | fachada posterior (único frente) | 8,264–9,163 × 43,239–43,389 | x = 8,264 | hacia adentro (−y) |
+| 113 | corredor norte del núcleo | 8,761–9,661 × 31,929–32,079 | x = 8,761 | hacia adentro (+y) |
+| 114 | fachada posterior (único frente) | 2,788–3,689 × 43,239–43,389 | x = 2,788 | hacia adentro (−y) |
+| 115 | corredor norte del núcleo | 3,086–3,986 × 31,929–32,079 | x = 3,086 | hacia adentro (+y) |
+| 116 | plazuela, muro oeste | 9,716–9,866 × 28,262–29,162 | y = 29,162 | hacia adentro (−x) |
+| 117 | plazuela, muro oeste | 9,716–9,866 × 23,054–23,954 | y = 23,054 | hacia adentro (−x) |
+| 118 | plazuela, muro oeste | 9,716–9,866 × 20,202–21,102 | y = 21,102 | hacia adentro (−x) |
+
+**Para PLANEX:** confirmar (o corregir) posición, ancho y giro de cada puerta. Mientras tanto
+el modelo las trata como propuesta y no como geometría del plano.
 
 ## 8. Ejes de fachada con los ladrillos del piso 2 (pedido 3-dic)
 

@@ -5,6 +5,7 @@
  * Barriers: every wall ring, the shop fronts (vitrinas) and partitions of
  * PS-ARQ-PUERTAS, and the 40 columns of the sheet. The two pedestrian doors
  * (park and rear) stay open so the walk can enter the plazoleta.
+ * Proposed shop doors leave a 0.90 m gap in the glass; the leaf is a barrier until it opens.
  */
 
 export type Ring = number[][];
@@ -25,6 +26,8 @@ export interface CollisionGeom {
   gates: Array<{ x0: number; x1: number; sill: number; head: number }>;
   /** Extra barriers: plazuela furniture (fountain, planters, benches, tables). */
   obstacles?: Ring[];
+  /** Proposed shop-door leaves; solid while closed, skipped when their id is in setOpen. */
+  doorLeaves?: Array<Rect & { id: string }>;
 }
 
 type Seg = [number, number, number, number];
@@ -60,6 +63,20 @@ export function makeCollider(g: CollisionGeom) {
       if ((b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2 > 1e-8) segs.push([a[0], a[1], b[0], b[1]]);
     }
   }
+  const doorSegs: Array<{ id: string; seg: Seg }> = [];
+  for (const r of g.doorLeaves ?? []) {
+    const ring = rectRing(r);
+    for (let i = 0; i < ring.length; i++) {
+      const a = ring[i];
+      const b = ring[(i + 1) % ring.length];
+      if ((b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2 > 1e-8) doorSegs.push({ id: r.id, seg: [a[0], a[1], b[0], b[1]] });
+    }
+  }
+  let openDoors = new Set<string>();
+  const setOpen = (ids: Iterable<string>) => {
+    openDoors = new Set(ids);
+  };
+
   const D = g.footprint.depth;
 
   // Uniform grid so each step only tests nearby segments.
@@ -87,7 +104,7 @@ export function makeCollider(g: CollisionGeom) {
       for (let pass = 0; pass < 2; pass++) {
         const list = grid.get(`${Math.floor(cx / CELL)},${Math.floor(cy / CELL)}`);
         if (!list) break;
-        for (const [ax, ay, bx, by] of list) {
+        const bump = (ax: number, ay: number, bx: number, by: number) => {
           const dx = bx - ax;
           const dy = by - ay;
           const len2 = dx * dx + dy * dy;
@@ -102,7 +119,9 @@ export function makeCollider(g: CollisionGeom) {
             cx = px + (ox / dist) * BODY_RADIUS;
             cy = py + (oy / dist) * BODY_RADIUS;
           }
-        }
+        };
+        for (const [ax, ay, bx, by] of list) bump(ax, ay, bx, by);
+        for (const { id, seg } of doorSegs) if (!openDoors.has(id)) bump(...seg);
       }
     }
     // Retaining wall along the rear face, open at the garage doors.
@@ -127,7 +146,7 @@ export function makeCollider(g: CollisionGeom) {
     return { x: cx, y: cy };
   }
 
-  return { move, pushOut, segmentCount: segs.length };
+  return { move, pushOut, setOpen, segmentCount: segs.length };
 }
 
 export function pointInRing(x: number, y: number, ring: Ring) {
