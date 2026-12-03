@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import geom from "./data/nivel1.geometry.json";
-import { D, STAIR_RISER, STAIR_STEPS, STAIR_TREAD, W, entrance, sampleGround } from "./site";
+import { D, REAR_STREET_PTS, STAIR_RISER, STAIR_STEPS, STAIR_TREAD, W, sampleGround, sideStair, streetZ } from "./site";
 import { BENCHES, CHAIRS, CORE_STRIPS, COURT, DECK, FIELD, FOUNTAIN, INLAY, PASSAGE, PLANTERS, PORCELAIN, SQUARE_TABLE, STAIRS, STAIR_RISE, TABLES, TABLE_STYLES, TECH_RACKS, TECH_ROOM, UMBRELLAS, VOID } from "./plaza";
 import { Reflector } from "three/examples/jsm/objects/Reflector.js";
 import audit from "./data/nivel1.audit.json";
@@ -1294,28 +1294,14 @@ function buildStructure(put: Put) {
   for (const g of cuts) {
     wallPiece(cursor, -9.45, g.x0, 0.08);
     wallPiece(g.x0 - 0.08, g.head, g.x1 + 0.08, 0.08);
-    const shutterBottom = g.id === "S1" ? g.head - 0.7 : g.sill + 0.04;
-    put("shutter", box(g.x0 + 0.08, shutterBottom, wallY0 + 0.04, g.x1 - 0.08, g.head, wallY0 + 0.12));
+    // Andrea's SketchUp: open dark voids at the DWG positions and widths (parking interiors are
+    // a later phase). Wall closed under the sill down to the footing.
+    wallPiece(g.x0 - 0.08, -9.45, g.x1 + 0.08, g.sill);
+    put("dark", box(g.x0, g.sill, wallY0 - 0.6, g.x1, g.head, wallY0 - 0.55));
+    put("dark", box(g.x0, g.sill - 0.02, wallY0 - 0.6, g.x1, g.sill, wallY1));
+    put("stucco", box(g.x0 - 0.02, g.sill, wallY0 - 0.6, g.x0, g.head, wallY1));
+    put("stucco", box(g.x1, g.sill, wallY0 - 0.6, g.x1 + 0.02, g.head, wallY1));
     put("concrete", box(g.x0 - 0.12, g.head, wallY0 - 0.02, g.x1 + 0.12, g.head + 0.16, wallY1 + 0.04));
-    if (g.ramp) {
-      const geo = new THREE.BufferGeometry();
-      geo.setAttribute(
-        "position",
-        new THREE.Float32BufferAttribute(
-          [
-            g.x0 + 0.2, g.sill, wallY0 - 0.2,
-            g.x1 - 0.2, g.sill, wallY0 - 0.2,
-            g.x1 - 0.2, g.sill - 1.4, wallY0 - 4.6,
-            g.x0 + 0.2, g.sill - 1.4, wallY0 - 4.6,
-          ],
-          3,
-        ),
-      );
-      geo.setIndex([0, 1, 2, 0, 2, 3]);
-      geo.computeVertexNormals();
-      put("concrete", geo);
-      put("dark", box(g.x0 + 0.15, g.sill - 1.5, wallY0 - 4.8, g.x1 - 0.15, g.head - 0.1, wallY0 - 4.6));
-    }
     cursor = g.x1;
   }
   wallPiece(cursor, -9.45, W, 0.08);
@@ -2376,11 +2362,10 @@ function buildRearFront(put: Put) {
     if (x < xb - 0.3) wallLantern(put, x, 2.3, face + 0.07, 1, 0.9);
   }
 
-  // Terrace railing over the retaining wall, open in front of the door.
-  const door = geom.rearBays.find((b) => b.kind === "door");
+  // Terrace railing over the retaining wall, open only at the landing of the side stair.
   const railY = D - 0.12;
   const cuts: Array<[number, number]> = [];
-  if (door) cuts.push([door.x0 - 0.4, door.x1 + 0.4]);
+  cuts.push([sideStair.landX0, sideStair.landX1]);
   for (const d of SHOP_DOORS) if (d.edge === "rear") cuts.push([d.bbox[0] - 0.15, d.bbox[2] + 0.15]);
   cuts.sort((a, b) => a[0] - b[0]);
   const runs: Array<[number, number]> = [];
@@ -2414,25 +2399,41 @@ function buildRearFront(put: Put) {
   }
 }
 
+/**
+ * Side stair of the rear (Andrea's SketchUp): along the street face of the retaining wall, from
+ * the street at the east end (N−1.70) up toward −x to a 1.00 m landing at N+0.00 that opens onto
+ * the terrace. Solid concrete on the sloping street, stone treads, black iron railing outside.
+ */
 function buildStair(put: Put) {
-  const { x0, x1, landY0, landY1, stepY0, drop } = entrance;
-  const under = Math.min(0, sampleGround((x0 + x1) / 2, landY0 + 0.3));
-  put("stone", box(x0, under - 0.05, landY0, x1, 0.08, landY1));
-  for (let i = 0; i < STAIR_STEPS; i++) {
-    const yA = stepY0 + i * STAIR_TREAD;
-    const yB = yA + STAIR_TREAD;
-    const tread = -STAIR_RISER * (i + 1);
-    put("stone", box(x0 + 0.08, Math.min(tread, sampleGround((x0 + x1) / 2, (yA + yB) / 2)) - 0.02, yA, x1 - 0.08, tread + 0.04, yB));
+  const { xTop, xFoot, landX0, landX1, y0, y1 } = sideStair;
+  const wallY1 = D + 0.22;
+  // landing over the wall top, flush with the terrace
+  put("stone", box(landX0, streetZ(landX0) - 0.3, D - 0.06, landX1, 0.0, y1));
+  put("concrete", box(landX0, streetZ(landX0) - 0.3, wallY1, landX1, -0.04, y1));
+  for (let i = 1; i < STAIR_STEPS; i++) {
+    const xa = xTop + (i - 1) * STAIR_TREAD;
+    const xb = xa + STAIR_TREAD;
+    const top = -STAIR_RISER * i;
+    put("concrete", box(xa, streetZ(xa) - 0.3, y0, xb, top - 0.04, y1));
+    put("stone", box(xa - 0.02, top - 0.04, y0, xb, top, y1 + 0.02));
   }
-  const run = STAIR_STEPS * STAIR_TREAD;
-  for (const x of [x0 + 0.1, x1 - 0.1]) {
-    const geo = new THREE.BoxGeometry(0.04, 0.04, Math.hypot(run + 1.1, drop));
-    geo.translate(x, -drop / 2 + 1.02, (landY0 + stepY0 + run) / 2);
-    geo.rotateX(Math.atan2(drop, run + 1.1));
-    put("metal", geo);
+  // outer railing: posts on the steps and a sloped handrail, plus the landing edge
+  const rail = (xa: number, za: number, xb: number, zb: number) => {
+    const L = Math.hypot(xb - xa, zb - za);
+    const g = new THREE.BoxGeometry(L, 0.045, 0.045);
+    g.rotateZ(Math.atan2(zb - za, xb - xa));
+    g.translate((xa + xb) / 2, (za + zb) / 2, y1 - 0.04);
+    put("lamp", g);
+  };
+  rail(landX0, 0.95, xTop, 0.95);
+  rail(xTop, 0.95, xFoot, 0.95 - sideStair.rise);
+  const slope = sideStair.rise / (xFoot - xTop);
+  for (let x = landX0 + 0.03; x <= xFoot - 0.03; x += 0.12) {
+    const z0 = x <= xTop ? 0 : -STAIR_RISER * Math.min(STAIR_STEPS - 1, Math.floor((x - xTop) / STAIR_TREAD) + 1);
+    const zt = x <= xTop ? 0.95 : 0.95 - slope * (x - xTop);
+    put("lamp", box(x - 0.008, z0, y1 - 0.048, x + 0.008, zt, y1 - 0.032));
   }
 }
-
 
 /** Put wrapper that rotates geometry about Y (plan frame) and moves it to (x, z). */
 function placed(put: Put, x: number, z: number, angle: number): Put {
@@ -3015,13 +3016,18 @@ function buildTerrain(put: Put) {
   put("grass", geo);
 
   const strip = (inner: number, outer: number, yBias: number) => {
-    const cols = 48;
+    const xs: number[] = [];
+    for (let i = 0; i <= 48; i++) xs.push(-1 + ((W + 2) * i) / 48);
+    for (const [bx] of REAR_STREET_PTS) xs.push(bx);
+    xs.sort((a, b) => a - b);
+    const cols = xs.length - 1;
     const pos: number[] = [];
     const ind: number[] = [];
-    for (let i = 0; i <= cols; i++) {
-      const x = -1 + ((W + 2) * i) / cols;
-      pos.push(x, sampleGround(x, D + inner) + yBias, D + inner);
-      pos.push(x, sampleGround(x, D + outer) + yBias, D + outer);
+    // Rear street profile (site.ts streetZ), not sampleGround: the side stair stands on it.
+    const zAt = (x: number) => streetZ(Math.min(W, Math.max(0, x)));
+    for (const x of xs) {
+      pos.push(x, zAt(x) + yBias, D + inner);
+      pos.push(x, zAt(x) + yBias, D + outer);
     }
     for (let i = 0; i < cols; i++) {
       const a = i * 2;

@@ -98,7 +98,7 @@ const presets: Preset[] = [
   {
     id: "posterior",
     label: "Calle posterior",
-    caption: "La calle de atrás baja de N+0 a N−9 y descubre los sótanos: puertas S1 (N−3), S2 (N−6) y S3 (N−9).",
+    caption: "Calle posterior en pendiente fuerte (N−1,70 a N−7,94, 19–28 %) con los vanos de S1, S2 y S3 y la escalera lateral de 1,70 m al descanso de N+0.00.",
     pos: [-5, 0.4, D + 14],
     target: [18, -2.2, D - 1],
   },

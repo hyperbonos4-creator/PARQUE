@@ -301,3 +301,22 @@ La arquitecta pidió modelar la estructura real del frente: el edificio está en
 **Preguntas abiertas (PLANEX / arquitecta):** posición exacta de P-0 y P-1 (16,22 m del SKP contra 16,02 m de la fachada del DWG); qué midió el 16,25 % del tooltip (con 1,75 m de recorrido la pendiente real es 32,6 % / 25,1 %); pendiente real de la calle y del terreno a la izquierda de P-1 (se dejó plano en N−1.00 con la calle 0,35 m abajo); si lleva pasamanos; ladrillo o revoque en el zócalo; cumplimiento NTC 4143 (ver arriba); archivo `parque.skp` actualizado.
 
 `npm run verify` comprueba que ningún vértice de la rampa queda fuera del arco ni delante del plano de fachada, la triangulación SKP (incluido el punto medio 17,743 / −0,50), que el andén y los 2 escalones son continuos frente al arco, la puerta en su sitio del DWG (y = 1,75), que el muro sigue el borde de la rampa a menos de 1 cm y que no hay zócalo flotante, la rampa con el mismo material que el piso interior, el recorrido andén → arco → rampa → puerta sin saltos, P-0 / P-1, los huecos 0,57 y 0,44, pendientes reales 32,6 % y 25,1 % en 1,75 m, el empalme con el andén y con N+0.00, la comparación con la NTC y la colisión (zócalo, vitrina, muros del nicho y entrada por la rampa).
+
+## 13. Calle posterior y escalera lateral (t33, 3-dic-2026)
+
+**Fuente.** Las vistas acotadas del SketchUp de Andrea (capturas t33). El `parque.skp` compartido (y el `parque-t35.skp` del 3-dic, idéntico byte a byte, md5 7e06f642…) **no trae** calle, escalera ni sótanos: solo los grupos «piso 1/2» y el DWG importado. Lo mismo el `parque-t35.dwg` (idéntico al DWG del 21-oct). Por eso las cotas salen de las capturas, cruzadas con las puertas S1–S3 del DWG (que cuadran al cm: 4,00 / 6,93 / 4,00 / 1,30 / 3,57).
+
+| Punto | x plano | Cota calle | Origen |
+|---|---|---|---|
+| Extremo oriental (pie de escalera) | 26,177 (= S1 + 4,92, muro DWG 25,548–26,176) | N−1,70 | cota 1,70 |
+| Jamba de S1 | 17,256 | N−4,15 (1,15 bajo N−3,00) | cota 1,15 |
+| Jamba de S2 | 6,329 | N−7,00 (1,00 bajo N−6,00) | cota 1,00 |
+| S3 | 1,459 | N−7,94 (1,06 sobre N−9,00) | cota 1,06 |
+
+Pendientes resultantes: **27,5 %** (extremo → S1), **26,1 %** (S1 → S2), **19,3 %** (S2 → S3); media 26,7 % de N−1,70 a N−7,00 en 19,85 m.
+
+**Escalera.** Corre de lado, pegada a la cara del muro de contención (no hacia la calle): pie en la calle a N−1,70 en el extremo oriental, sube hacia −x, 10 contrahuellas de 0,17 m (1,70 m) y 9 huellas de 0,28 m (2,52 m), 1,00 m de ancho, descanso de 1,00 m a N+0.00 que abre a la terraza (la baranda de la terraza se abre solo ahí). Baranda negra por fuera. El número de escalones es el que se cuenta en las capturas (≈10); contrahuella = 1,70 / 10.
+
+**Vanos.** S1, S2, S3 quedan como vanos oscuros en su sitio y ancho del DWG (sin cortinas ni interiores; fase parqueaderos). Muro cerrado bajo el antepecho.
+
+**Preguntas a PLANEX/Andrea:** número exacto de escalones y huella; si la calle sigue más allá de S3 con la misma pendiente; si S1 (1,15 m sobre la calle) lleva rampa vehicular interior.
