@@ -26,7 +26,7 @@
 Ver `docs/auditoria-planos.md`.
 - Nivel del andén y de la "rampa de bajada" del ingreso (sin cota).
 - Contrahuellas N1→N2: la planta dibuja 16 (3.00 m) y la altura es 4.20 m.
-- Vitrinas a piso (AR_06) o con antepecho y escalones (render).
+- ~~Vitrinas a piso o con antepecho y escalones.~~ Cerrado 3-dic-2026: el cliente decidió vidrio hasta el piso, sin zócalo, en todo el N1.
 - Alturas de puertas interiores y acabados de baños.
 - Anchos de fachada: AR_02 vs AR_06 difieren hasta 8.4 cm (se usa la planta).
 - Archivo SketchUp (.skp) original.

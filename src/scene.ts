@@ -4,7 +4,7 @@ import geom from "./data/nivel1.geometry.json";
 import { D, STAIR_RISER, STAIR_STEPS, STAIR_TREAD, W, entrance, sampleGround } from "./site";
 import { BENCHES, CHAIRS, CORE_STRIPS, COURT, DECK, FIELD, FOUNTAIN, PASSAGE, PLANTERS, STAIRS, STAIR_RISE, TABLES, VOID } from "./plaza";
 import audit from "./data/nivel1.audit.json";
-import { doorOnFront, SHOP_DOORS, SHOP_DOOR_HEAD, SHOP_DOOR_SILL, type ShopDoor } from "./shopDoors";
+import { doorOnFront, SHOP_DOORS, SHOP_DOOR_HEAD, SHOP_DOOR_SILL, VITRINA_BOTTOM_RAIL, VITRINA_GLASS_BOTTOM, type ShopDoor } from "./shopDoors";
 import { makePBR, makeTextures, type PBR, type PBRSet, type TexSet } from "./textures";
 
 const SLAB = geom.levels.slab;
@@ -230,6 +230,9 @@ function materials(tex: TexSet, P: PBRSet): Record<string, THREE.Material> {
     frame: std("#3d302b", 0.42, { metalness: 0.5 }),
     frameBlack: std("#2a2725", 0.5, { metalness: 0.4 }),
     metal: std("#2c2c2c", 0.4, { metalness: 0.65 }),
+    // Painted graphite fire-door leaf (satin metallic) and brushed stainless (chutes).
+    steelFire: std("#3a3e44", 0.34, { metalness: 0.82 }),
+    steelBrush: std("#d8dce0", 0.3, { map: brushedSteelTex(), metalness: 0.72 }),
     shutter: std("#ffffff", 0.48, { map: tex.shutter, metalness: 0.35 }),
     sign: std("#2a2420", 0.6),
     // Clear, reflective shop glass: the interior reads through, the sky reflects on top.
@@ -288,6 +291,28 @@ function grateTex() {
   const map = new THREE.CanvasTexture(c);
   map.colorSpace = THREE.SRGBColorSpace;
   map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  return map;
+}
+
+function brushedSteelTex() {
+  const c = document.createElement("canvas");
+  c.width = c.height = 256;
+  const g = c.getContext("2d");
+  if (!g) throw new Error("2d");
+  g.fillStyle = "#c8ccd0";
+  g.fillRect(0, 0, 256, 256);
+  for (let y = 0; y < 256; y++) {
+    g.strokeStyle = `rgba(40,44,48,${0.04 + (y % 7) * 0.01})`;
+    g.beginPath();
+    g.moveTo(0, y + 0.3);
+    g.lineTo(256, y - 0.3);
+    g.stroke();
+  }
+  const map = new THREE.CanvasTexture(c);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.anisotropy = 8;
+  map.repeat.set(2, 2);
   return map;
 }
 
@@ -686,6 +711,178 @@ function pointInRingLocal(x: number, y: number, ring: number[][]) {
 }
 
 /** Discreet bronze plate with the shop number (the renders show no commercial signs). */
+
+/** The two *U805 stair doors of N1 (core west of the lifts, east by the toilets). */
+function isStairDoor(d: { block?: string; bbox: number[] }) {
+  return d.block === "*U805";
+}
+
+/** The 0.50 m hatches on the north face of the two 0.70 m waste-chute shafts. */
+function isChuteHatch(l: { x0: number; y0: number; x1: number; y1: number; axis: string }) {
+  return l.axis === "x" && l.y0 > 25.0 && l.y1 < 25.2 && l.x0 > 23 && l.x1 < 25;
+}
+
+/**
+ * Painted steel fire door in the DWG open position: flat graphite leaf, steel frame,
+ * horizontal panic bar on the push (stair) face and a closer arm at the head.
+ */
+function fireDoor(put: Put, d: (typeof audit.doors)[number], h: number) {
+  const o = d.leafOpen;
+  const thinX = o[2] - o[0] < o[3] - o[1];
+  put("steelFire", box(o[0], 0.02, o[1], o[2], h, o[3]));
+  // Flush steel frame in the jambs, a few mm proud of the wall.
+  for (const j of d.jambs) put("steelFire", box(j[0], 0.0, j[1], j[2], h + 0.06, j[3]));
+  // Panic bar: mid-height, on the face of the open leaf that looks toward the opening (push side).
+  const midX = (o[0] + o[2]) / 2;
+  const midY = (o[1] + o[3]) / 2;
+  const barY0 = 0.98;
+  const barY1 = 1.08;
+  if (thinX) {
+    // leaf thin in x: bar along y, proud on one x-face (toward the opening)
+    const openingX = (d.bbox[0] + d.bbox[2]) / 2;
+    const side = midX < openingX ? o[2] : o[0];
+    const out = midX < openingX ? 0.04 : -0.04;
+    put("steelBrush", box(side, barY0, o[1] + 0.12, side + out, barY1, o[3] - 0.12));
+    put("steelBrush", box(side, 1.01, o[1] + 0.1, side + out * 1.4, 1.05, o[1] + 0.16));
+    put("steelBrush", box(side, 1.01, o[3] - 0.16, side + out * 1.4, 1.05, o[3] - 0.1));
+  } else {
+    const openingY = (d.bbox[1] + d.bbox[3]) / 2;
+    const side = midY < openingY ? o[3] : o[1];
+    const out = midY < openingY ? 0.04 : -0.04;
+    put("steelBrush", box(o[0] + 0.12, barY0, side, o[2] - 0.12, barY1, side + out));
+    put("steelBrush", box(o[0] + 0.1, 1.01, side, o[0] + 0.16, 1.05, side + out * 1.4));
+    put("steelBrush", box(o[2] - 0.16, 1.01, side, o[2] - 0.1, 1.05, side + out * 1.4));
+  }
+  // Compact closer on the hinge jamb, with a short arm toward the open leaf (not a full AABB).
+  const js = d.jambs;
+  const jx = (js[0][0] + js[0][2]) / 2;
+  const jy = (js[0][1] + js[0][3]) / 2;
+  put("steelBrush", box(jx - 0.045, h - 0.06, jy - 0.045, jx + 0.045, h + 0.01, jy + 0.045));
+  const dx = midX - jx;
+  const dy = midY - jy;
+  const len = Math.hypot(dx, dy) || 1;
+  const s = 0.2 / len;
+  const ex = jx + dx * s;
+  const ey = jy + dy * s;
+  put("steelBrush", box(Math.min(jx, ex) - 0.008, h - 0.042, Math.min(jy, ey) - 0.008, Math.max(jx, ex) + 0.008, h - 0.024, Math.max(jy, ey) + 0.008));
+}
+
+function canvasTex(draw: (g: CanvasRenderingContext2D, w: number, h: number) => void, w: number, h: number) {
+  const c = document.createElement("canvas");
+  c.width = w;
+  c.height = h;
+  const g = c.getContext("2d");
+  if (!g) throw new Error("2d");
+  draw(g, w, h);
+  const map = new THREE.CanvasTexture(c);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 8;
+  return map;
+}
+
+/** ISO-style green 'SALIDA DE EMERGENCIA' sign with a running-man pictogram. */
+function exitSign(x: number, y: number, z: number, nx: number, ny: number, w = 0.5, h = 0.22) {
+  const map = canvasTex((g, W, H) => {
+    g.fillStyle = "#00843d";
+    g.fillRect(0, 0, W, H);
+    g.fillStyle = "#ffffff";
+    g.fillRect(10, 10, W - 20, H - 20);
+    g.fillStyle = "#00843d";
+    g.fillRect(16, 16, W * 0.34, H - 32);
+    // running man (white on green)
+    const ox = W * 0.17, oy = H * 0.5, s = H * 0.32;
+    g.fillStyle = "#ffffff";
+    g.beginPath();
+    g.arc(ox + s * 0.15, oy - s * 0.72, s * 0.22, 0, Math.PI * 2);
+    g.fill();
+    g.lineWidth = s * 0.2;
+    g.lineCap = "round";
+    g.lineJoin = "round";
+    g.strokeStyle = "#ffffff";
+    g.beginPath();
+    g.moveTo(ox - s * 0.45, oy - s * 0.15);
+    g.lineTo(ox, oy - s * 0.35);
+    g.lineTo(ox + s * 0.35, oy + s * 0.05);
+    g.stroke();
+    g.beginPath();
+    g.moveTo(ox, oy - s * 0.35);
+    g.lineTo(ox - s * 0.15, oy + s * 0.7);
+    g.stroke();
+    g.beginPath();
+    g.moveTo(ox, oy - s * 0.05);
+    g.lineTo(ox + s * 0.55, oy + s * 0.55);
+    g.stroke();
+    // door jamb
+    g.fillRect(ox + s * 0.7, oy - s * 0.85, s * 0.12, s * 1.6);
+    g.fillRect(ox + s * 0.7, oy - s * 0.85, s * 0.45, s * 0.12);
+    g.font = "700 42px system-ui, Arial, sans-serif";
+    g.fillStyle = "#00843d";
+    g.textAlign = "left";
+    g.textBaseline = "middle";
+    const tx = W * 0.42;
+    g.fillText("SALIDA DE", tx, H * 0.38);
+    g.fillText("EMERGENCIA", tx, H * 0.66);
+  }, 1024, 448);
+  const mat = new THREE.MeshStandardMaterial({
+    map,
+    roughness: 0.45,
+    metalness: 0,
+    emissive: "#ffffff",
+    emissiveMap: map,
+    emissiveIntensity: 0.4,
+  });
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+  mesh.position.set(x, y, z);
+  mesh.rotation.y = Math.atan2(nx, ny);
+  mesh.scale.x = -1;
+  mesh.name = "exit-sign";
+  return mesh;
+}
+
+/** Brushed-steel plate 'SHUT DE BASURAS' with a waste pictogram and a smaller caption. */
+function chuteSign(x: number, y: number, z: number, nx: number, ny: number, w = 0.36, h = 0.16) {
+  const map = canvasTex((g, W, H) => {
+    g.fillStyle = "#c5c9ce";
+    g.fillRect(0, 0, W, H);
+    g.fillStyle = "#9aa0a6";
+    g.fillRect(0, 0, W, 8);
+    g.fillRect(0, H - 8, W, 8);
+    g.fillStyle = "#2a2d31";
+    // bin pictogram
+    const bx = W * 0.14, by = H * 0.55, s = H * 0.38;
+    g.beginPath();
+    g.moveTo(bx - s * 0.45, by - s * 0.35);
+    g.lineTo(bx + s * 0.45, by - s * 0.35);
+    g.lineTo(bx + s * 0.35, by + s * 0.7);
+    g.lineTo(bx - s * 0.35, by + s * 0.7);
+    g.closePath();
+    g.fill();
+    g.fillRect(bx - s * 0.55, by - s * 0.5, s * 1.1, s * 0.12);
+    g.fillRect(bx - s * 0.12, by - s * 0.72, s * 0.24, s * 0.22);
+    g.strokeStyle = "#c5c9ce";
+    g.lineWidth = 6;
+    g.beginPath();
+    g.moveTo(bx, by - s * 0.2);
+    g.lineTo(bx, by + s * 0.45);
+    g.stroke();
+    g.font = "700 52px system-ui, Arial, sans-serif";
+    g.fillStyle = "#1c1e22";
+    g.textAlign = "left";
+    g.textBaseline = "middle";
+    g.fillText("SHUT DE BASURAS", W * 0.28, H * 0.4);
+    g.font = "600 32px system-ui, Arial, sans-serif";
+    g.fillStyle = "#4a4e54";
+    g.fillText("Bolsas cerradas", W * 0.28, H * 0.7);
+  }, 1024, 448);
+  const mat = new THREE.MeshStandardMaterial({ map, roughness: 0.35, metalness: 0.55 });
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+  mesh.position.set(x, y, z);
+  mesh.rotation.y = Math.atan2(nx, ny);
+  mesh.scale.x = -1;
+  mesh.name = "chute-sign";
+  return mesh;
+}
+
 function numberPlate(text: string, x: number, y: number, z: number, w = 0.36) {
   const c = document.createElement("canvas");
   c.width = 256;
@@ -750,7 +947,7 @@ function buildStructure(put: Put) {
 
   // Small leaves not in a door block: the 0.50 m hatches of the waste chutes, closed.
   for (const l of geom.leaves) {
-    if (inDoor(l)) continue;
+    if (inDoor(l) || isChuteHatch(l)) continue;
     const len = Math.max(l.x1 - l.x0, l.y1 - l.y0);
     const height = len > 0.9 ? 2.1 : len > 0.7 ? 2.0 : 1.1;
     put("woodDark", box(l.x0, 0.03, l.y0, l.x1, height, l.y1));
@@ -771,10 +968,13 @@ function buildStructure(put: Put) {
       put("frame", box(o[0], 0.03, o[3] - 0.06, o[2], h, o[3]));
       put("frame", box(o[0], 0.03, o[1], o[2], 0.15, o[3]));
       put("frame", box(o[0], h - 0.08, o[1], o[2], h, o[3]));
+      for (const j of d.jambs) put("frame", box(j[0], 0.0, j[1], j[2], h + 0.05, j[3]));
+    } else if (isStairDoor(d)) {
+      fireDoor(put, d, h);
     } else {
       put("woodDark", box(o[0], 0.03, o[1], o[2], h, o[3]));
+      for (const j of d.jambs) put("frame", box(j[0], 0.0, j[1], j[2], h + 0.05, j[3]));
     }
-    for (const j of d.jambs) put("frame", box(j[0], 0.0, j[1], j[2], h + 0.05, j[3]));
     const js = d.jambs;
     const ox0 = Math.min(...js.map((j) => j[0]));
     const ox1 = Math.max(...js.map((j) => j[2]));
@@ -783,6 +983,11 @@ function buildStructure(put: Put) {
     const lintelTop = rear ? SOFFIT : inToilets({ x0: ox0, y0: oy0, x1: ox1, y1: oy1 + 0.0 }) || (oy0 > 26.0 && oy0 < 26.2 && ox0 > 21.8 && ox1 < 23.8) ? TOILET_WALL : SLAB;
     if (ox1 - ox0 > oy1 - oy0) put("stucco", box(ox0, h + 0.05, oy0, ox1, lintelTop, oy0 + (rear ? 0.15 : 0.1)));
     else put("stucco", box(ox0, h + 0.05, oy0, ox0 + 0.1, SLAB, oy1));
+    if (isStairDoor(d)) {
+      // Sign on the public (plazuela / corridor) side of the wall, above the opening.
+      const my = (oy0 + oy1) / 2;
+      pending.push(exitSign(ox0 - 0.03, Math.max(h + 0.24, 2.36), my, -1, 0, 0.46, 0.2));
+    }
   }
 
   buildToilets(put);
@@ -1060,9 +1265,9 @@ function shopLeaf(put: Put, d: ShopDoor, frameMat = "frame") {
   put(`${d.id}:lamp`, box(hxPull - 0.012, 0.95, -T - 0.03, hxPull + 0.012, 1.25, T + 0.03));
 }
 
-/** Glass shop front on a 0.15 m door-layer rectangle: one glass, one mullion, header.
- * If the front has a proposed 0.90 m door, the sill and glass are cut at the opening and
- * the transom (T) is the door head; the leaf itself is built by shopLeaf().
+/** Glass shop front on a 0.15 m door-layer rectangle. Client 3-dic-2026: no masonry
+ * sill; glass and a slim dark-aluminium bottom rail go down to N+0.00. Transom and
+ * mullions stay; a proposed 0.90 m door cuts the glass, built by shopLeaf().
  */
 function vitrina(put: Put, f: { x0: number; y0: number; x1: number; y1: number; axis: string }) {
   const along = f.axis === "x";
@@ -1074,48 +1279,39 @@ function vitrina(put: Put, f: { x0: number; y0: number; x1: number; y1: number; 
   const B = (u0: number, h0: number, v0: number, u1: number, h1: number, v1: number) =>
     along ? box(u0, h0, v0, u1, h1, v1) : box(v0, h0, u0, v1, h1, u1);
   const head = 2.95;
-  const F = 0.035;
-  const S = 0.42;
-  const T = head - (head - S) / 3; // 2.107, the vitrina transom and the proposed-door head
+  const F = VITRINA_BOTTOM_RAIL;
+  const T = SHOP_DOOR_HEAD; // transom / proposed-door head, unchanged
   const door = doorOnFront(f);
   const d0 = door ? (along ? door.bbox[0] : door.bbox[1]) : 0;
   const d1 = door ? (along ? door.bbox[2] : door.bbox[3]) : 0;
   const runs: Array<[number, number]> = door ? [[a0, d0], [d1, a1]] : [[a0, a1]];
 
-  for (const [u0, u1] of runs) {
-    if (u1 - u0 < 0.03) continue;
-    put("brick", B(u0, 0.03, b0, u1, S - 0.04, b1));
-    put("concrete", B(u0, S - 0.04, b0 - 0.03, u1, S, b1 + 0.03));
-  }
-  if (door) put("plaza", B(d0, 0.0, mid - 0.06, d1, SHOP_DOOR_SILL, mid + 0.06)); // threshold
-
-  put("frame", B(a0, S, mid - 0.03, a0 + F, head, mid + 0.03));
-  put("frame", B(a1 - F, S, mid - 0.03, a1, head, mid + 0.03));
+  put("frame", B(a0, VITRINA_GLASS_BOTTOM, mid - 0.03, a0 + F, head, mid + 0.03));
+  put("frame", B(a1 - F, VITRINA_GLASS_BOTTOM, mid - 0.03, a1, head, mid + 0.03));
   put("frame", B(a0, head - F, mid - 0.03, a1, head, mid + 0.03));
   put("stucco", B(a0, head, b0, a1, SOFFIT, b1));
   put("frame", B(a0, T - 0.02, mid - 0.03, a1, T + 0.02, mid + 0.03));
 
   for (const [u0, u1] of runs) {
     if (u1 - u0 < 0.04) continue;
-    put("frame", B(u0, S, mid - 0.03, u1, S + F, mid + 0.03));
-    put("glass", B(u0 + (u0 === a0 ? F : 0), S + F, mid - 0.008, u1 - (u1 === a1 ? F : 0), T - 0.02, mid + 0.008));
+    put("frame", B(u0, VITRINA_GLASS_BOTTOM, mid - 0.03, u1, F, mid + 0.03));
+    put("glass", B(u0 + (u0 === a0 ? F : 0), F, mid - 0.008, u1 - (u1 === a1 ? F : 0), T - 0.02, mid + 0.008));
     put("glass", B(u0 + (u0 === a0 ? F : 0), T + 0.02, mid - 0.008, u1 - (u1 === a1 ? F : 0), head - F, mid + 0.008));
   }
   if (door) {
-    // door jambs, from the sill cut up to the transom
-    put("frame", B(d0 - F, SHOP_DOOR_SILL, mid - 0.03, d0, T, mid + 0.03));
-    put("frame", B(d1, SHOP_DOOR_SILL, mid - 0.03, d1 + F, T, mid + 0.03));
+    put("frame", B(d0 - F, VITRINA_GLASS_BOTTOM, mid - 0.03, d0, T, mid + 0.03));
+    put("frame", B(d1, VITRINA_GLASS_BOTTOM, mid - 0.03, d1 + F, T, mid + 0.03));
   }
   if (a1 - a0 > 1.6) {
     const u = (a0 + a1) / 2;
-    if (!door || u < d0 - 0.03 || u > d1 + 0.03) put("frame", B(u - 0.02, S, mid - 0.03, u + 0.02, T, mid + 0.03));
+    if (!door || u < d0 - 0.03 || u > d1 + 0.03) put("frame", B(u - 0.02, F, mid - 0.03, u + 0.02, T, mid + 0.03));
   }
 }
 
 /**
  * Park front (y = 0) after the N1 renders (WhatsApp 1.40.57 (2), (3), (6)): smooth cream
- * stucco, shop fronts as one tall glass with a single vertical mullion on a brick sill with
- * two steps, arched windows with a soldier brick ring and a thin dark grid, the open entry
+ * stucco, shop fronts as one tall glass with a single vertical mullion to the floor (client 3-dic-2026: no sill),
+ * arched windows with a soldier brick ring and a thin dark grid, the open entry
  * arch with a recessed vestibule and a solid wood arched door, laja base on the piers,
  * black coach lanterns, the white soffit of the N2 slab with downlights, the brick band at
  * the N2 floor line and two balconies (massing hint), low brick planters and cream bowls.
@@ -1282,17 +1478,16 @@ function lightCard(put: Put, kind: "wash" | "halo", u: number, yc: number, plane
 function vitrina2(put: Put, x0: number, x1: number) {
   const y = 0.075;
   const H = PARK.storeHead;
-  const S = PARK.glassBottom;
-  const F = 0.035; // frame face width
+  const F = VITRINA_BOTTOM_RAIL;
   const [t0, t1] = PARK.transom;
-  put("glass", box(x0 + F, S, y - 0.008, x1 - F, PARK.glassTop, y + 0.008));
-  put("frame", box(x0, 0, y - 0.03, x0 + F, H, y + 0.03));
-  put("frame", box(x1 - F, 0, y - 0.03, x1, H, y + 0.03));
-  put("frame", box(x0, 0, y - 0.03, x1, S, y + 0.03));
+  put("glass", box(x0 + F, F, y - 0.008, x1 - F, PARK.glassTop, y + 0.008));
+  put("frame", box(x0, VITRINA_GLASS_BOTTOM, y - 0.03, x0 + F, H, y + 0.03));
+  put("frame", box(x1 - F, VITRINA_GLASS_BOTTOM, y - 0.03, x1, H, y + 0.03));
+  put("frame", box(x0, VITRINA_GLASS_BOTTOM, y - 0.03, x1, F, y + 0.03));
   put("frame", box(x0, PARK.glassTop, y - 0.03, x1, H, y + 0.03));
   put("frame", box(x0, t0, y - 0.03, x1, t1, y + 0.03));
   const m = (x0 + x1) / 2;
-  put("frame", box(m - 0.02, S, y - 0.03, m + 0.02, t0, y + 0.03));
+  put("frame", box(m - 0.02, F, y - 0.03, m + 0.02, t0, y + 0.03));
 }
 
 /** Hinges of the two park-door leaves [plan x, plan y, sign, leaf length]; animated meshes. */
@@ -1513,7 +1708,7 @@ function wallLantern(put: Put, x: number, y: number, face: number, dir = -1, hal
 function buildRearFront(put: Put) {
   const rearY = geom.rearBays[0]?.y ?? D - 1.15;
   const face = rearY + 0.15; // outer face of the rear piers
-  const sill = 0.55;
+  const sill = 0.02; // client 3-dic-2026: glass of the rear arches goes to the floor, no brick sill
   const xa = 1.23;
   const xb = 25.55;
   // Brick veneer with the openings cut out.
@@ -1567,7 +1762,6 @@ function buildRearFront(put: Put) {
       put("glass", extrudeZ(glass, y + 0.08, y + 0.1, 24));
       // Black aluminium: perimeter, one transom at the spring, three mullions.
       put("frameBlack", extrudeZ(archSurround(bay.x0 + 0.05, bay.x1 - 0.05, spring, 0.05, sill), y + 0.06, y + 0.12, 24));
-      put("frameBlack", box(bay.x0 + 0.04, sill, y + 0.06, bay.x1 - 0.04, sill + 0.06, y + 0.12));
       put("frameBlack", box(bay.x0 + 0.05, spring - 0.02, y + 0.06, bay.x1 - 0.05, spring + 0.02, y + 0.12));
       const cx = (bay.x0 + bay.x1) / 2;
       const hitsDoor = (x: number) => shop && x > shop.bbox[0] - 0.03 && x < shop.bbox[2] + 0.03;
@@ -1576,17 +1770,13 @@ function buildRearFront(put: Put) {
         const x = bay.x0 + (bay.x1 - bay.x0) * f;
         if (!hitsDoor(x)) put("frameBlack", box(x - 0.02, sill, y + 0.06, x + 0.02, spring, y + 0.12));
       }
+      // Slim black bottom rail at the floor; no brick sill (client 3-dic-2026).
+      put("frameBlack", box(bay.x0 + 0.04, 0.0, y + 0.06, bay.x1 - 0.04, VITRINA_BOTTOM_RAIL, y + 0.12));
       if (shop) {
-        // sill cut at the door, jambs up to the door head, threshold
-        put("brick", box(bay.x0 - 0.02, sill - 0.08, face, shop.bbox[0], sill, face + 0.14));
-        put("brick", box(shop.bbox[2], sill - 0.08, face, bay.x1 + 0.02, sill, face + 0.14));
         put("frameBlack", box(shop.bbox[0] - 0.04, 0.02, y + 0.06, shop.bbox[0], SHOP_DOOR_HEAD, y + 0.12));
         put("frameBlack", box(shop.bbox[2], 0.02, y + 0.06, shop.bbox[2] + 0.04, SHOP_DOOR_HEAD, y + 0.12));
         put("frameBlack", box(shop.bbox[0], SHOP_DOOR_HEAD - 0.04, y + 0.06, shop.bbox[2], SHOP_DOOR_HEAD, y + 0.12));
-        put("concrete", box(shop.bbox[0], 0.0, y, shop.bbox[2], 0.03, y + 0.16));
         shopLeaf(put, shop, "frameBlack");
-      } else {
-        put("brick", box(bay.x0 - 0.02, sill - 0.08, face, bay.x1 + 0.02, sill, face + 0.14));
       }
     } else {
       put("stucco", box(bay.x0, 2.7, y, bay.x1, 3.5, y + 0.15));
@@ -1916,12 +2106,41 @@ function buildPlazuela(put: Put) {
   for (let y = PASSAGE.y0 + 1.4; y < C.y0 - 0.6; y += 2.5) ceilingLight(put, (PASSAGE.x0 + PASSAGE.x1) / 2, y);
   for (const s of CORE_STRIPS) ceilingLight(put, (s.x0 + s.x1) / 2, (s.y0 + s.y1) / 2);
 
-  // Waste chutes (shut de basura): stainless access hatches on their corridor face.
-  for (const x of [23.513, 24.363]) {
-    put("metal", box(x - 0.25, 0.9, 25.06, x + 0.25, 1.55, 25.08));
-    put("frame", box(x - 0.28, 0.87, 25.055, x + 0.28, 1.58, 25.065));
+  wasteChutes(put);
+}
+
+/**
+ * The two 0.70 m shafts next to the lavamanos (DWG, used as registration squares) are
+ * waste chutes (client, 3-dic-2026). The north-face 0.50 m openings are filled with
+ * stucco and a recessed stainless hopper door, a cleanout below and a labelled plate.
+ */
+function wasteChutes(put: Put) {
+  const hatches = (geom.leaves as Array<{ x0: number; y0: number; x1: number; y1: number; axis: string }>).filter(isChuteHatch);
+  for (const c of hatches) {
+    put("stucco", box(c.x0, 0.0, c.y0, c.x1, SLAB, c.y1));
+    const cx = (c.x0 + c.x1) / 2;
+    const face = c.y1; // north, the lavamanos corridor
+    const F = 0.03;
+    const sill = 0.9;
+    const head = 1.42;
+    // Flush stainless frame and a recessed hopper (bottom-hinged, closed).
+    put("steelBrush", box(c.x0, sill - F, face - 0.02, c.x1, head + F, face + 0.016));
+    put("dark", box(c.x0 + F, sill, face - 0.09, c.x1 - F, head, face - 0.02));
+    put("steelBrush", box(c.x0 + F + 0.008, sill + 0.012, face - 0.05, c.x1 - F - 0.008, head - 0.012, face - 0.008));
+    // Bottom hinge
+    put("steelBrush", box(c.x0 + F, sill - 0.012, face - 0.055, c.x1 - F, sill + 0.022, face + 0.01));
+    // Horizontal pull
+    const hy = (sill + head) / 2;
+    put("steelBrush", box(cx - 0.07, hy - 0.012, face - 0.006, cx + 0.07, hy + 0.012, face + 0.032));
+    // Cleanout / service panel below
+    const p0 = 0.18, p1 = 0.48;
+    put("steelBrush", box(cx - 0.15, p0 - 0.018, face - 0.008, cx + 0.15, p1 + 0.018, face + 0.014));
+    put("steelBrush", box(cx - 0.12, p0 + 0.02, face + 0.012, cx + 0.12, p1 - 0.02, face + 0.018));
+    put("steelBrush", box(cx - 0.035, (p0 + p1) / 2 - 0.008, face + 0.018, cx + 0.035, (p0 + p1) / 2 + 0.008, face + 0.03));
+    pending.push(chuteSign(cx, 1.62, face + 0.016, 0, 1));
   }
 }
+
 
 /** Bronze number plate over a vitrina; (nx, ny) outward normal in plan. */
 function platesForRooms() {

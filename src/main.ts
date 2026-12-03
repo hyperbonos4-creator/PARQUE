@@ -86,7 +86,7 @@ const presets: Preset[] = [
   {
     id: "parque",
     label: "Fachada parque",
-    caption: "Fachada al parque en N+0.00: dos ventanas en arco, vitrinas de un solo vidrio sobre antepecho con escalones y el ingreso en arco con puerta de madera (AR_06 y renders).",
+    caption: "Fachada al parque en N+0.00: dos ventanas en arco, vitrinas de un solo vidrio hasta el piso y el ingreso en arco con puerta de madera (AR_06 y decisión del cliente, 3-dic-2026).",
     pos: [17.6, 2.1, -19],
     target: [17.4, 2.0, 2],
   },

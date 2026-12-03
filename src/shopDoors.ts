@@ -21,9 +21,12 @@ export type ShopDoor = {
 };
 
 export const SHOP_DOOR_WIDTH = 0.9;
-/** Door leaf from the floor to the vitrina transom (head − (head − sill) / 3). */
+/** Door leaf from the floor to the vitrina transom. */
 export const SHOP_DOOR_SILL = 0.02;
 export const SHOP_DOOR_HEAD = 2.107;
+/** Client, 3-dic-2026: no masonry sill under any vitrina; glass and a slim frame go to N+0.00. */
+export const VITRINA_GLASS_BOTTOM = 0;
+export const VITRINA_BOTTOM_RAIL = 0.035;
 export const SHOP_DOORS: ShopDoor[] = raw.doors as ShopDoor[];
 
 export function doorOnFront(f: Rect): ShopDoor | undefined {

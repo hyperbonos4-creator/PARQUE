@@ -95,12 +95,12 @@ Estado: ✅ coincide (≤ 1 cm) · 🔧 corregido en esta fase · ⚠️ dato de
 | Franja de ladrillo | 3.503–4.001 | parcial | 3.503–4.001 en todo el frente | 🔧 |
 | Voladizo | balcón N2 1.00 sobre x 10.63–25.05 + borde 0.10 (AR_03) | 0.75 en todo el ancho | igual al plano | 🔧 |
 | Faroles | soporte a 2.421 | 2.45 | 2.421 | 🔧 |
-| Sardinel/escalones en vitrina | no existen en AR_06 | presentes (del render) | eliminados | 🔧 ⚠️ ver §3 |
+| Sardinel/escalones / antepecho bajo vitrinas | no en AR_06; el render sí | antepecho de ladrillo en pasaje/plazuela | **eliminado en todo el N1** (vidrio a N+0.00) | 🔧 decisión cliente 3-dic-2026 |
 
 ## 3. Inconsistencias en los propios planos
 
 1. **AR_06 es simétrica y AR_02 no.** Centros de vanos respecto a la puerta: planta −6.985 / −3.825 / +3.915 / +6.96, alzado −7.017 / −3.833 / +3.831 / +7.017 (hasta 8.4 cm). Anchos: vitrina 4.16 (alzado) vs 4.25 / 3.93 (planta); ventana 1.00 vs 1.07 / 1.16; puerta 2.00 libre / 2.51 exterior en alzado vs 2.30 en planta. **Criterio aplicado: la planta (DWG) gobierna posiciones horizontales; AR_06 gobierna alturas.**
-2. **Vitrinas:** AR_06 las lleva a piso; el render muestra sardinel de ladrillo con escalones. Se siguió el plano.
+2. **Vitrinas:** AR_06 las lleva a piso; el render muestra sardinel de ladrillo con escalones. **Decisión del cliente, 3-dic-2026:** no hay zócalo ni antepecho bajo ninguna vitrina del Nivel 1 (pasaje, plazuela, corredores, fachada al parque y fachada posterior); el vidrio y un marco delgado de aluminio oscuro llegan a N+0.00. Queda cerrado el punto abierto a PLANEX.
 3. **"Rampa de bajada" del ingreso sin cota.** AR_06 baja el marco hasta −0.437 y la calle cae ≈ 1.3 m a lo largo del frente; el corte AA pone la calle ≈ 0.86 bajo N+0. El andén se dejó plano en N+0.
 4. **Escaleras:** 16 contrahuellas (3.00 m, altura de sótanos), pero N1→N2 es 4.20 m, lo que pide ≈ 23–24. Parece copiada de los sótanos.
 5. Bloque WC traslapa su muro 6 cm. La cabina 1 del ascensor está ≈ 15 cm descentrada en su ducto y traslapa el muro 1.6 cm.
@@ -114,7 +114,7 @@ Estado: ✅ coincide (≤ 1 cm) · 🔧 corregido en esta fase · ⚠️ dato de
 
 - Nivel real del andén y de la rampa de ingreso (¿N+0 o bajando hacia la calle?).
 - Número de contrahuellas N1→N2 (4.20 m).
-- ¿Vitrinas a piso (AR_06) o con sardinel y escalones (render)?
+- ~~¿Vitrinas a piso (AR_06) o con sardinel y escalones (render)?~~ **Cerrado, 3-dic-2026:** el cliente decidió vidrio hasta el piso, sin zócalo, en todo el edificio.
 - Alturas de puertas interiores y acabados de baños.
 - Archivo SketchUp original (.skp).
 - Qué anchos de fachada valen: planta o alzado (hoy: planta).
@@ -166,7 +166,7 @@ balcones), sin mobiliario 3D en N1.
 | Eje puerta principal | 17.710 | 17.706 (vano 16.556–18.856) | 0.4 cm | ✅ |
 | Columnas | 40 (30_COLUMNA) | no modeladas en 3D | — | se mantiene DWG |
 | Baños: aparatos | SANITARIO1, lavamanos | solo bloques 2D del DWG importado | — | sin cambio |
-| Vitrinas a piso o con escalones | AR_06: a piso | no modeladas | — | **no lo resuelve** |
+| Vitrinas a piso o con escalones | AR_06: a piso | no modeladas | — | **resuelto por el cliente 3-dic-2026** (vidrio a piso, sin zócalo) |
 | Contrahuellas escalera | 16 dibujadas | escalera no modelada | — | **no lo resuelve** |
 | Nivel andén/rampa | sin cota | sin sótanos ni calle en 3D | — | **no lo resuelve** |
 | Acceso nuevo a parqueaderos (video) | — | **no está** en el SKP (solo bloques 2D «Parqueaderos» del DWG) | — | pendiente PLANEX |
@@ -186,7 +186,7 @@ A petición del 3-dic se modeló **una puerta provisional de 0,90 m en cada loca
 en marco de aluminio oscuro, manija, altura al travesaño de la vitrina 2,107 m). Van en un
 módulo de vitrina, alineadas con el centro del local o con la circulación del pasaje/plazuela,
 sin apoyar en columna ni tocar los arcos de acceso al parque. 112 y 114, que solo tienen la
-fachada posterior, la tienen en el centro del arco, con el antepecho recortado. Abren solas a
+fachada posterior, la tienen en el centro del arco (el antepecho de ladrillo bajo el vidrio se quitó el 3-dic a petición del cliente). Abren solas a
 menos de 2 m (o se pueden forzar) y el vidrio fijo sigue en la colisión del paseo. **Todas
 están marcadas como «propuesta, no está en el plano»** en `src/data/locales.doors.json`.
 `verify` comprueba: ninguna fachada tiene bloque de puerta del DWG; cada local 101–118 tiene
@@ -231,3 +231,9 @@ x = 16.211–19.209 con eje 17.710 = eje de la puerta del DWG. Los extremos que 
 frente al módulo 4 con eje 20.617 (Δ 1.01 m). El render las muestra igual: el ladrillo de los
 módulos 1 y 5 cubre la ventana en arco y parte de la vitrina. Se modelaron los antepechos de los
 módulos 1/3/5 y las barandas de 2/4 (la losa del balcón ya estaba).
+
+## 9. Decisiones del cliente (3-dic-2026)
+
+- **Vitrinas sin zócalo.** En todo el Nivel 1 el vidrio de las vitrinas (pasaje, plazuela, corredores, fachada al parque y arcos de la fachada posterior) llega a N+0.00, con un marco inferior delgado de aluminio oscuro a ras del piso. No hay antepecho ni sardinel de ladrillo bajo el vidrio. Se mantienen el ladrillo de arcos, jambas (sardinel), la franja bajo la losa y los antepechos del balcón de N2. La colisión del paseo sigue bloqueando el vidrio fijo. `verify` comprueba `VITRINA_GLASS_BOTTOM = 0`.
+- **Puertas de las dos escaleras = salidas de emergencia.** Los dos bloques `*U805` (escalera del núcleo, vano 10,649–11,649 × 27,729–28,729; escalera oriental, vano 20,156–21,156 × 21,459–22,459) se modelan como puertas de acero pintado grafito, con marco de acero, barra antipánico en el lado de empuje, cierrapuertas y letrero verde «SALIDA DE EMERGENCIA» (pictograma ISO, textura canvas) sobre la puerta, hacia la plazuela o el corredor. Se conservan ancho y giro del DWG (hoja 0,90 m, abierta 90° como en planta).
+- **Shuts de basura.** Los dos ductos de 0,70 m junto a los lavamanos (23,163–23,863 y 24,013–24,713 × 24,359–25,059; los mismos cuadrados de registro de la lámina, ya llamados «SHUT DE BASURA» en la extracción) quedan definidos por el cliente como shuts de basura. En la cara norte, las trampillas de 0,50 m del DWG son una puerta tolva de acero inoxidable (umbral a 0,90 m, ancho del vano), un registro inferior y una placa «SHUT DE BASURAS / Bolsas cerradas». El hueco negro y el tablero de madera se sustituyen por el muro enlucido y esa carpintería.

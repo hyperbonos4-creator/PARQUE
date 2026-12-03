@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { barrierRings, makeCollider, pointInRing, type CollisionGeom } from "../src/collision.ts";
-import { SHOP_DOORS, SHOP_DOOR_WIDTH, gappedFronts, shopDoorClosedRect } from "../src/shopDoors.ts";
+import { SHOP_DOORS, SHOP_DOOR_WIDTH, VITRINA_GLASS_BOTTOM, VITRINA_BOTTOM_RAIL, gappedFronts, shopDoorClosedRect } from "../src/shopDoors.ts";
 import { BENCHES, CHAIRS, DECK, FIELD, FOUNTAIN, PLANTERS, STAIRS, TABLES, VOID, plazaObstacles } from "../src/plaza.ts";
 
 const geom = JSON.parse(
@@ -280,6 +280,36 @@ near("escala AR_06 (pt/m)", el.scalePtPerM, 25.283, 0.01);
 checks++;
 if (!(el.vitrinaBottom < el.transom[0] && el.transom[1] < el.vitrinaGlassTop && el.vitrinaGlassTop < el.vitrinaHead)) fail("AR_06 vitrina heights out of order");
 if (!(el.vitrinaHead <= el.bandBottom && el.bandTop <= el.slab)) fail("AR_06 band heights out of order");
+
+// Client 3-dic-2026: no masonry sill under any vitrina; glass bottom at N+0.00, slim frame.
+checks++;
+if (VITRINA_GLASS_BOTTOM !== 0) fail(`vitrina glass bottom should be N+0.00, got ${VITRINA_GLASS_BOTTOM}`);
+checks++;
+if (VITRINA_BOTTOM_RAIL <= 0 || VITRINA_BOTTOM_RAIL > 0.05) fail(`vitrina bottom rail ${VITRINA_BOTTOM_RAIL} should be a slim frame at the floor`);
+console.log("vitrinas: vidrio a N+0.00, sin antepecho de ladrillo (decisión del cliente 3-dic-2026)");
+
+// Two *U805 stair doors (core + east) stay at the DWG openings; both are emergency exits.
+const stairDoors = (audit.doors as Array<{ block: string; bbox: number[]; leafOpen: number[] }>).filter((d) => d.block === "*U805");
+checks++;
+if (stairDoors.length !== 2) fail(`expected 2 stair doors (*U805), got ${stairDoors.length}`);
+for (const d of stairDoors) {
+  const w = Math.max(d.leafOpen[2] - d.leafOpen[0], d.leafOpen[3] - d.leafOpen[1]);
+  checks++;
+  if (Math.abs(w - 0.9) > 0.02) fail(`stair door leaf width ${w}, expected 0.90 m from the DWG`);
+}
+console.log("puertas de escalera (salida de emergencia, acero): 2, vano 0,90 m como en el DWG");
+
+// Waste-chute shafts: the two 0.70 m squares next to the lavamanos, with 0.50 m north hatches.
+const chuteHatches = (geom.leaves as Array<{ x0: number; y0: number; x1: number; y1: number; axis: string }>).filter(
+  (l) => l.axis === "x" && l.y0 > 25.0 && l.y1 < 25.2 && l.x0 > 23 && l.x1 < 25,
+);
+checks++;
+if (chuteHatches.length !== 2) fail(`expected 2 waste-chute hatches, got ${chuteHatches.length}`);
+for (const h of chuteHatches) {
+  checks++;
+  if (Math.abs(h.x1 - h.x0 - 0.5) > 0.01) fail(`chute hatch width ${h.x1 - h.x0}, expected 0.50 m`);
+}
+console.log("shuts de basura (definido por el cliente 3-dic-2026): 2 ductos 0,70 m, trampillas 0,50 m");
 
 // Locale access doors: the DWG still has no door block on any shop front (confirmed below).
 // Each local has exactly one proposed 0.90 m door (propuesta, no está en el plano).
