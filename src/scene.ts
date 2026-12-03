@@ -201,6 +201,13 @@ function materials(tex: TexSet, P: PBRSet): Record<string, THREE.Material> {
     andenTile: pbr(P.anden, 0.9, 0.8),
     brick: pbr(P.ladrillo, 0.85, 1.1),
     brickRing: pbr(P.sardinel, 0.85, 1.1),
+    // Individual voussoir / quoin bricks: same sardinel set, per-brick tint in vertex colours.
+    voussoir: (() => {
+      const m = pbr(P.sardinel, 0.85, 1.1);
+      m.vertexColors = true;
+      return m;
+    })(),
+    mortar: std("#d6cab6", 0.95),
     zocalo: pbr(P.zocalo, 0.9, 1.3),
     paver: pbr(P.anden, 0.9, 0.8),
     // Adoquín de concreto gris del parque (foto real WhatsApp 1.40.56).
@@ -400,7 +407,7 @@ function sanitize(geo: THREE.BufferGeometry, tileSize: number | [number, number]
   const pos = g.getAttribute("position");
   const nor = g.getAttribute("normal");
   if (keepUV) {
-    g.deleteAttribute("color");
+    if (!geo.userData.keepColor) g.deleteAttribute("color");
     return g;
   }
   const uv = new Float32Array(pos.count * 2);
@@ -542,45 +549,122 @@ function archSurround(x0: number, x1: number, spring: number, ring: number, base
   return s;
 }
 
-/**
- * Soldier-course UVs for an archSurround extrusion: one brick across the ring (u), courses
- * following the ring centreline (v), so the voussoirs read radial like the renders.
- */
-function ringUV(geo: THREE.BufferGeometry, x0: number, x1: number, spring: number, ring: number) {
-  const r = (x1 - x0) / 2;
-  const cx = (x0 + x1) / 2;
-  const Rm = r + ring / 2;
-  const [tu, tv] = TILE.brickRing as [number, number];
-  const g = geo.getIndex() ? geo.toNonIndexed() : geo;
-  const pos = g.getAttribute("position");
-  const nor = g.getAttribute("normal");
-  const uv = new Float32Array(pos.count * 2);
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i);
-    const y = pos.getY(i);
-    const dx = x - cx;
-    const dy = y - spring;
-    let t: number;
-    let sArc: number;
-    if (dy >= 0) {
-      t = Math.hypot(dx, dy) - r;
-      sArc = spring + Math.atan2(dy, dx) * Rm;
-    } else {
-      t = Math.abs(dx) - r;
-      sArc = dx > 0 ? y : spring + Math.PI * Rm + (spring - y);
-    }
-    const cap = Math.abs(nor.getZ(i)) > 0.5;
-    uv[i * 2] = cap ? Math.min(1, Math.max(0, t / ring)) : (pos.getZ(i) / tu) % 1;
-    uv[i * 2 + 1] = sArc / tv;
-  }
-  g.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
-  g.userData.uvDone = true;
-  return g;
+/** Deterministic PRNG (mulberry32) so the brick pattern is the same on every load. */
+function rng(seed: number) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let x = Math.imul(a ^ (a >>> 15), 1 | a);
+    x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x;
+    return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
+  };
 }
 
-/** Arched brick ring (soldier course) between depths z0 and z1. */
-function brickRing(put: Put, x0: number, x1: number, spring: number, ring: number, z0: number, z1: number, base = 0.02) {
-  put("brickRing", ringUV(extrudeZ(archSurround(x0, x1, spring, ring, base), z0, z1, 24), x0, x1, spring, ring));
+/** Width of the toothing of the jamb quoins past the ring (alternate courses). */
+const QUOIN_TOOTH = 0.045;
+const BRICK_COURSE = 0.065; // tolete on edge: 6.5 cm face
+const JOINT = 0.009; // mortar joint at the intrados / between courses
+
+/**
+ * Real voussoir arch: every brick of the ring is its own prism laid radially (a sardinel),
+ * the joints are radial lines through the arch centre (wedge joints, constant 9 mm at the
+ * intrados, wider at the extrados), constant ring width, odd count with a key brick at the
+ * crown. The jambs carry on as quoins: horizontal courses of the same brick, alternate
+ * courses toothed 4.5 cm into the stucco. Bricks stand 1–2 cm proud of the wall face over a
+ * recessed mortar bed, each with its own UV row of the sardinel texture (one whole brick, no
+ * painted joint) and a subtle per-brick tint.
+ *   zWall: depth of the wall face (bricks start here), zFace: brick face (proud of the wall).
+ */
+function brickRing(put: Put, x0: number, x1: number, spring: number, ring: number, zWall: number, zFace: number, base = 0.02) {
+  const r = (x1 - x0) / 2;
+  const R = r + ring;
+  const cx = (x0 + x1) / 2;
+  const out = Math.sign(zFace - zWall) || -1;
+  const rand = rng(Math.round(cx * 1000) ^ Math.round(spring * 977));
+  // mortar bed: the whole surround (incl. teeth), 6 mm behind the brick faces
+  const zMortar = zFace - out * 0.006;
+  put("mortar", extrudeZ(archSurround(x0, x1, spring, ring, base), Math.min(zWall, zMortar), Math.max(zWall, zMortar), 32));
+  const pos: number[] = [];
+  const uvs: number[] = [];
+  const col: number[] = [];
+  const zMid = (zWall + zFace) / 2;
+  // one prism from a 2D quad (ccw or cw) between zWall and the brick face
+  const brick = (q: Array<[number, number]>, uLen: number) => {
+    const row = Math.floor(rand() * 8);
+    const proud = (rand() - 0.5) * 0.004; // ±2 mm face irregularity
+    const zf = zFace + out * proud;
+    const k = 0.9 + rand() * 0.18;
+    const warm = (rand() - 0.5) * 0.08;
+    const c = [k * (1 + warm), k, k * (1 - warm)];
+    // texture: row `row` of the 8 bricks of sardinel_albedo, inset past its painted joints
+    const v0 = 1 - (row + 1) / 8 + 0.016;
+    const v1 = 1 - row / 8 - 0.016;
+    const u0 = 0.02;
+    const u1 = Math.min(0.98, u0 + 0.96 * Math.min(1, uLen / 0.245));
+    const ctr = q.reduce((a, p) => [a[0] + p[0] / 4, a[1] + p[1] / 4], [0, 0]);
+    const tri = (a: number[], b: number[], cc: number[], ua: number[], ub: number[], uc: number[]) => {
+      // wind outward: normal must point away from the brick centre
+      const n = [
+        (b[1] - a[1]) * (cc[2] - a[2]) - (b[2] - a[2]) * (cc[1] - a[1]),
+        (b[2] - a[2]) * (cc[0] - a[0]) - (b[0] - a[0]) * (cc[2] - a[2]),
+        (b[0] - a[0]) * (cc[1] - a[1]) - (b[1] - a[1]) * (cc[0] - a[0]),
+      ];
+      const m = [(a[0] + b[0] + cc[0]) / 3 - ctr[0], (a[1] + b[1] + cc[1]) / 3 - ctr[1], (a[2] + b[2] + cc[2]) / 3 - zMid];
+      const flip = n[0] * m[0] + n[1] * m[1] + n[2] * m[2] < 0;
+      const vs = flip ? [a, cc, b] : [a, b, cc];
+      const us = flip ? [ua, uc, ub] : [ua, ub, uc];
+      for (let i = 0; i < 3; i++) {
+        pos.push(...vs[i]);
+        uvs.push(...us[i]);
+        col.push(...c);
+      }
+    };
+    // q[0]→q[1] runs along the brick length (u), q[1]→q[2] across it (v)
+    const F = q.map(([x, y]) => [x, y, zf]);
+    const B = q.map(([x, y]) => [x, y, zWall]);
+    const U = [[u0, v0], [u1, v0], [u1, v1], [u0, v1]];
+    tri(F[0], F[1], F[2], U[0], U[1], U[2]);
+    tri(F[0], F[2], F[3], U[0], U[2], U[3]);
+    for (let i = 0; i < 4; i++) {
+      const j = (i + 1) % 4;
+      // sides: a thin strip of the same brick (arrises read as brick, not stucco)
+      const ua = [u0, v0], ub = [u1, v0], uc = [u1, v0 + 0.02], ud = [u0, v0 + 0.02];
+      tri(F[i], F[j], B[j], ua, ub, uc);
+      tri(F[i], B[j], B[i], ua, uc, ud);
+    }
+  };
+  // ring: N voussoirs over the semicircle, N odd (key brick at the crown)
+  let N = Math.round((Math.PI * r) / (BRICK_COURSE + JOINT));
+  if (N % 2 === 0) N += 1;
+  const dA = Math.PI / N;
+  const gap = JOINT / r / 2; // half joint, as an angle at the intrados
+  for (let i = 0; i < N; i++) {
+    const a0 = i * dA + (i === 0 ? 0 : gap);
+    const a1 = (i + 1) * dA - (i === N - 1 ? 0 : gap);
+    const P = (rad: number, a: number): [number, number] => [cx + rad * Math.cos(a), spring + rad * Math.sin(a)];
+    brick([P(r, a0), P(R, a0), P(R, a1), P(r, a1)], ring);
+  }
+  // jambs: quoin courses from the spring down to the base, alternate courses toothed
+  const courses = Math.max(1, Math.round((spring - base) / (BRICK_COURSE + JOINT)));
+  const h = (spring - base) / courses;
+  for (const side of [-1, 1]) {
+    for (let k = 0; k < courses; k++) {
+      const yTop = spring - k * h - (k === 0 ? JOINT / 2 : JOINT / 2);
+      const yBot = spring - (k + 1) * h + (k === courses - 1 ? 0 : JOINT / 2);
+      const w = ring + (k % 2 === 1 ? QUOIN_TOOTH : 0);
+      const xi = cx + side * r;
+      const xo = cx + side * (r + w);
+      brick([[xi, yBot], [xo, yBot], [xo, yTop], [xi, yTop]], w);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+  g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+  g.computeVertexNormals();
+  g.userData.uvDone = true;
+  g.userData.keepColor = true;
+  put("voussoir", g);
 }
 
 function pointInRingLocal(x: number, y: number, ring: number[][]) {
@@ -594,7 +678,7 @@ function pointInRingLocal(x: number, y: number, ring: number[][]) {
 }
 
 /** Discreet bronze plate with the shop number (the renders show no commercial signs). */
-function numberPlate(text: string, x: number, y: number, z: number) {
+function numberPlate(text: string, x: number, y: number, z: number, w = 0.36) {
   const c = document.createElement("canvas");
   c.width = 256;
   c.height = 128;
@@ -614,7 +698,7 @@ function numberPlate(text: string, x: number, y: number, z: number) {
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 8;
   const mesh = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.36, 0.18),
+    new THREE.PlaneGeometry(w, w / 2),
     new THREE.MeshStandardMaterial({ map, roughness: 0.5, metalness: 0.4 }),
   );
   mesh.rotation.y = Math.PI;
@@ -995,7 +1079,7 @@ function buildParkFront(put: Put) {
       // Soldier ring around the arch and down both jambs to the floor (AR_06: both arched
       // openings reach N+0.00; the right one is a glazed door with a handle).
       const base = 0.0;
-      brickRing(put, op.x0, op.x1, spring, RING, faceY - 0.035, faceY + 0.01, base);
+      brickRing(put, op.x0, op.x1, spring, RING, faceY + 0.01, faceY - 0.016, base);
       if (op.kind === "window") {
         archWindow(put, op.x0, op.x1, spring, base, op.x0 > 18);
       } else {
@@ -1046,24 +1130,27 @@ function buildParkFront(put: Put) {
   // above each pot (render frontal).
   const stx = ops.filter((o) => o.kind === "store").sort((p, q) => p.x0 - q.x0);
   const potX: number[] = [];
-  if (wins[0] && stx[0]) potX.push((wins[0].x1 + RING + stx[0].x0) / 2);
-  if (stx[0] && entry) potX.push((stx[0].x1 + entry.x0 - RING) / 2);
-  if (entry && stx[1]) potX.push((entry.x1 + RING + stx[1].x0) / 2);
-  if (stx.length > 1 && wins[1]) potX.push((stx[stx.length - 1].x1 + wins[1].x0 - RING) / 2);
+  // centred on the pier that is left beside the ring and its quoin teeth, so the lantern
+  // (±0.08 m, roof corners) never touches the brick (render frontal: lantern on the stucco)
+  const RO = RING + QUOIN_TOOTH;
+  if (wins[0] && stx[0]) potX.push((wins[0].x1 + RO + stx[0].x0) / 2);
+  if (stx[0] && entry) potX.push((stx[0].x1 + entry.x0 - RO) / 2);
+  if (entry && stx[1]) potX.push((entry.x1 + RO + stx[1].x0) / 2);
+  if (stx.length > 1 && wins[1]) potX.push((stx[stx.length - 1].x1 + wins[1].x0 - RO) / 2);
   for (const x of potX) {
-    wallLantern(put, x, PARK.lantern - 0.1, faceY);
+    wallLantern(put, x, PARK.lantern - 0.1, faceY, -1, 0.8);
     pottedPalm(put, x, -0.5);
   }
 
   // Shop-number plates beside each shop front.
   const stores = ops.filter((o) => o.kind === "store").sort((a, b) => a.x0 - b.x0);
   const plateX = [
-    stores[0] && wins[0] ? (wins[0].x1 + RING + stores[0].x0) / 2 : null,
-    stores[1] && wins[1] ? (stores[1].x1 + wins[1].x0 - RING) / 2 : null,
+    stores[0] && wins[0] ? (wins[0].x1 + RO + stores[0].x0) / 2 : null,
+    stores[1] && wins[1] ? (stores[1].x1 + wins[1].x0 - RO) / 2 : null,
   ];
   ["101", "102"].forEach((id, i) => {
     const x = plateX[i];
-    if (x !== null) pending.push(numberPlate(id, x, 1.8, faceY - 0.035));
+    if (x !== null) pending.push(numberPlate(id, x, 1.8, faceY - 0.035, 0.28)); // fits the pier beside the quoins
   });
 
   // Andén at +0.03 (1.81 m to the VIAS line) ending in a brick-faced plinth with a cream
@@ -1283,7 +1370,7 @@ function archWindow(put: Put, x0: number, x1: number, spring: number, base = 0, 
  * Black coach lantern (renders): wall plate, scrolled arm, tapered four-pane body glowing
  * warm, pyramid roof with finial, drip bottom. dir = -1 sticks out towards -z (park).
  */
-function wallLantern(put: Put, x: number, y: number, face: number, dir = -1) {
+function wallLantern(put: Put, x: number, y: number, face: number, dir = -1, halo = 1.3) {
   const Z = (k: number) => face - dir * k; // k < 0: away from the wall
   put("lamp", box(x - 0.045, y - 0.12, Z(-0.02), x + 0.045, y + 0.16, Z(0)));
   put("lamp", box(x - 0.015, y + 0.1, Z(-0.2), x + 0.015, y + 0.13, Z(-0.02)));
@@ -1316,7 +1403,7 @@ function wallLantern(put: Put, x: number, y: number, face: number, dir = -1) {
   bottom.translate(x, y - 0.215, cx);
   put("lamp", bottom);
   // warm halo on the wall behind the lantern (additive card, no dynamic light)
-  lightCard(put, "halo", x, y - 0.05, face + dir * 0.012, 1.3, 1.3, "z");
+  lightCard(put, "halo", x, y - 0.05, face + dir * 0.012, halo, 1.3, "z");
 }
 
 /**
@@ -1367,7 +1454,7 @@ function buildRearFront(put: Put) {
       const r = (bay.x1 - bay.x0) / 2;
       const spring = 3.5 - r - 0.02;
       put("stucco", extrudeZ(spandrel(bay.x0, bay.x1, spring, 3.5), y, y + 0.15));
-      brickRing(put, bay.x0, bay.x1, spring, 0.255, face, face + 0.1, sill);
+      brickRing(put, bay.x0, bay.x1, spring, 0.255, face, face + 0.088, sill);
       put("glass", extrudeZ(archShape(bay.x0 + 0.05, bay.x1 - 0.05, sill, spring), y + 0.08, y + 0.1, 24));
       // Black aluminium: perimeter, one transom at the spring, three mullions.
       put("frameBlack", extrudeZ(archSurround(bay.x0 + 0.05, bay.x1 - 0.05, spring, 0.05, sill), y + 0.06, y + 0.12, 24));
@@ -1388,8 +1475,8 @@ function buildRearFront(put: Put) {
     }
   }
   for (const bay of geom.rearBays.filter((b) => b.kind === "arch")) {
-    const x = bay.x1 + 0.22;
-    if (x < xb - 0.3) wallLantern(put, x, 2.3, face + 0.07, 1);
+    const x = bay.x1 + 0.255 + QUOIN_TOOTH + 0.17; // ring + teeth + lantern half width + clearance
+    if (x < xb - 0.3) wallLantern(put, x, 2.3, face + 0.07, 1, 0.9);
   }
 
   // Terrace railing over the retaining wall, open in front of the door.
