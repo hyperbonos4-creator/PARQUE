@@ -782,14 +782,7 @@ function buildStructure(put: Put) {
       "glow",
       box(room.label[0] - 0.35, 3.78, room.label[1] - 0.16, room.label[0] + 0.35, 3.82, room.label[1] + 0.16),
     );
-    if (room.agro) {
-      const ys = room.polygon.map((p) => p[1]);
-      const xs = room.polygon.map((p) => p[0]);
-      const yBack = Math.max(...ys);
-      put("wood", box(Math.min(...xs) + 0.6, 0.06, yBack - 1.15, Math.max(...xs) - 0.6, 1.8, yBack - 0.55));
-      for (const h of [0.6, 1.2]) put("woodDark", box(Math.min(...xs) + 0.6, h, yBack - 1.2, Math.max(...xs) - 0.6, h + 0.04, yBack - 0.5));
-      put("wood", box(Math.min(...xs) + 1.6, 0.06, 4.2, Math.min(...xs) + 3.6, 0.95, 5.0));
-    }
+    // Locales are empty (renders, user 3-dic): floor, walls and ceiling only, no furniture.
   }
 
   // Roof slab over the N1 outline (X-AREAS), open over the plazoleta.
@@ -1113,6 +1106,32 @@ function buildParkFront(put: Put) {
   put("slabEdge", box(X0 - 0.1, PARK.band1, faceY - 0.1, X1 + 0.1, SLAB, faceY));
   put("slabEdge", box(BAL.x0, PARK.band1, faceY - BAL.depth, BAL.x1, SLAB - 0.06, faceY - 0.1));
   put("brick", box(BAL.x0 - 0.02, PARK.band1 + 0.02, faceY - BAL.depth - 0.02, BAL.x1 + 0.02, SLAB, faceY - BAL.depth + 0.04));
+  // N2 balcony fronts (render frontal + AR_06): five bays between the AR_06 verticals at
+  // −7.115 / −4.110 / −1.499 / +1.499 / +4.315 / +7.313 m from the door axis (pt 2006.4 of
+  // AR_06 = entry axis; jambs ±1.001 symmetric). Bays 1, 3, 5 (with the N2 windows) carry a
+  // solid brick parapet, bays 2 and 4 a black iron railing; top at 5.164 (AR_06). The middle
+  // brick piece is centred exactly on the entry arch. End bays clipped to the N2 slab
+  // (10.63 / 25.05: plan governs; AR_06 gives 10.595 / 25.023).
+  const ent = ops.find((o) => o.kind === "entry");
+  const doorAxis = ent ? (ent.x0 + ent.x1) / 2 : 17.71;
+  const bayEdges = EL.n2BayOffsets.map((d: number) => doorAxis + d);
+  bayEdges[0] = Math.max(bayEdges[0], BAL.x0);
+  bayEdges[5] = Math.min(bayEdges[5], BAL.x1);
+  const parTop = EL.n2RailTop;
+  const pz0 = faceY - BAL.depth - 0.02;
+  for (let i = 0; i < 5; i++) {
+    const a = bayEdges[i] + (i === 0 ? 0 : 0.005);
+    const b = bayEdges[i + 1] - (i === 4 ? 0 : 0.005);
+    if (i % 2 === 0) {
+      put("brick", box(a, SLAB, pz0, b, parTop - 0.04, pz0 + 0.12));
+      put("concrete", box(a - 0.01, parTop - 0.04, pz0 - 0.01, b + 0.01, parTop, pz0 + 0.13));
+    } else {
+      put("frameBlack", box(a, parTop - 0.05, pz0 + 0.03, b, parTop, pz0 + 0.08)); // handrail
+      put("frameBlack", box(a, SLAB + 0.08, pz0 + 0.04, b, SLAB + 0.12, pz0 + 0.07)); // bottom rail
+      for (let x = a + 0.06; x < b - 0.03; x += 0.12) put("frameBlack", box(x - 0.008, SLAB + 0.08, pz0 + 0.047, x + 0.008, parTop - 0.05, pz0 + 0.063));
+    }
+  }
+
   const lights: Array<[number, number]> = [];
   for (const op of ops) {
     const cx = (op.x0 + op.x1) / 2;
@@ -1215,10 +1234,13 @@ const DOOR_HINGES: Record<string, [number, number, number, number]> = {};
 
 /**
  * Entry arch: recessed vestibule (the "rampa de bajada" hatch of AR_02, y 0–1.75) and at the
- * inner door line the double door of the DWG (blocks *U801/*U800): jambs 0.057, centre post
- * 0.115, two leaves 1.03 / 1.04 m swinging inward 90°. Leaves as on AR_06: top 2.292, low
- * wood panel 0.294–0.702, tall glass 0.840–2.155; glazed fanlight with radial bars above
- * 2.345. Closed by default; main.ts opens them as you approach.
+ * inner door line the double door of the DWG (blocks *U801/*U800) as the render draws it: two
+ * wood leaves with glass that meet in the middle and fill the whole arch with their arched
+ * heads. No centre post, no transom and no fanlight: with both leaves open the opening is
+ * completely clear (user, 3-dic). The 0.115 m "centre post" of the blocks is read as the two
+ * meeting stiles. Hinges at the drawn jambs (x 16.646 / 18.774), swing 90° inward. Low wood
+ * panel 0.294–0.702 and glass 0.840–2.155 as on AR_06; plain wood arched head above the glass.
+ * Closed by default; main.ts opens them as you approach.
  */
 function entryVestibule(put: Put, x0: number, x1: number, spring: number) {
   const cx = (x0 + x1) / 2;
@@ -1228,43 +1250,53 @@ function entryVestibule(put: Put, x0: number, x1: number, spring: number) {
   put("concrete", box(x0, 0.0, -0.02, x1, 0.045, back));
   put("plaza", box(x0 + 0.05, 0.045, back - 0.02, x1 - 0.05, 0.055, back + 0.17)); // threshold
   put("stucco", extrudeZ(spandrel(x0, x1, spring, SOFFIT), back, back + 0.15));
-  // jambs and centre post exactly as the blocks draw them
-  for (const d of dl) for (const j of d.jambs) put("woodDark", box(j[0], 0.0, j[1], j[2], EL.doorLeafTop, j[3]));
-  // transom bar and glazed fanlight with five radial bars
   const r = (x1 - x0) / 2;
-  put("woodDark", box(x0, EL.doorLeafTop, back, x1, EL.fanlightSpring, back + 0.114));
-  put("glass", extrudeZ(archShape(x0 + 0.02, x1 - 0.02, EL.fanlightSpring, spring), back + 0.05, back + 0.064, 24));
-  put("woodDark", extrudeZ(archSurround(x0 + 0.05, x1 - 0.05, spring, 0.05, EL.fanlightSpring), back + 0.03, back + 0.084, 24));
-  for (let k = 1; k <= 5; k++) {
-    const a = (Math.PI * k) / 6;
-    const g = box(-0.015, 0, back + 0.035, 0.015, r - 0.05, back + 0.079);
-    g.rotateZ(Math.PI / 2 - a);
-    g.translate(cx, spring, 0);
-    put("woodDark", g);
-  }
-  // leaves (hinge at the jamb, closed along the door line)
+  // side jambs only (the middle element of the blocks is not built: no post)
+  for (const d of dl) for (const j of d.jambs) if (Math.abs((j[0] + j[2]) / 2 - cx) > 0.2) put("woodDark", box(j[0], 0.0, j[1], j[2], spring, j[3]));
+  // arched wood casing round the opening on the vestibule face of the inner wall
+  put("woodDark", extrudeZ(archSurround(x0, x1, spring, 0.06, 0.0), back - 0.02, back + 0.005, 32));
+  // leaves (hinge at the jamb, closed along the door line, meeting at the axis)
   const legs: Array<[string, (typeof dl)[number], number]> = [["leafL", L, 1], ["leafR", Rr, -1]];
+  const rr = r - 0.012; // 12 mm clearance under the arch
   for (const [name, d, k] of legs) {
     const o = d.leafOpen; // drawn open: thin rectangle along +y
     const hx = (o[0] + o[2]) / 2;
-    const len = o[3] - o[1];
+    const len = Math.abs(cx - hx) - 0.004;
     DOOR_HINGES[name] = [hx, o[1], k, len];
     const T = (o[2] - o[0]) / 2;
+    // height of the arch above the leaf at distance u from the hinge
+    const head = (u: number) => spring + Math.sqrt(Math.max(0, rr * rr - (hx + k * u - cx) ** 2));
     const X = (a: number, b: number) => [Math.min(k * a, k * b), Math.max(k * a, k * b)] as const;
     const P = (mat: string, a: number, y0: number, b: number, y1: number, dd = T) => {
       const [u0, u1] = X(a, b);
       put(`${name}:${mat}`, box(u0, y0, -dd, u1, y1, dd));
     };
-    const top = EL.doorLeafTop;
+    // planar piece between y0 and the arch (or yTop), from u=a to u=b, thickness ±dd
+    const arched = (mat: string, a: number, b: number, y0: number, inset: number, dd = T) => {
+      const s = new THREE.Shape();
+      s.moveTo(k * a, y0);
+      s.lineTo(k * b, y0);
+      const n = 24;
+      for (let i = 0; i <= n; i++) {
+        const u = b + ((a - b) * i) / n;
+        s.lineTo(k * u, head(u) - inset);
+      }
+      s.lineTo(k * a, y0);
+      put(`${name}:${mat}`, extrudeZ(s, -dd, dd, 24));
+    };
     const [p0, p1] = EL.doorPanelLow;
     const [g0, g1] = EL.doorGlass;
-    P("wood", 0, 0.02, 0.12, top); // hinge stile
-    P("wood", len - 0.12, 0.02, len, top); // meeting stile
-    P("wood", 0.12, 0.02, len - 0.12, p0); // bottom rail
-    P("woodDark", 0.16, p0, len - 0.16, p1, T * 0.6); // low panel
-    P("wood", 0.12, p1, len - 0.12, g0); // lock rail
-    P("glass", 0.12, g0, len - 0.12, g1, 0.008);
-    P("wood", 0.12, g1, len - 0.12, top); // top rail
+    const SW = 0.12; // stile width
+    P("wood", 0, 0.02, SW, head(SW) - 0.001); // hinge stile up to the arch
+    P("wood", len - SW, 0.02, len, head(len - SW) - 0.001); // meeting stile
+    P("wood", SW, 0.02, len - SW, p0); // bottom rail
+    P("woodDark", SW + 0.04, p0, len - SW - 0.04, p1, T * 0.6); // low panel
+    P("wood", SW, p1, len - SW, g0); // lock rail
+    P("glass", SW, g0, len - SW, g1, 0.008);
+    P("wood", SW, g1, len - SW, g1 + 0.12); // rail over the glass
+    // arched head: plain wood panel with a wood edge band following the arch
+    arched("wood", SW, len - SW, g1 + 0.12, 0.0);
+    arched("woodDark", SW + 0.05, len - SW - 0.05, g1 + 0.17, 0.07, T * 0.6);
     P("lamp", len - 0.17, 1.0, len - 0.14, 1.25, T + 0.03); // pull handle
   }
   put("lamp", box(cx - 0.12, SOFFIT - 0.05, 0.8, cx + 0.12, SOFFIT, 1.0));

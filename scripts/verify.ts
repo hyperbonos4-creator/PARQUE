@@ -280,6 +280,39 @@ checks++;
 if (!(el.vitrinaBottom < el.transom[0] && el.transom[1] < el.vitrinaGlassTop && el.vitrinaGlassTop < el.vitrinaHead)) fail("AR_06 vitrina heights out of order");
 if (!(el.vitrinaHead <= el.bandBottom && el.bandTop <= el.slab)) fail("AR_06 band heights out of order");
 
+// Locale access doors: the DWG draws every glazed shop front as fixed glass panels (dynamic
+// block, same content for all *U panels) and no door block / swing arc touches any front. So
+// the model must not invent doors there (listed for PLANEX in docs/auditoria-planos.md).
+// The only doors of the locales are the park-front arched window-door of 102 (AR_06 handle).
+type Front = { x0: number; y0: number; x1: number; y1: number; axis: string; edge?: string };
+const shopFronts = (geom.fronts as Front[]).filter((f) => !f.edge);
+const roomOf = (f: Front) => {
+  // the locale on either side of the front (sample 0.4 m to both sides of its midpoint)
+  const mx = (f.x0 + f.x1) / 2, my = (f.y0 + f.y1) / 2;
+  const pts = f.axis === "y" ? [[f.x0 - 0.4, my], [f.x1 + 0.4, my]] : [[mx, f.y0 - 0.4], [mx, f.y1 + 0.4]];
+  for (const [x, y] of pts) for (const r of geom.rooms as Array<{ id: string; polygon: number[][] }>) if (pointInRing(x, y, r.polygon)) return r.id;
+  return "?";
+};
+const localeDoors: Record<string, number> = {};
+for (const f of shopFronts) {
+  checks++;
+  const id = roomOf(f);
+  localeDoors[id] = localeDoors[id] ?? 0;
+  const hit = doors.filter((d) => d.bbox[0] < f.x1 - 0.01 && d.bbox[2] > f.x0 + 0.01 && d.bbox[1] < f.y1 - 0.01 && d.bbox[3] > f.y0 + 0.01);
+  localeDoors[id] += hit.length;
+  if (hit.length) fail(`front of ${id} has a DWG door block: model it`);
+}
+const noDoor = Object.entries(localeDoors).filter(([, n]) => n === 0).map(([id]) => id).sort();
+console.log(`locales sin puerta en el DWG (fachada de vidrio fijo): ${noDoor.join(", ")}`);
+// N2 balcony bays centred on the entry axis (AR_06 symmetric jambs ±1.001 at pt 2006.4).
+const EL6 = audit.elevationAR06;
+checks++;
+const mid = (EL6.n2BayOffsets[2] + EL6.n2BayOffsets[3]) / 2;
+if (Math.abs(mid) > 0.001) fail(`N2 middle bay not centred on the entry axis (${mid})`);
+checks++;
+const ent = (geom.parkOpenings as Array<{ x0: number; x1: number; kind: string }>).find((o) => o.kind === "entry")!;
+if (Math.abs((ent.x0 + ent.x1) / 2 - 17.71) > 0.01) fail("entry axis moved");
+
 console.log(`plan audit: ${checks} checks, DWG walls ${audit.walls.length} (worst ${(wallWorst * 1000).toFixed(1)} mm), doors ${doors.length}, WCs ${fx.wc.length}, tables ${TABLES.length}, chairs ${CHAIRS.length}`);
 if (errors) process.exit(1);
 console.log("audit ok");

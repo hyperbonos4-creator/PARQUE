@@ -212,6 +212,7 @@ def main(dxf: str, ar02: str, ar06: str):
     z0 = dash[1]
     out["elevationAR06"] = {
         "scalePtPerM": R(s6), "note": "Heights above N+0.00 read off the FACHADA FRONTAL vectors (AR_06).",
+        "n2BayOffsets": [-7.115, -4.11, -1.499, 1.499, 4.315, 7.313], "n2RailTop": 5.164, "doorAxisPt": 2006.4,
         "vitrinaHead": 3.503, "vitrinaGlassTop": 3.474, "vitrinaBottom": 0.028,
         "transom": [2.273, 2.33], "mullion": "one, centred, below the transom",
         "windowSpring": 2.302, "windowRows": [[0.052, 0.57], [0.612, 1.13], [1.172, 1.69], [1.732, 2.25]],
