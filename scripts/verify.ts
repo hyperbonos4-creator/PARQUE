@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { DOORS, DOOR_BY_ID, DoorState, LEAF_TO_DOOR, SWING_SECONDS, pickDoor } from "../src/doors.ts";
 import { wallPieces } from "../src/walls.ts";
 import { barrierRings, makeCollider, pointInRing, type CollisionGeom } from "../src/collision.ts";
-import { ANDEN_Y, ENTRY, FACADE_X0, FACADE_X1, FRONT_BARRIERS, FRONT_SOLID_ZONE, P0, P1, RAMP, DOOR_SHIFT, FLOOR_MATERIAL, RAMP_MATERIAL, RAMP_SLOPE_DRAWN, rampVertices, SIDEWALK_RUN, STEPS, STEP_RISER, STREET_DROP, frontGround, rampSlopeAt, rampZ, sidewalkSlope, sidewalkZ } from "../src/front.ts";
+import { ANDEN_Y, ENTRY, FACADE_X0, FACADE_X1, FRONT_BARRIERS, FRONT_SOLID_ZONE, P0, P1, RAMP, DOOR_SHIFT, DWG_DOOR_Y, FLOOR_MATERIAL, RAMP_MATERIAL, RAMP_MID_X, RAMP_SLOPE_LABELLED, RECESS_WALL_INTO, frontGround, rampCorners, rampSlopeAt, rampVertices, rampVisualZ, rampZ, recessWallBottom, SIDEWALK_RUN, STEPS, STEP_RISER, STREET_DROP, sidewalkSlope, sidewalkZ } from "../src/front.ts";
 import { SHOP_DOORS, SHOP_DOOR_WIDTH, VITRINA_GLASS_BOTTOM, VITRINA_BOTTOM_RAIL, gappedFronts } from "../src/shopDoors.ts";
 import { BENCHES, CHAIRS, COURT, DECK, FIELD, FOUNTAIN, INLAY, PASSAGE, PLANTERS, STAIRS, TABLES, TABLE_STYLES, UMBRELLAS, VOID, TECH_ROOM, TECH_RACKS, plazaObstacles, walkablePartitions } from "../src/plaza.ts";
 
@@ -529,7 +529,7 @@ for (const d of SHOP_DOORS) {
   if (used.size !== geom.walls.length) fail(`${geom.walls.length - used.size} DWG walls are not built`);
   const srcScene = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../src/scene.ts"), "utf8");
   checks++;
-  if (!srcScene.includes('for (const w of wallPieces()) put("stucco", prism(w.ring, w.y0, w.y1));')) fail("scene.ts does not build the walls from the DWG registry");
+  if (!srcScene.includes("for (const w of wallPieces())") || !srcScene.includes('put("stucco", prism(w.ring, w.y0, w.y1))')) fail("scene.ts does not build the walls from the DWG registry");
   checks++;
   if (/put\("zocalo"/.test(srcScene) || /wallDressing|murete/i.test(srcScene)) fail("scene.ts still builds a zócalo / murete that is not a DWG wall");
   console.log(`muros: ${n} piezas, todas con entidad en el DWG (revoque liso); sin zócalos ni muretes de ladrillo/laja en la plazuela`);
@@ -592,18 +592,35 @@ console.log(`SKP pilares fachada parque (DWG → SKP): ${skpPierDeltas.join("; "
   near(frontGround(xs, ANDEN_Y + 0.05)! - frontGround(xs, ANDEN_Y - 0.05)!, STEP_RISER, 1e-9, "contrahuella 1");
   near(frontGround(xs, ANDEN_Y - 0.15)! - frontGround(xs, ANDEN_Y - 0.5)!, STREET_DROP - STEP_RISER, 1e-9, "contrahuella 2");
   near(STREET_DROP, STEPS * STEP_RISER, 1e-9, "2 escalones = 0.35 m");
-  // ramp: slope 16.25 % on the 0.57 side, run ≈ 3.51 m, 12.5 % on the 0.44 side
-  near(rampSlopeAt(RAMP.x0), RAMP_SLOPE_DRAWN, 5e-4, "pendiente rampa lado 0.57 = 16.25 %");
-  near(RAMP.y1 - RAMP.y0, 3.508, 0.01, "recorrido de la rampa 3.51 m");
-  near(RAMP.y0, 0, 1e-9, "borde bajo de la rampa en el plano de fachada (y = 0)");
-  near(rampSlopeAt(RAMP.x1), 0.1254, 5e-4, "pendiente rampa lado 0.44 = 12.5 %");
-  near(rampZ(RAMP.x0, RAMP.y0), sidewalkZ(RAMP.x0), 1e-9, "rampa empalma con el andén (izq.)");
-  near(rampZ(RAMP.x1, RAMP.y1), 0, 1e-9, "rampa llega a N+0.00 en la puerta");
-  // NTC 4143 (3.ª actualización): the drawn ramp is steeper than the adequate level allows (8 % for 3–6 m)
+  // ramp: ends at the DWG door (y = 1.75). Real slopes 32.6 % / 25.1 % (NOT the 16.25 % label).
   const run = RAMP.y1 - RAMP.y0;
+  const slopeL = ENTRY.gapLeft / run;
+  const slopeR = ENTRY.gapRight / run;
+  near(run, DWG_DOOR_Y, 1e-9, "recorrido de la rampa = 1.75 m (puerta del DWG)");
+  near(RAMP.y0, 0, 1e-9, "borde bajo de la rampa en el plano de fachada (y = 0)");
+  near(rampSlopeAt(RAMP.x0), slopeL, 5e-4, "pendiente real rampa lado 0.57");
+  near(rampSlopeAt(RAMP.x1), slopeR, 5e-4, "pendiente real rampa lado 0.44");
+  near(rampZ(RAMP.x0, RAMP.y0), sidewalkZ(RAMP.x0), 1e-9, "rampa empalma con el andén (izq.)");
+  near(rampZ(RAMP.x1, RAMP.y0), sidewalkZ(RAMP.x1), 1e-9, "rampa empalma con el andén (der.)");
+  near(rampZ(RAMP.x0, RAMP.y1), 0, 1e-9, "rampa llega a N+0.00 en la puerta (izq.)");
+  near(rampZ(RAMP.x1, RAMP.y1), 0, 1e-9, "rampa llega a N+0.00 en la puerta (der.)");
+  // SketchUp triangulation: front-left, front-mid (17.743, -0.50), front-right, back corners at the door
+  const c = rampCorners();
+  near(c.fm.x, RAMP_MID_X, 1e-9, "vértice medio SKP en x");
+  near(c.fm.z, -0.5, 0.01, "vértice medio SKP en z");
+  near(c.fl.z, -ENTRY.gapLeft, 1e-9, "vértice delantero izquierdo −0.57");
+  near(c.fr.z, -ENTRY.gapRight, 1e-9, "vértice delantero derecho −0.44");
+  near(c.bl.y, RAMP.y1, 1e-9, "vértice trasero izquierdo en la puerta");
+  near(c.br.y, RAMP.y1, 1e-9, "vértice trasero derecho en la puerta");
+  near(c.bl.z, 0, 1e-9, "vértice trasero izquierdo a N+0.00");
+  checks++;
+  if (rampVertices().length !== 9) fail("frente: la rampa no tiene las 3 caras trianguladas del SKP");
+  // NTC 4143: the built slope (not the 16.25 % label) against the adequate maximum for this run
   const ntcMax = run <= 1.5 ? 0.12 : run <= 3 ? 0.10 : run <= 6 ? 0.08 : 0.06;
   checks++;
-  if (RAMP_SLOPE_DRAWN <= ntcMax) fail("frente: la rampa dibujada ya cumple NTC 4143, actualizar auditoría §12");
+  if (slopeL <= ntcMax) fail("frente: la rampa ya cumple NTC 4143, actualizar auditoría §12");
+  checks++;
+  if (Math.abs(RAMP_SLOPE_LABELLED - 0.1625) > 1e-9) fail("frente: se perdió la cota 16,25 % de la arquitecta (solo de referencia)");
   // walking: from the street through the main door the ground never jumps more than a riser, and
   // along the ramp (and into the vestibule) by less than the slope allows per 5 cm
   for (const x of [16.8, 17.71, 18.6]) {
@@ -612,7 +629,7 @@ console.log(`SKP pilares fachada parque (DWG → SKP): ${skpPierDeltas.join("; "
       const g = frontGround(x, y) ?? 0;
       checks++;
       if (Math.abs(g - last) > STEP_RISER + 0.01) fail(`frente: salto de ${(g - last).toFixed(3)} m en x=${x}, y=${y.toFixed(2)}`);
-      if (y > RAMP.y0 + 0.01 && Math.abs(g - last) > 0.0085) fail(`frente: salto en la rampa/umbral x=${x}, y=${y.toFixed(2)}`);
+      if (y > RAMP.y0 + 0.01 && y <= RAMP.y1 + 0.05 && Math.abs(g - last) > slopeL * 0.05 + 0.003) fail(`frente: salto en la rampa/umbral x=${x}, y=${y.toFixed(2)}`);
       last = g;
     }
   }
@@ -658,8 +675,19 @@ console.log(`SKP pilares fachada parque (DWG → SKP): ${skpPierDeltas.join("; "
   near(frontGround(ENTRY.x0 + 0.01, -0.001)!, frontGround(ENTRY.x0 + 0.01, 0.001)!, 0.005, "rampa a ras del andén en el plano de fachada");
   const parkDoor = DOOR_BY_ID["park"];
   const leafY = parkDoor.leaves[0].pivot[1];
-  near(leafY, RAMP.y1 + (1.864 - 1.75), 0.01, "puerta del parque al final de la rampa");
-  near(DOOR_SHIFT, RAMP.y1 - 1.75, 1e-9, "desplazamiento de la puerta respecto al DWG");
+  near(leafY, DWG_DOOR_Y + (1.864 - 1.75), 0.01, "puerta del parque en su posición del DWG (y = 1.86)");
+  near(DOOR_SHIFT, 0, 1e-9, "la puerta no se desplazó del DWG");
+  near(RAMP.y1, DWG_DOOR_Y, 1e-9, "la rampa termina en la puerta del DWG");
+  // wall base follows the ramp edge within 1 cm, no floating skirting
+  for (const x of [ENTRY.x0, ENTRY.x1]) {
+    for (let y = 0; y <= RAMP.y1 + 1e-9; y += 0.05) {
+      checks++;
+      const gap = recessWallBottom(x, y) - rampVisualZ(x, y);
+      if (Math.abs(gap) > 0.01) fail(`frente: el muro no sigue el borde de la rampa (${(gap * 100).toFixed(1)} cm) en x=${x}, y=${y.toFixed(2)}`);
+      checks++;
+      if (recessWallBottom(x, y) - rampVisualZ(x, y) > RECESS_WALL_INTO + 1e-9) fail(`frente: queda un zócalo flotando sobre la rampa en x=${x}, y=${y.toFixed(2)}`);
+    }
+  }
   // ramp = interior floor material (same texture, scale and joints), no extra finish
   checks++;
   if (RAMP_MATERIAL !== FLOOR_MATERIAL) fail("frente: la rampa no usa el material del piso interior");
@@ -671,6 +699,10 @@ console.log(`SKP pilares fachada parque (DWG → SKP): ${skpPierDeltas.join("; "
     if (/rampGrip|rampCurbs/.test(sceneSrc)) fail("frente: quedó el acabado antideslizante o los bordillos de la rampa");
     checks++;
     if (!/slopedSlab\(put, "andenTile", ANDEN_X0, ANDEN_X1, ANDEN_Y, 0, 0, 0\.35\)/.test(sceneSrc)) fail("frente: el andén ya no es una sola pieza continua");
+    checks++;
+    if (!/slopedRecessWall\(put/.test(sceneSrc) || !/recessWallBottom/.test(sceneSrc)) fail("frente: los muros del nicho no bajan con la rampa");
+    checks++;
+    if (/box\(a, -0\.7, 0\.0, b, 0\.0/.test(sceneSrc)) fail("frente: quedó una franja horizontal (zócalo) sobre la rampa");
   }
   // walk: along the andén, turn into the arch, up the ramp, through the open door, no jumps
   {
@@ -688,7 +720,7 @@ console.log(`SKP pilares fachada parque (DWG → SKP): ${skpPierDeltas.join("; "
         p = collider.move(p.x, p.y, (dx / d) * m, (dy / d) * m, gnd);
         const g = frontGround(p.x, p.y) ?? 0;
         checks++;
-        if (Math.abs(g - last) > 0.0085) fail(`frente: salto de suelo al recorrer andén → rampa → puerta (x=${p.x.toFixed(2)}, y=${p.y.toFixed(2)})`);
+        if (Math.abs(g - last) > slopeL * 0.05 + 0.003) fail(`frente: salto de suelo al recorrer andén → rampa → puerta (x=${p.x.toFixed(2)}, y=${p.y.toFixed(2)})`);
         last = g;
       }
     }
@@ -697,7 +729,7 @@ console.log(`SKP pilares fachada parque (DWG → SKP): ${skpPierDeltas.join("; "
     if (p.y < 4.9) fail(`frente: el recorrido andén → rampa → puerta se detuvo en y=${p.y.toFixed(2)}`);
   }
   console.log(
-    `frente: P-0 N+0.00 / P-1 N−1.00 en ${SIDEWALK_RUN} m (${(sidewalkSlope(12) * 100).toFixed(1)} %), hueco jambas ${ENTRY.gapLeft}/${ENTRY.gapRight}, rampa ${(RAMP_SLOPE_DRAWN * 100).toFixed(2)} %/${(rampSlopeAt(RAMP.x1) * 100).toFixed(1)} % en ${run.toFixed(2)} m; NTC 4143 nivel adecuado: máx ${(ntcMax * 100).toFixed(0)} % (NO cumple, ver auditoría §12)`,
+    `frente: P-0 N+0.00 / P-1 N−1.00 en ${SIDEWALK_RUN} m (${(sidewalkSlope(12) * 100).toFixed(1)} %), hueco jambas ${ENTRY.gapLeft}/${ENTRY.gapRight}, rampa ${(slopeL * 100).toFixed(1)} %/${(slopeR * 100).toFixed(1)} % en ${run.toFixed(2)} m (cota de la arquitecta ${ (RAMP_SLOPE_LABELLED * 100).toFixed(2) } %, no aplicada); NTC 4143 nivel adecuado: máx ${(ntcMax * 100).toFixed(0)} % (NO cumple, ver auditoría §12)`,
   );
 }
 

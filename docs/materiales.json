@@ -357,7 +357,7 @@
   },
   "rampa_porcelanato": {
     "nombre": "Rampa del ingreso en el mismo porcelanato pulido del piso interior",
-    "uso": "Rampa dentro del arco (0,57/0,44 m, 16,25 %), sin reflejo",
+    "uso": "Rampa dentro del arco (0,57/0,44 m, 1,75 m de recorrido, pendientes 32,6 % / 25,1 %), sin reflejo",
     "decision": "Mismo material, escala y juntas que el piso (continúa sin corte); sin antideslizante: pedido del cliente 3-dic-2026."
   }
 }

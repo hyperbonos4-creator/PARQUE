@@ -8,7 +8,7 @@ import audit from "./data/nivel1.audit.json";
 import { doorOnFront, SHOP_DOORS, SHOP_DOOR_HEAD, SHOP_DOOR_SILL, VITRINA_BOTTOM_RAIL, VITRINA_GLASS_BOTTOM, type ShopDoor } from "./shopDoors";
 import { inDoorBlock, inToiletBlock, isChuteLeaf, wallPieces } from "./walls.ts";
 import { BLOCK_LEAF, DOORS, LEAF_TO_DOOR, type DoorLeaf } from "./doors.ts";
-import { ANDEN_X0, ANDEN_X1, ANDEN_Y, ENTRY, DOOR_SHIFT, FACADE_X1, FLOOR_MATERIAL, P0, P1, RAMP, RAMP_MATERIAL, RECESS_WALL_Y0, SIDEWALK_PTS, STEP_RISER, STREET_DROP, STREET_Y, rampVertices, rampZ, sidewalkZ } from "./front.ts";
+import { ANDEN_X0, ANDEN_X1, ANDEN_Y, ENTRY, DOOR_SHIFT, FACADE_X1, FLOOR_MATERIAL, P0, P1, RAMP, RAMP_MATERIAL, RECESS_WALL_INTO, RECESS_WALL_Y1, SIDEWALK_PTS, STEP_RISER, STREET_DROP, STREET_Y, rampSlopeAt, rampVertices, rampVisualZ, rampZ, recessWallBottom, sidewalkZ } from "./front.ts";
 import { GARDEN_MATERIAL_NAMES, benchStrip, gardenBed, gardenMaterials, jasmineHang, setSwayTime } from "./garden.ts";
 import { makePBR, makeTextures, type PBR, type PBRSet, type TexSet } from "./textures";
 
@@ -1143,7 +1143,16 @@ function numberPlate(text: string, x: number, y: number, z: number, w = 0.36) {
 function buildStructure(put: Put) {
   // Walls, columns, partitions, lift-shaft pieces and chute fills: only what the DWG draws
   // (src/walls.ts lists every piece with its source; verify checks the mapping).
-  for (const w of wallPieces()) put("stucco", prism(w.ring, w.y0, w.y1));
+  for (const w of wallPieces()) {
+    // The two recess side walls (DWG, y 0.15–2.90) get a sloped bottom that follows the ramp;
+    // every other piece is the usual vertical prism of the registry.
+    if (isRecessSideWall(w.ring)) {
+      const xs = w.ring.map((p) => p[0]);
+      const ys = w.ring.map((p) => p[1]);
+      // one piece from the facade plane (y = 0) to the DWG end, so the front corner has no seam
+      slopedRecessWall(put, Math.min(...xs), Math.max(...xs), 0, Math.max(...ys));
+    } else put("stucco", prism(w.ring, w.y0, w.y1));
+  }
 
   // Door openings of the DWG door blocks: the closed-leaf rectangles and the 2.2 m "partition"
   // that the extraction kept across the cuarto-técnico double door are not walls.
@@ -1153,9 +1162,7 @@ function buildStructure(put: Put) {
   // Interior shop fronts (vitrinas) facing the passages and the plazoleta.
   for (const f of geom.fronts) {
     if (f.edge) continue;
-    // the recess walls (entryVestibule) replace the first metres of the two fronts beside the door
-    const nearDoor = f.y0 === RECESS_WALL_Y0 && (f.x0 === 16.41 || f.x0 === 18.86);
-    vitrina(put, nearDoor ? { ...f, y0: RAMP.y1 + 0.17 } : f);
+    vitrina(put, f);
   }
   for (const d of SHOP_DOORS) if (d.edge !== "rear") shopLeaf(put, d);
 
@@ -1895,15 +1902,74 @@ const DOOR_HINGES: Record<string, [number, number, number, number, number?]> = O
 );
 
 /** Brick quoins on the two jamb reveals (alternating 26 / 13 cm blocks, 1.2 cm proud) and a soffit course. */
+/** One quoin course on a jamb reveal; the bottom is clipped to the ramp so nothing floats above it. */
+function quoinCourse(put: Put, xA: number, xB: number, h0: number, h1: number, y0: number, y1: number) {
+  const xJ = Math.abs(xA - ENTRY.x0) < 0.05 || Math.abs(xB - ENTRY.x0) < 0.05 ? ENTRY.x0 : ENTRY.x1;
+  const n = 6;
+  const ys: number[] = [];
+  const bs: number[] = [];
+  for (let i = 0; i <= n; i++) {
+    const y = y0 + ((y1 - y0) * i) / n;
+    const b = Math.max(h0, rampVisualZ(xJ, y) + 0.002);
+    if (b < h1 - 0.004) {
+      ys.push(y);
+      bs.push(b);
+    }
+  }
+  if (ys.length < 2) return;
+  const s = new THREE.Shape();
+  s.moveTo(ys[0], bs[0]);
+  for (let i = 1; i < ys.length; i++) s.lineTo(ys[i], bs[i]);
+  s.lineTo(ys[ys.length - 1], h1);
+  s.lineTo(ys[0], h1);
+  s.closePath();
+  const g = new THREE.ExtrudeGeometry(s, { depth: Math.abs(xB - xA), bevelEnabled: false });
+  g.rotateY(-Math.PI / 2);
+  g.translate(Math.max(xA, xB), 0, 0);
+  put("brick", g);
+}
+
+/** Recess side wall of the DWG (or the 0–0.15 facade thickness): bottom follows the ramp. */
+function slopedRecessWall(put: Put, xA: number, xB: number, yA: number, yB: number) {
+  const xInner = Math.abs(xA - ENTRY.x0) < Math.abs(xB - ENTRY.x0) ? xA : (Math.abs(xA - ENTRY.x1) < Math.abs(xB - ENTRY.x1) ? xA : Math.min(xA, xB));
+  const bottom = (y: number) => recessWallBottom(xInner, y) - RECESS_WALL_INTO;
+  const ys = yA < RAMP.y1 && yB > RAMP.y1 ? [yA, RAMP.y1, yB] : [yA, yB];
+  const s = new THREE.Shape();
+  s.moveTo(ys[0], bottom(ys[0]));
+  for (let i = 1; i < ys.length; i++) s.lineTo(ys[i], bottom(ys[i]));
+  s.lineTo(ys[ys.length - 1], SLAB);
+  s.lineTo(ys[0], SLAB);
+  s.closePath();
+  const g = new THREE.ExtrudeGeometry(s, { depth: Math.abs(xB - xA), bevelEnabled: false });
+  // shape (plan y, height) extruded along +Z; rotate so X is the wall thickness.
+  g.rotateY(-Math.PI / 2);
+  g.translate(Math.max(xA, xB), 0, 0);
+  put("stucco", g);
+}
+
+function isRecessSideWall(ring: number[][]) {
+  const xs = ring.map((p) => p[0]);
+  const ys = ring.map((p) => p[1]);
+  const x0 = Math.min(...xs);
+  const x1 = Math.max(...xs);
+  const y0 = Math.min(...ys);
+  const y1 = Math.max(...ys);
+  const left = Math.abs(x1 - ENTRY.x0) < 0.02 && Math.abs(x0 - (ENTRY.x0 - 0.15)) < 0.02;
+  const right = Math.abs(x0 - ENTRY.x1) < 0.02 && Math.abs(x1 - (ENTRY.x1 + 0.15)) < 0.02;
+  return (left || right) && Math.abs(y0 - 0.15) < 0.02 && Math.abs(y1 - RECESS_WALL_Y1) < 0.02;
+}
+
 function entryReturns(put: Put, x0: number, x1: number, spring: number) {
   const rand = rng(4417);
   const course = 0.075;
   const proud = 0.012;
-  for (let i = 0, h = 0.0; h + course <= spring - 0.02; i++, h += course) {
+  // Courses start at the ramp (not at N+0.00, which would float above it) and go up the reveal.
+  const h0 = Math.min(rampVisualZ(x0, 0), rampVisualZ(x1, 0)) - course;
+  for (let i = 0, h = h0; h + course <= spring - 0.02; i++, h += course) {
     const len = i % 2 === 0 ? 0.26 : 0.13;
     const j = 0.003 * (rand() - 0.5);
-    put("brick", box(x0, h + 0.004, 0.0, x0 + proud, h + course - 0.004, len + j));
-    put("brick", box(x1 - proud, h + 0.004, 0.0, x1, h + course - 0.004, len - j));
+    quoinCourse(put, x0, x0 + proud, h, h + course, 0, len + j);
+    quoinCourse(put, x1 - proud, x1, h, h + course, 0, len - j);
   }
   const r = (x1 - x0) / 2;
   const cx = (x0 + x1) / 2;
@@ -1918,7 +1984,7 @@ function entryReturns(put: Put, x0: number, x1: number, spring: number) {
 
 /**
  * Entry arch: recessed vestibule that holds the ramp (SketchUp 3-dic-2026: the ramp is inside the arch, from
- * the facade plane to the door; DWG door line 1.75 → moved to RAMP.y1) and at the
+ * the facade plane to the DWG door line y = 1.75) and at the
  * door line the double door of the DWG (blocks *U801/*U800) as the render draws it: two
  * wood leaves with glass that meet in the middle and fill the whole arch with their arched
  * heads. No centre post, no transom and no fanlight: with both leaves open the opening is
@@ -1936,14 +2002,11 @@ function entryVestibule(put: Put, x0: number, x1: number, spring: number) {
   // Recess: the ramp (buildSidewalk) fills it from the facade plane to the door line. Under the
   // side walls the stucco goes down to the ramp; the DWG walls (y 0.15–2.90) are extended to the
   // door frame, in stucco like the rest of the front (client: close the recess with side walls).
-  const WALL_END = back + 0.17;
   put("plaza", box(x0 + 0.05, 0.045, back - 0.02, x1 - 0.05, 0.046, back + 0.17)); // threshold, flush with the floor finish
-  for (const [a, b] of [[x0 - 0.15, x0], [x1, x1 + 0.15]]) {
-    put("stucco", box(a, -0.7, 0.0, b, 0.0, WALL_END));
-    put("stucco", box(a, 0.0, RECESS_WALL_Y0, b, SLAB, WALL_END));
-  }
+  // Side walls: stucco from the facade plane to the end of the DWG walls, bottom following the
+  // sloped ramp (no floating strip, no baseboard, no horizontal shelf at N+0.00).
   put("stucco", extrudeZ(spandrel(x0, x1, spring, SOFFIT), back, back + 0.15));
-  // Brick returns of the arch (quoins) on the jamb reveals and a brick course on the soffit.
+  // Brick returns of the arch (quoins) on the jamb reveals, sitting on the ramp, and a brick course on the soffit.
   entryReturns(put, x0, x1, spring);
   const r = (x1 - x0) / 2;
   // side jambs only (the middle element of the blocks is not built: no post)
@@ -2041,21 +2104,14 @@ function plinth(put: Put, mat: string, xa: number, xb: number, y0: number, y1: n
  * x/z box projection) as the interior floor, so the porcelain joints continue; no reflection on it.
  */
 function rampSurface(put: Put) {
-  const NX = 6;
-  const NY = 14;
   const pos: number[] = [];
-  const idx: number[] = [];
-  for (const v of rampVertices(NX, NY)) pos.push(v[0], v[1], v[2]);
-  for (let j = 0; j < NY; j++) {
-    for (let i = 0; i < NX; i++) {
-      const a = j * (NX + 1) + i;
-      const b = (j + 1) * (NX + 1) + i;
-      idx.push(a, b, a + 1, b, b + 1, a + 1);
-    }
+  const inset = 0.012; // tuck under the stucco so the diagonal has no gap or ledge
+  for (const v of rampVertices()) {
+    const x = v[0] <= (RAMP.x0 + RAMP.x1) / 2 ? v[0] - inset : v[0] + inset;
+    pos.push(x, v[1], v[2]);
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-  g.setIndex(idx);
   g.computeVertexNormals();
   put(RAMP_MATERIAL, g);
 }
@@ -2072,8 +2128,8 @@ function buildSidewalk(put: Put) {
   slopedSlab(put, "brick", -10, W + 10, STREET_Y - 0.45, STREET_Y - 0.03, STREET_DROP, 0.4, 0.004);
   slopedSlab(put, "lineWhite", -10, W + 10, -9.3, -9.18, STREET_DROP, 0.02, 0.008);
   // plinth (stucco) under the facade and as the retaining face west of it; open at the arch
-  plinth(put, "stucco", 0, ENTRY.x0, -0.05, 0.15);
-  plinth(put, "stucco", ENTRY.x1, FACADE_X1, -0.05, 0.15);
+  plinth(put, "stucco", 0, ENTRY.x0, -0.05, 0);
+  plinth(put, "stucco", ENTRY.x1, FACADE_X1, -0.05, 0);
   // ramp to the entrance
   rampSurface(put);
 }
@@ -3148,7 +3204,7 @@ function addFrontDims(group: THREE.Group) {
   // ramp slope
   line([RAMP.x0, rampZ(RAMP.x0, RAMP.y0) + 0.01, RAMP.y0, RAMP.x0, 0, RAMP.y1]);
   line([RAMP.x1, rampZ(RAMP.x1, RAMP.y0) + 0.01, RAMP.y0, RAMP.x1, 0, RAMP.y1]);
-  lab("rampa 16.25 %", (RAMP.x0 + RAMP.x1) / 2, 0.5, (RAMP.y0 + RAMP.y1) / 2);
+  lab(`rampa ${(rampSlopeAt(RAMP.x0) * 100).toFixed(1)} %`, (RAMP.x0 + RAMP.x1) / 2, 0.5, (RAMP.y0 + RAMP.y1) / 2);
   lab("2 escalones", 22.5, -0.5, STREET_Y + 0.15);
 }
 
