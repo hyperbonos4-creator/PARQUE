@@ -119,6 +119,39 @@ export function parkBalconies(id: TowerId): Rect[] {
 export const parkWindows = (id: TowerId): TowerWindow[] =>
   plan(id).windows.filter((w) => w.axis === "x" && w.y0 < 0.2 && w.y1 < 0.3).sort((a, b) => a.x0 - b.x0);
 
+/**
+ * Piso 5 terrace (N5 plan: the front wall steps back to y = 3.30, the 0 - 3.30 strip is terrace):
+ * solid parapet on the slab edge (FACHADA FRONTAL: top N+15.18, 1.08 m over the floor; tile cornice
+ * under it at N+14.10), 0.15 m thick inside the edge. Quads in plan, one per slab-edge piece.
+ */
+export const TERRACE_Y = 3.3;
+export const TERRACE_PARAPET_H = 1.08;
+export function terraceParapet(id: TowerId): Ring[] {
+  if (id !== "P5") return [];
+  const ring = plan(id).slab;
+  if (!ring) return [];
+  let area = 0;
+  for (let i = 0; i < ring.length; i++) area += ring[i][0] * ring[(i + 1) % ring.length][1] - ring[(i + 1) % ring.length][0] * ring[i][1];
+  const s = area > 0 ? 1 : -1;
+  const out: Ring[] = [];
+  for (let i = 0; i < ring.length; i++) {
+    let a = ring[i];
+    let b = ring[(i + 1) % ring.length];
+    if (a[1] > TERRACE_Y && b[1] > TERRACE_Y) continue;
+    const clip = (p: number[], q: number[]) => [p[0] + ((q[0] - p[0]) * (TERRACE_Y - p[1])) / (q[1] - p[1]), TERRACE_Y];
+    if (a[1] > TERRACE_Y) a = clip(a, b);
+    else if (b[1] > TERRACE_Y) b = clip(b, a);
+    const ex = b[0] - a[0];
+    const ey = b[1] - a[1];
+    const L = Math.hypot(ex, ey);
+    if (L < 0.05) continue;
+    const nx = (-ey / L) * s * 0.15;
+    const ny = (ex / L) * s * 0.15;
+    out.push([a, b, [b[0] + nx, b[1] + ny], [a[0] + nx, a[1] + ny]]);
+  }
+  return out;
+}
+
 /** Floor openings of a tower slab: the void, the two stair wells past their landing, the shafts. */
 export function slabHoles(): Rect[] {
   return [
@@ -283,6 +316,7 @@ export function towerCollision(id: TowerId): CollisionGeom {
   for (const g of p.glazing ?? []) obstacles.push(rectRing(g));
   for (const o of p.openings) if (o.kind === "window?") obstacles.push(o.ring);
   for (const f of furnitureOf(id)) if (BLOCKING.has(f.kind)) obstacles.push(rectRing(f));
+  for (const q of terraceParapet(id)) obstacles.push(q);
   // Piso 2: the N2 outline is one continuous balcony; between the per-window balconies there
   // is no slab (air over the N1 cornice)
   if (id === "P2") {

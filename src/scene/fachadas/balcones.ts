@@ -12,7 +12,7 @@ import * as THREE from "three";
 import type { Rect } from "../../collision";
 import { RAIL_H, WINDOW_HEAD, floorZ, parkBalconies, parkWindows } from "../../torre.ts";
 import type { TowerId } from "../../vertical.ts";
-import { type Put, box } from "../core/geometry.ts";
+import { type Put, box, extrudeZ } from "../core/geometry.ts";
 import { lightCard, shrub } from "./detalles.ts";
 
 /** Railing line: from the wall (inset `w` from the slab side) to the front (inset `f`), eased. */
@@ -52,7 +52,7 @@ const BALUSTER = (() => {
   return new THREE.LatheGeometry(prof, 8);
 })();
 
-function woodRailing(put: Put, b: Rect, z: number) {
+function woodRailing(put: Put, b: Rect, z: number, putD: Put) {
   const path = railPath(b);
   const z0 = z + 0.1;
   for (let i = 0; i + 1 < path.length; i++) {
@@ -66,7 +66,7 @@ function woodRailing(put: Put, b: Rect, z: number) {
       const t = k / n;
       const g = BALUSTER.clone();
       g.translate(a[0] + (c[0] - a[0]) * t, z0, a[1] + (c[1] - a[1]) * t);
-      put("woodDark", g);
+      putD("woodDark", g);
     }
   }
 }
@@ -99,17 +99,17 @@ function balconySlab(put: Put, b: Rect, z: number, own: boolean) {
 }
 
 /** Small up/down wall sconce: dark body, glowing slots top and bottom, two light washes. */
-function sconce(put: Put, x: number, h: number) {
+function sconce(put: Put, x: number, h: number, putD: Put) {
   const f = -0.012;
   put("lamp", box(x - 0.05, h - 0.12, f - 0.08, x + 0.05, h + 0.12, f));
   put("glow", box(x - 0.04, h + 0.12, f - 0.07, x + 0.04, h + 0.13, f - 0.01));
   put("glow", box(x - 0.04, h - 0.13, f - 0.07, x + 0.04, h - 0.12, f - 0.01));
-  lightCard(put, "wash", x, h + 0.6, f - 0.004, 0.55, 1.1, "z");
-  lightCard(put, "wash", x, h - 0.6, f - 0.004, 0.55, 1.1, "z");
+  lightCard(putD, "wash", x, h + 0.6, f - 0.004, 0.55, 1.1, "z");
+  lightCard(putD, "wash", x, h - 0.6, f - 0.004, 0.55, 1.1, "z");
 }
 
 /** French window with a dark wood frame and a 3 x 4 grid (render), centred in the wall. */
-function gridWindow(put: Put, x0: number, x1: number, y0: number, y1: number, h0: number, h1: number) {
+function gridWindow(put: Put, putD: Put, x0: number, x1: number, y0: number, y1: number, h0: number, h1: number) {
   const c = (y0 + y1) / 2;
   const F = 0.07;
   const t = 0.08;
@@ -129,27 +129,109 @@ function gridWindow(put: Put, x0: number, x1: number, y0: number, y1: number, h0
     const b = x0 + ((x1 - x0) * (i + 1)) / cols;
     for (let j = 1; j < rows; j++) {
       const h = h0 + 0.1 + ((h1 - F - h0 - 0.1) * j) / rows;
-      B(a + 0.02, h - 0.016, b - 0.02, h + 0.016, "woodDark", 0.04); // glazing bars
+      putD("woodDark", box(a + 0.02, h - 0.016, c - 0.02, b - 0.02, h + 0.016, c + 0.02)); // glazing bars
     }
   }
   B(x0 + F, h0 + 0.1, x1 - F, h1 - F, "glass", 0.012);
 }
 
+/** Segmental arch of the Piso 3 windows (render + AR_06: arched heads on the middle floor). */
+export const N3_ARCH = { rise: 0.45 };
+function archFn(x0: number, x1: number, head: number) {
+  const c = x1 - x0;
+  const h = N3_ARCH.rise;
+  const R = (c * c) / 4 / (2 * h) + h / 2;
+  const cx = (x0 + x1) / 2;
+  const spring = head - h;
+  const at = (x: number) => spring + Math.sqrt(Math.max(0, R * R - (x - cx) * (x - cx))) - (R - h);
+  return { R, cx, spring, at };
+}
+
+/** Arched French window: stucco infill over the arch, wood frame on the curve, clipped grid, brick ring. */
+function archedWindow(put: Put, putD: Put, x0: number, x1: number, y0: number, y1: number, h0: number, head: number) {
+  const { spring, at } = archFn(x0, x1, head);
+  const N = 24;
+  const xsAt = (i: number) => x0 + ((x1 - x0) * i) / N;
+  // infill between the rectangular opening head and the arch, across the wall
+  const inf = new THREE.Shape();
+  inf.moveTo(x0, spring);
+  inf.lineTo(x0, head + 0.001);
+  inf.lineTo(x1, head + 0.001);
+  inf.lineTo(x1, spring);
+  for (let i = N - 1; i >= 1; i--) inf.lineTo(xsAt(i), at(xsAt(i)));
+  inf.lineTo(x0, spring);
+  put("stucco", extrudeZ(inf, y0 - 0.001, y1 + 0.001, 1));
+  const c = (y0 + y1) / 2;
+  const F = 0.07;
+  const t = 0.08;
+  const B = (a: number, q0: number, b: number, q1: number, mat = "woodDark", th = t) => put(mat, box(a, q0, c - th / 2, b, q1, c + th / 2));
+  B(x0, h0, x0 + F, spring);
+  B(x1 - F, h0, x1, spring);
+  B(x0 + F, h0, x1 - F, h0 + 0.1);
+  // curved head: short frame pieces along the arch, and a brick ring proud of the face
+  for (let i = 0; i < N; i++) {
+    const a = [xsAt(i), at(xsAt(i))];
+    const b = [xsAt(i + 1), at(xsAt(i + 1))];
+    const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const ang = Math.atan2(b[1] - a[1], b[0] - a[0]);
+    const piece = (w: number, d0: number, d1: number, off: number, mat: string) => {
+      const g = new THREE.BoxGeometry(L + 0.01, w, d1 - d0);
+      g.translate(0, -w / 2 + off, 0);
+      g.rotateZ(ang);
+      g.translate((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (d0 + d1) / 2);
+      put(mat, g);
+    };
+    piece(F, c - t / 2, c + t / 2, 0, "woodDark");
+    piece(0.12, y0 - 0.025, y0 + 0.01, 0.12, "brick");
+  }
+  // brick jamb strips continuing the ring down to the spring line
+  put("brick", box(x0 - 0.12, spring - 0.3, y0 - 0.025, x0, spring + 0.02, y0 + 0.01));
+  put("brick", box(x1, spring - 0.3, y0 - 0.025, x1 + 0.12, spring + 0.02, y0 + 0.01));
+  // grid: 2 stiles, 3 glazing bars per leaf, clipped under the arch
+  const cols = 3;
+  const rows = 4;
+  for (let i = 1; i < cols; i++) {
+    const x = x0 + ((x1 - x0) * i) / cols;
+    B(x - 0.035, h0 + 0.1, x + 0.035, at(x) - 0.02);
+  }
+  for (let j = 1; j < rows; j++) {
+    const h = h0 + 0.1 + ((spring - h0 - 0.1) * j) / rows;
+    for (let i = 0; i < cols; i++) {
+      const a = x0 + ((x1 - x0) * i) / cols;
+      const b = x0 + ((x1 - x0) * (i + 1)) / cols;
+      putD("woodDark", box(a + 0.02, h - 0.016, c - 0.02, b - 0.02, h + 0.016, c + 0.02));
+    }
+  }
+  // glass: rectangle + arched top
+  const gl = new THREE.Shape();
+  gl.moveTo(x0 + F, h0 + 0.1);
+  gl.lineTo(x1 - F, h0 + 0.1);
+  for (let i = N; i >= 0; i--) {
+    const x = x0 + F + ((x1 - x0 - 2 * F) * i) / N;
+    gl.lineTo(x, at(x) - F);
+  }
+  gl.lineTo(x0 + F, h0 + 0.1);
+  put("glass", extrudeZ(gl, c - 0.006, c + 0.006, 1));
+}
+
 /** Park front of one floor: grid windows, per-window balconies, sconces. `put` is the floor group. */
-export function parkFront(put: Put, id: TowerId) {
+export function parkFront(put: Put, id: TowerId, putD: Put = put) {
   const bs = parkBalconies(id);
   if (!bs.length) return;
   const z = floorZ(id);
-  for (const w of parkWindows(id)) gridWindow(put, w.x0, w.x1, w.y0, w.y1, z, z + WINDOW_HEAD);
+  for (const w of parkWindows(id)) {
+    if (id === "P3") archedWindow(put, putD, w.x0, w.x1, w.y0, w.y1, z, z + WINDOW_HEAD);
+    else gridWindow(put, putD, w.x0, w.x1, w.y0, w.y1, z, z + WINDOW_HEAD);
+  }
   bs.forEach((b, i) => {
     balconySlab(put, b, z, id === "P2");
-    woodRailing(put, b, z);
-    pot(put, b.x0 + 0.3, b.y0 + 0.28, z, i * 2 + 1);
-    pot(put, b.x1 - 0.3, b.y0 + 0.28, z, i * 2 + 2);
+    woodRailing(put, b, z, putD);
+    pot(putD, b.x0 + 0.3, b.y0 + 0.28, z, i * 2 + 1);
+    pot(putD, b.x1 - 0.3, b.y0 + 0.28, z, i * 2 + 2);
   });
   // sconces: between neighbouring balconies and just outside the two end ones
   const xs = [bs[0].x0 - 0.45, ...bs.slice(1).map((b, i) => (bs[i].x1 + b.x0) / 2), bs[bs.length - 1].x1 + 0.45];
-  for (const x of xs) sconce(put, x, z + 1.75);
+  for (const x of xs) sconce(put, x, z + 1.75, putD);
 }
 
 export function isParkWindow(id: TowerId, w: { x0: number; y0: number; axis: string }) {

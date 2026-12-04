@@ -93,3 +93,28 @@ pretil de la terraza del N5, ajuste fino contra los renders y tiers de calidad.
   sí dibuja su balcón; se sigue el plano (tres balcones).
 - Los balcones de los pisos 6–7 (retroceso) siguen con baranda metálica negra corrida, como en el
   render.
+
+## Hito 3: fachada alta y calidad (4-dic-2026)
+
+- **Cornisa de teja N+14.10** (`fachadas/torreFachada.ts`): sobre el piso 4, todo el frente del
+  cuerpo principal y 0.18 m más a cada lado (AR_06); filete de ladrillo, faja blanca de revoque y
+  un curso inclinado de teja de barro (canal) con 0.45 m de vuelo, que sube hasta la cara del
+  antepecho (sección AA': la pieza inclinada en N5). Vuelo y pendiente se leyeron a escala de la
+  fachada y la sección (no hay cota); ajustables en `CORNICE`.
+- **Antepecho de la terraza del piso 5**: el N5 retrocede la fachada a y = 3.30 y la franja 0–3.30
+  es terraza. Antepecho macizo de 0.15 m sobre el borde de losa (frente y los dos lados hasta el
+  retroceso), remate en concreto, tope en N+15.18 (AR_06, 1.08 m sobre el piso). Detiene al
+  caminante.
+- **Ventanas del piso 3 en arco rebajado** (flecha 0.45 m, clave a 2.40), con anillo de ladrillo,
+  marco de madera siguiendo la curva y retícula recortada bajo el arco (render).
+- **Pilastras de ladrillo** en el frente retrocedido (pisos 5–7) sobre los dos muros entre las
+  tres crujías (x 15.79 y 21.64), de N+14.10 al remate del antepecho de cubierta (render, AR_06).
+- Bandas de ladrillo en cada borde de losa (ya estaban); apliques arriba/abajo entre ventanas en
+  los pisos 2–4 (los faroles de N1 se conservan).
+- **Calidad**: el detalle fino de la fachada de la torre (balaustres, tejas, materas y plantas,
+  junquillos de la retícula, halos de los apliques) va en un grupo por piso (`P3d`…) que se apaga
+  desde el nivel "baja" (`DETAIL_MAX_TIER` en main.ts); pasamanos, losas, marcos y la teja como
+  plano quedan. Vista general (1440×900, swiftshader): alta 897 llamadas / 564 k triángulos;
+  baja 445 / 215 k.
+- Dudas: en el render aparecen ventanitas angostas entre las ventanas de los pisos 3–4 que no
+  están en planta ni en AR_06; no se modelaron (manda el plano).

@@ -12,7 +12,7 @@ import { SHOP_DOORS, SHOP_DOOR_WIDTH, VITRINA_GLASS_BOTTOM, VITRINA_BOTTOM_RAIL,
 import { CORE, D as PD, W as PW, FLOOR_TO_FLOOR, GATE_HEAD, LEVELS, MIN_HEADROOM, PARKING_DOORS, SLAB_T, STALL_COUNTS, levelBarriers, levelCollision, levelGround, lowHeadroom, minHeadroom, nextWalkLevel, rampZ as parkRampZ, type Rect4 } from "../src/parking.ts";
 import { CORE_STAIR_WALLS } from "../src/parking.ts";
 import { FLOORS, FLOOR_Z, LIFT_ACCEL, LIFT_BUTTONS, LIFT_CARS, LIFT_SPEED, LiftSim, RISER, ROOF_Z, STAIR_CORES, TOWER_IDS, coreAt, groundOf, isTower, levelOfHeight, levelPlate, riserOf, stairSurfaces, walkFrame, walkMove, type FloorId, type WalkerEnv, type WalkerState } from "../src/vertical.ts";
-import { PARK_BALCONY_FLOORS, TOWER_LOBBY, TOWER_SLAB, TOWER_VOID, apartmentAt, apartments, furnitureOf, parkBalconies, parkWindows, plan as towerPlan, slabHoles, towerCollision } from "../src/torre.ts";
+import { PARK_BALCONY_FLOORS, TERRACE_PARAPET_H, TERRACE_Y, floorZ as floorZOf, terraceParapet, TOWER_LOBBY, TOWER_SLAB, TOWER_VOID, apartmentAt, apartments, furnitureOf, parkBalconies, parkWindows, plan as towerPlan, slabHoles, towerCollision } from "../src/torre.ts";
 import { BENCHES, CHAIRS, COURT, DECK, FIELD, FOUNTAIN, INLAY, PASSAGE, PLANTERS, STAIRS, TABLES, TABLE_STYLES, UMBRELLAS, VOID, TECH_ROOM, TECH_RACKS, plazaObstacles, walkablePartitions } from "../src/plaza.ts";
 
 // Source-level checks: the scene builders (src/scene/**, formerly src/scene.ts) and the app
@@ -1833,6 +1833,30 @@ console.log(`SKP pilares fachada parque (DWG → SKP): ${skpPierDeltas.join("; "
       checks++;
       if (/put\("brick", box\(X0, PARK\.band0/.test(park) || !/put\("stucco", box\(X0, PARK\.band0/.test(park)) fail("fachada parque: la franja sobre N1 debe ser revoque blanco");
       lines.push(`fachada parque: un balcón de madera por ventana (1.00 m, plano N3/N4; P2 toma los del N3): ${out.join(" · ")}; franja blanca N+3.50–4.00 y cornisa terracota 4.00–4.20 (AR_06)`);
+    }
+    // milestone 3: tile cornice N+14.10, Piso 5 terrace parapet, N3 arches, pilasters, detail tier
+    {
+      const par = terraceParapet("P5");
+      checks++;
+      if (!par.length) fail("torre: P5 sin antepecho de terraza");
+      const front = par.find((q) => q.every((p) => p[1] < 0.2));
+      checks++;
+      if (!front || Math.abs(Math.max(...front.map((p) => p[0])) - Math.min(...front.map((p) => p[0]))) < 15) fail("torre: antepecho P5 no cubre el frente");
+      const cg = towerCollision("P5");
+      checks++;
+      if (!cg.obstacles.some((r) => pointInRing(17.7, 0.07, r))) fail("torre: el antepecho de la terraza P5 no detiene al caminante");
+      checks++;
+      if (Math.abs(floorZOf("P5") + TERRACE_PARAPET_H - 15.18) > 0.01) fail("torre: antepecho P5 ≠ N+15.18 (AR_06)");
+      const tf = readFileSync(join(root, "src/scene/fachadas/torreFachada.ts"), "utf8");
+      const bal = readFileSync(join(root, "src/scene/fachadas/balcones.ts"), "utf8");
+      const mainSrc = readFileSync(join(root, "src/main.ts"), "utf8");
+      checks++;
+      if (!/tileTop/.test(tf) || !/putD\("pot", g\)/.test(tf)) fail("torre: falta la cornisa de teja");
+      checks++;
+      if (!/id === "P3"\) archedWindow/.test(bal)) fail("torre: ventanas del P3 sin arco");
+      checks++;
+      if (!/DETAIL_MAX_TIER/.test(mainSrc) || !/!detail \|\| quality\.tier <= DETAIL_MAX_TIER/.test(mainSrc)) fail("torre: el detalle fino no depende del nivel de calidad");
+      lines.push(`fachada parque arriba: cornisa de teja N+14.10 (vuelo 0.45, 0.18 a cada lado), antepecho terraza P5 hasta N+${(floorZOf("P5") + TERRACE_PARAPET_H).toFixed(2)} (${par.length} tramos, retroceso y = ${TERRACE_Y}), ventanas del P3 en arco rebajado, 2 pilastras de ladrillo P5→cubierta; balaustres/tejas/materas/apliques fuera desde calidad "baja"`);
     }
     for (const s of lines) console.log(`torre: ${s}`);
     console.log(`torre: cubierta N+${ROOF_Z.toFixed(2)}; escaleras y ascensores N1 → piso 7; vistas Ir a… Piso 2–7 con corte de los pisos de encima`);

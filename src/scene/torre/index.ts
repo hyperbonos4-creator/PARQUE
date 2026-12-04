@@ -37,9 +37,14 @@ import {
 import { type Put, box, holedPlate, prism } from "../core/geometry.ts";
 import { stairEye, stairRails } from "../sotanos/parkingScene.ts";
 import { isParkWindow, parkFront } from "../fachadas/balcones.ts";
+import { PILASTER_TOP, piso5Front, setbackPilasters } from "../fachadas/torreFachada.ts";
+
+const FLOOR_ORDER = (id: TowerId) => TOWER_IDS.indexOf(id);
 import { buildInteriors, interiorGroup } from "./interiores.ts";
 
-export const TOWER_GROUPS = [...TOWER_IDS, "CUB", ...TOWER_IDS.map(interiorGroup)] as const;
+/** Fine façade detail of a floor, hidden by the low quality tiers (main.ts syncTower). */
+export const detailGroup = (id: TowerId) => `${id}d`;
+export const TOWER_GROUPS = [...TOWER_IDS, "CUB", ...TOWER_IDS.map(interiorGroup), ...TOWER_IDS.map(detailGroup)] as const;
 
 type Ring = number[][];
 const rectArr = (r: { x0: number; y0: number; x1: number; y1: number }) => [r.x0, r.y0, r.x1, r.y1];
@@ -163,6 +168,7 @@ function stairStorey(put: Put, c: StairCore, z: number, r: number, mat: string) 
 function buildFloor(put0: Put, id: TowerId) {
   const g = id;
   const put: Put = (name, geo) => put0(`${g}@${name}`, geo);
+  const putD: Put = (name, geo) => put0(`${detailGroup(id)}@${name}`, geo);
   const p = plan(id);
   const z = floorZ(id);
   const ceil = ceilingZ(id);
@@ -224,7 +230,9 @@ function buildFloor(put0: Put, id: TowerId) {
     put("stucco", prism(ring, z + WINDOW_HEAD, ceil));
     if (!isParkWindow(id, wd)) windowFrame(put, wd, z + sill, z + WINDOW_HEAD);
   }
-  parkFront(put, id);
+  parkFront(put, id, putD);
+  if (id === "P5") piso5Front(put, putD);
+  if (FLOOR_ORDER(id) >= FLOOR_ORDER("P5")) setbackPilasters(put, z, nextZ(id));
 
   // ---- glazing (thin window blocks of the DWG in wall gaps: light wells, court, rear)
   for (const gw of p.glazing ?? []) {
@@ -384,6 +392,7 @@ function buildRoof(put0: Put) {
     put("roof", box(x0 - 0.1, z + h, y0 - 0.1, x1 + 0.1, z + h + 0.18, y1 + 0.1));
     put("brick", box(x0 - 0.1, z + h, y0 - 0.1, x1 + 0.1, z + h + 0.06, y1 + 0.1));
   };
+  setbackPilasters(put, z, PILASTER_TOP);
   for (const c of STAIR_CORES) hut(c.x0 - 0.15, c.y0 - 0.15, c.x1 + 0.15, c.y1 + 0.15, 2.7);
   hut(SHAFTS.x0 - 0.15, SHAFTS.y0 - 0.15, SHAFTS.x1 + 0.15, SHAFTS.y1 + 0.15, 1.8);
 }

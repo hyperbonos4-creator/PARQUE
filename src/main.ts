@@ -298,7 +298,9 @@ function setRoofVisible(on: boolean) {
 }
 
 // ------------------------------------------------------------------ tower floors (P2–P7, CUB)
-const isTowerGroup = (id: string) => id === "CUB" || isTower(id) || (id.endsWith("i") && isTower(id.slice(0, -1)));
+const isTowerGroup = (id: string) => id === "CUB" || isTower(id) || ((id.endsWith("i") || id.endsWith("d")) && isTower(id.slice(0, -1)));
+/** Fine façade detail of the tower (balusters, tiles, plants, glazing bars, light cards): off from tier "baja" down. */
+const DETAIL_MAX_TIER = 2;
 /** Tower cutaway: the floors above this one (and the roof) are hidden (level navigator, Visualizar). */
 let towerCut: TowerId | null = null;
 const towerLanding = new Map<string, THREE.Object3D[]>();
@@ -308,11 +310,12 @@ function syncTower() {
   for (const [id, g] of Object.entries(levelGroups)) {
     if (!isTowerGroup(id)) continue;
     const interior = id.endsWith("i");
-    const fid = (interior ? id.slice(0, -1) : id) as TowerId;
+    const detail = id.endsWith("d");
+    const fid = (interior || detail ? id.slice(0, -1) : id) as TowerId;
     const i = id === "CUB" ? TOWER_IDS.length : TOWER_IDS.indexOf(fid);
     // interiors (furniture, door leaves): only on the floor being viewed or walked
     const here = towerCut === fid || (mode === "walk" && walk.level === fid);
-    g.visible = roofOn && !cut && i <= k && (!interior || here);
+    g.visible = roofOn && !cut && i <= k && (!interior || here) && (!detail || quality.tier <= DETAIL_MAX_TIER);
   }
   for (const [id, objs] of towerLanding) {
     const i = TOWER_IDS.indexOf(id as TowerId);
@@ -806,7 +809,7 @@ function levelOfFloor(z: number): FloorId {
 let towerKey = "";
 function tick() {
   {
-    const key = `${mode}|${walk.level}`;
+    const key = `${mode}|${walk.level}|${quality.tier}`;
     if (key !== towerKey) {
       towerKey = key;
       syncTower();
