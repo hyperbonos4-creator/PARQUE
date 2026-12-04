@@ -932,6 +932,16 @@ function paintWindowReveals(put: Put, id: TowerId, z: number) {
         put("aptPaint", box(x0, z + Math.max(0, sill - 0.01), w.y0 - 0.07, x1, z + WINDOW_HEAD + 0.02, w.y0 + 0.03));
         put("aptPaint", box(x0, z + Math.max(0, sill - 0.01), w.y1 - 0.03, x1, z + WINDOW_HEAD + 0.02, w.y1 + 0.07));
       }
+      // jambs, sill and head of the opening itself (the reveal depth), warm white
+      const lo = z + Math.max(0, sill - 0.005);
+      const hi = z + WINDOW_HEAD + 0.005;
+      if (alongX) {
+        put("aptPaint", box(w.x0 - 0.004, lo, w.y0 - 0.002, w.x0 + 0.006, hi, w.y1 + 0.002));
+        put("aptPaint", box(w.x1 - 0.006, lo, w.y0 - 0.002, w.x1 + 0.004, hi, w.y1 + 0.002));
+      } else {
+        put("aptPaint", box(w.x0 - 0.002, lo, w.y0 - 0.004, w.x1 + 0.002, hi, w.y0 + 0.006));
+        put("aptPaint", box(w.x0 - 0.002, lo, w.y1 - 0.006, w.x1 + 0.002, hi, w.y1 + 0.004));
+      }
       break;
     }
   }
