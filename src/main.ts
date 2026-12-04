@@ -23,7 +23,7 @@ import { createLiftPanel } from "./app/liftPanel.ts";
 import { createLocales } from "./app/locales.ts";
 import { drawMini, drawMiniBase } from "./app/minimap.ts";
 import { presets, type Preset } from "./app/presets.ts";
-import { applyZLayers, createRenderer, loadSky } from "./app/renderer.ts";
+import { applyZLayers, createRenderer, loadSky, makeInteriorEnv } from "./app/renderer.ts";
 import { Quality, TIERS, type QualityMode } from "./app/quality.ts";
 import { createSafeMode } from "./app/safeMode.ts";
 import { installTestHooks } from "./app/testHooks.ts";
@@ -43,6 +43,10 @@ applyZLayers(scene);
 // Warm late-afternoon sky (scripts/make-sky.py): background and image-based light, so the
 // glass reflects the pink-lit clouds like the renders.
 const skyReady = loadSky(renderer, scene);
+// Basements / stair wells: a soft neutral image light instead of the sky (see makeInteriorEnv).
+const interiorEnv = makeInteriorEnv(renderer);
+let skyEnv: THREE.Texture | null = null;
+void skyReady.then(() => (skyEnv = scene.environment));
 
 // near 0.10 (t48): the depth buffer keeps ~25 % more precision at 5–30 m than with 0.08
 const persp = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.1, 400);
@@ -570,6 +574,13 @@ scene.traverse((o) => {
   if (o instanceof THREE.HemisphereLight && o !== basementFill) outdoorHemi.push(o);
 });
 const outdoorHemiI = outdoorHemi.map((h) => h.intensity);
+// the shadowless warm fill (scene/index.ts) is outdoor light: below grade it only painted a
+// view-dependent sheen on the satin floors, so it is switched off there
+const outdoorFill: THREE.DirectionalLight[] = [];
+scene.traverse((o) => {
+  if (o instanceof THREE.DirectionalLight && !o.castShadow) outdoorFill.push(o);
+});
+const outdoorFillI = outdoorFill.map((l) => l.intensity);
 // One door system (doors.ts): everything starts closed; E opens/closes the door you look at or
 // the nearest one within 2 m; a swing takes 0.6 s.
 const doorState = new DoorState(ALL_DOORS);
@@ -740,7 +751,16 @@ function tick() {
     for (const g of Object.values(levelGroups)) g.visible = seen;
   }
   basementFill.intensity = below ? 0.75 : 0;
+  // world-fixed light down there: no sky horizon or sun disc reflected on the floor
+  if (skyEnv && scene.environment) {
+    const env = below ? interiorEnv : skyEnv;
+    if (scene.environment !== env) {
+      scene.environment = env;
+      scene.environmentIntensity = below ? 0.5 : 0.55;
+    }
+  }
   outdoorHemi.forEach((h, i) => (h.intensity = below ? outdoorHemiI[i] * 0.25 : outdoorHemiI[i]));
+  outdoorFill.forEach((l, i) => (l.intensity = below ? 0 : outdoorFillI[i]));
   if (mode === "walk" && miniLevel !== walk.level) {
     miniLevel = walk.level;
     drawMiniBase(miniLevel);

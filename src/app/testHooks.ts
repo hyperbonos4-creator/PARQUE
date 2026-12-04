@@ -230,6 +230,8 @@ export function installTestHooks(app: HookCtx) {
       app.setMode("walk");
     },
     mode: () => app.mode,
+    /** Scene and renderer for diagnostics from the console / headless scripts. */
+    three: () => ({ scene: app.scene, renderer: app.renderer, camera: app.camera }),
     guides: (on: boolean) => (app.guides.visible = on),
     // Free camera for the render comparisons: plan coordinates (x, height, plan y).
     cam: (px: number, ph: number, py: number, tx: number, th: number, ty: number, fov = 48) => {
