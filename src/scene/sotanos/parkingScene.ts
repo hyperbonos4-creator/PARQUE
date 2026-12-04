@@ -23,6 +23,7 @@ export interface ParkingHelpers {
   techLeaf: (put: Put, leaf: DoorLeaf) => void;
   exitSign: (x: number, y: number, z: number, nx: number, ny: number, w?: number, h?: number) => THREE.Object3D;
   techSign: (x: number, y: number, z: number, nx: number, ny: number, w?: number, h?: number) => THREE.Object3D;
+  chuteSign: (x: number, y: number, z: number, nx: number, ny: number, w?: number, h?: number) => THREE.Object3D;
   /** Plate with text lines: [text, size px, weight] on bg colour (emissive a little). */
   textSign: (lines: Array<[string, number, number?]>, bg: string, fg: string, x: number, y: number, z: number, nx: number, ny: number, w: number, h: number) => THREE.Object3D;
 }
@@ -752,6 +753,7 @@ export function buildParking(put0: Put, H: ParkingHelpers, front: FrontRampCut, 
       const common = d.kind === "fire" && d.id.endsWith("-fire-1"); // escalera común (core)
       if (common) pending.push([l.id, H.textSign([["ESCALERA", 84, 800], ["Nivel 1 · Plazoleta ↑", 40, 600]], "#2b3440", "#ffffff", x0 - 0.03, z + 2.4, cy, -1, 0, 0.5, 0.2)]);
       else if (d.kind === "fire") pending.push([l.id, H.exitSign(x0 - 0.03, z + 2.4, cy, -1, 0, 0.46, 0.2)]);
+      else if (d.id.endsWith("-shuts")) pending.push([l.id, H.chuteSign(x0 - 0.016, z + 2.4, cy, -1, 0, 0.56, 0.2)]);
       else pending.push([l.id, H.techSign(x0 - 0.016, z + 2.4, cy, -1, 0, 0.54, 0.2)]);
     }
 

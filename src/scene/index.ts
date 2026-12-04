@@ -15,7 +15,7 @@ import { type Bucket, type Put, box, pending, sanitize } from "./core/geometry.t
 import { buildGuides, buildLabels } from "./core/labels.ts";
 import { SHADOWLESS, TILE, materials } from "./core/materials.ts";
 import { cullBelowMirror, makeFloorReflector } from "./core/reflector.ts";
-import { exitSign, techSign, textSign } from "./core/signs.ts";
+import { chuteSign, exitSign, techSign, textSign } from "./core/signs.ts";
 import { buildTerrain } from "./entorno/terreno.ts";
 import { RAMP_FILL_BOTTOM, buildParkFront } from "./fachadas/parque.ts";
 import { buildRearFront } from "./fachadas/posterior.ts";
@@ -65,7 +65,7 @@ export function createScene(): ParqueScene {
   buildTerrain(put);
   // Sótanos S1–S3 (src/parkingScene.ts): one group per level, see ParqueScene.levels.
   const parkPending: Array<[string, THREE.Object3D]> = [];
-  buildParking(put, { box, fireLeaf, techLeaf, exitSign, techSign, textSign }, { x0: ENTRY.x0, x1: ENTRY.x1, y1: RAMP.y1, bottom: RAMP_FILL_BOTTOM }, parkPending);
+  buildParking(put, { box, fireLeaf, techLeaf, exitSign, techSign, chuteSign, textSign }, { x0: ENTRY.x0, x1: ENTRY.x1, y1: RAMP.y1, bottom: RAMP_FILL_BOTTOM }, parkPending);
   const levels: Record<string, THREE.Group> = {};
   for (const id of PARK_LEVEL_GROUPS) {
     const g = new THREE.Group();

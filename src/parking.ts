@@ -187,16 +187,13 @@ function rampOf(raw: RawLevel, z: number): Ramp {
   const id = raw.id as "S1" | "S2" | "S3";
   const zFace = gateFaceZ(id);
   let yLand = gateY + RAMP_LANDING_PAST_GATE;
-  // (t53) S3 goes DOWN from the street: its gate stands in the street wall, on the level ramp end
-  // (zFace), so the drum hides behind the facade head (the opening is 4 m tall there: a gate at
-  // the corridor walls showed its housing and bar through it). Its level landing is then the
-  // street end (flat in the wall thickness, gate line), and the slope uses the whole DWG run
-  // from the floor of the level (1.40 m in 4.50 m instead of 3.30 m).
+  // (t53) S3 goes DOWN from the street: the slope uses the whole DWG run (no 0.30 m landing),
+  // so the grade is the rise over 4.50 m. The gate itself stays at the corridor walls, like
+  // S1 and S2 (Luisa, dic-2026): a door in the street wall sat under the 4 m lintel and
+  // disappeared from eye level when open. The street opening stays a clean rectangle; the
+  // rolling gate, housing and bottom bar read in the corridor, through the opening.
   if (zMid > z) {
     yLand = r[1];
-    gateY = D + GATE_IN_WALL;
-    gateX0 = gx0;
-    gateX1 = gx1;
   }
   const lc = RAMP_CURVE;
   const grade = (zFace - z) / (r[3] - yLand - lc);
@@ -410,7 +407,7 @@ export const STALL_COUNTS: Record<LevelId, number> = Object.fromEntries(LEVELS.m
  * rectangle and the swing quadrant of each insert. Same door system as Nivel 1 (doors.ts):
  * closed at load, E opens/closes, 90° in 0.6 s, a barrier while closed.
  *  - *U833 (1.00 m): the doors of both stairs on every level (steel, "SALIDA DE EMERGENCIA");
- *  - *U832 + *U831 (2 x 0.85 m, S1): container room of the waste chutes ("CONTENEDORES SHUT");
+ *  - *U832 + *U831 (2 x 0.85 m, S1): waste-chute room, plate "SHUT DE BASURAS";
  *  - *U830 (0.90 m, S1): cuarto técnico.
  */
 function parkingDoors(): DoorDef[] {
@@ -453,7 +450,7 @@ function parkingDoors(): DoorDef[] {
       dbl.forEach((q, i) => (q.leaf.id = `${id}-${"ab"[i]}`));
       const cx = dbl.reduce((s, q) => s + (q.leaf.rect.x0 + q.leaf.rect.x1) / 2, 0) / 2;
       const cy = dbl.reduce((s, q) => s + (q.leaf.rect.y0 + q.leaf.rect.y1) / 2, 0) / 2;
-      out.push({ id, kind: "tech", label: `Cuarto de contenedores de los shuts (${l.id})`, leaves: dbl.map((q) => q.leaf), center: [cx, cy] });
+      out.push({ id, kind: "tech", label: `Shut de basuras (${l.id})`, leaves: dbl.map((q) => q.leaf), center: [cx, cy] });
     }
     // vehicle gate of the ramp corridor (t47): a rolling steel gate, E opens/closes it
     {

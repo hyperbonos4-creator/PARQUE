@@ -1060,14 +1060,19 @@ console.log(`SKP pilares fachada parque (DWG → SKP): ${skpPierDeltas.join("; "
     if (maxKink > Math.abs(r.grade) * 0.05 / r.lc + 1e-6) fail(`${l.id}: quiebre en el perfil de la rampa (${(maxKink * 100).toFixed(1)} % en 5 cm)`);
     checks++;
     if (Math.abs(parkRampZ(l, r.x0 + 0.1, r.y0)! - l.z) > 1e-9 || Math.abs(parkRampZ(l, r.x0 + 0.1, r.y1)! - r.zFace) > 1e-9 || Math.abs(r.zFace - streetZ((r.gx0 + r.gx1) / 2)) > 1e-3) fail(`${l.id}: la rampa no empalma piso ${l.z} → calle en el eje ${r.zFace.toFixed(3)}`);
-    // the gate line is flat and level: the closed gate bottom bar sits on it, straight
-    const gz = r.gateY > PD ? r.zFace : l.z;
-    for (const dy of [-0.15, 0, 0.15]) {
+    // the gate line is level side to side, so the bottom bar is straight. S1/S2 have a 0.30 m
+    // landing at the floor through the gate. S3 uses the whole 4.50 m as slope (t53), and the
+    // gate sits on that run: the bar follows the ramp height at gateY (no cross slope).
+    const onSlope = r.dir === "baja";
+    const midX = (r.gateX0 + r.gateX1) / 2;
+    const gz = r.gateY > PD ? r.zFace : onSlope ? parkRampZ(l, midX, r.gateY) : l.z;
+    const dys = onSlope ? [0] : [-0.15, 0, 0.15];
+    for (const dy of dys) {
       const yy = Math.min(r.y1, r.gateY + dy);
-      for (const x of [r.gateX0 + 0.01, (r.gateX0 + r.gateX1) / 2, r.gateX1 - 0.01]) {
+      for (const x of [r.gateX0 + 0.01, midX, r.gateX1 - 0.01]) {
         checks++;
         const zz = r.gateY > PD ? rearGround(x, r.gateY) : parkRampZ(l, Math.min(r.x1 - 0.01, Math.max(r.x0 + 0.01, x)), yy);
-        if (zz === null || Math.abs(zz - gz) > 1e-9) fail(`${l.id}: el piso no está a nivel en la línea del portón (x ${x.toFixed(2)}, y ${yy.toFixed(2)}: ${zz})`);
+        if (zz === null || gz === null || Math.abs(zz - gz) > 1e-9) fail(`${l.id}: el piso no está a nivel en la línea del portón (x ${x.toFixed(2)}, y ${yy.toFixed(2)}: ${zz})`);
       }
     }
     // vado: level against the wall across the opening, at the asphalt on the curb line, at the
@@ -1224,9 +1229,8 @@ console.log(`SKP pilares fachada parque (DWG → SKP): ${skpPierDeltas.join("; "
       return px >= Math.min(...xs) - 0.02 && px <= Math.max(...xs) + 0.02 && r.gateY >= Math.min(...ys) && r.gateY <= Math.max(...ys);
     });
     checks++;
-    // S3 (t53): the gate runs in the street wall, between the jambs of the opening
-    const inJambs = r.gateY > PD && r.gateY < PD + 0.22 && Math.abs(r.gateX0 - r.gx0) < 1e-9 && Math.abs(r.gateX1 - r.gx1) < 1e-9;
-    if (!inJambs && (!inWall(r.gateX0 - 0.05) || !inWall(r.gateX1 + 0.05))) fail(`portón ${l.id}: no queda entre muros (${r.gateX0.toFixed(3)}–${r.gateX1.toFixed(3)} en y ${r.gateY.toFixed(3)})`);
+    // Every gate, S3 included, sits wall to wall at the start of the ramp corridor (S1/S2 style).
+    if (!inWall(r.gateX0 - 0.05) || !inWall(r.gateX1 + 0.05)) fail(`portón ${l.id}: no queda entre muros (${r.gateX0.toFixed(3)}–${r.gateX1.toFixed(3)} en y ${r.gateY.toFixed(3)})`);
     lines.push(`portón ${l.id}: enrollable de acero ${(r.gateX1 - r.gateX0).toFixed(2)} m de muro a muro en y ${r.gateY.toFixed(3)}, abierto al cargar, E en ${GATE_SECONDS} s, cerrado bloquea`);
   }
   for (const d of PARKING_DOORS) {
