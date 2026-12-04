@@ -14,6 +14,7 @@ import type { buildLifts } from "../scene/circulacion/liftScene.ts";
 import type { Room } from "./locales.ts";
 import { presets, type Preset } from "./presets.ts";
 import { zscan } from "./zscan.ts";
+import type { Quality, QualityMode } from "./quality.ts";
 
 type Collider = ReturnType<typeof makeCollider>;
 export interface HookCtx {
@@ -47,6 +48,7 @@ export interface HookCtx {
   camera: THREE.Camera;
   topActive: boolean;
   orthoBounds: [number, number, number, number] | null;
+  quality: Quality;
   readonly mode: "orbit" | "walk";
   readonly pickedDoor: string | null;
 }
@@ -171,12 +173,25 @@ export function installTestHooks(app: HookCtx) {
     },
     cut: (level: LevelId | null) => app.setCut(level),
     reflector: app.reflector,
+    /** Quality mode ("auto" | "high" | "fast") and the current tier label. */
+    setQuality: (mode: QualityMode) => {
+      app.quality.setMode(mode);
+      return app.quality.label;
+    },
+    /** Force a tier of the auto ladder (0 alta … 4 mínima) for measurements. */
+    setTier: (tier: number) => {
+      app.quality.tier = Math.max(0, Math.min(4, tier));
+      app.quality.pinned = true;
+      app.quality.apply();
+      return app.quality.label;
+    },
+    quality: () => ({ mode: app.quality.mode, tier: app.quality.tier, label: app.quality.label, fps: app.quality.fps }),
     /**
      * Performance probe (scripts/perf.mjs): renders `frames` frames of the current view and
      * returns the mean CPU+GPU time per frame (gl.finish) and renderer.info of the last frame
      * (shadow and reflection passes included).
      */
-    bench: (frames = 20) => {
+    bench: (frames = 20, forceShadows = false) => {
       const info = app.renderer.info;
       const auto = info.autoReset;
       info.autoReset = false;
@@ -187,11 +202,13 @@ export function installTestHooks(app: HookCtx) {
       const t0 = performance.now();
       for (let i = 0; i < frames; i++) {
         info.reset();
+        // forceShadows: worst case, the shadow map redrawn every frame (a door swinging)
+        if (forceShadows) app.renderer.shadowMap.needsUpdate = true;
         app.renderer.render(app.scene, app.camera);
       }
       gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
       const ms = (performance.now() - t0) / frames;
-      const r = { ms: +ms.toFixed(1), calls: info.render.calls, triangles: info.render.triangles, geometries: info.memory.geometries, textures: info.memory.textures, programs: info.programs?.length ?? 0, pixelRatio: app.renderer.getPixelRatio(), shadows: app.renderer.shadowMap.enabled, reflector: app.reflector.visible };
+      const r = { ms: +ms.toFixed(1), calls: info.render.calls, triangles: info.render.triangles, geometries: info.memory.geometries, textures: info.memory.textures, programs: info.programs?.length ?? 0, tier: app.quality.label, pixelRatio: app.renderer.getPixelRatio(), shadows: app.renderer.shadowMap.enabled, reflector: app.reflector.visible };
       info.autoReset = auto;
       return r;
     },

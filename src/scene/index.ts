@@ -14,7 +14,7 @@ import { DOOR_HINGES, fireLeaf, techLeaf } from "./core/doorLeaves.ts";
 import { type Bucket, type Put, box, pending, sanitize } from "./core/geometry.ts";
 import { buildGuides, buildLabels } from "./core/labels.ts";
 import { SHADOWLESS, TILE, materials } from "./core/materials.ts";
-import { makeFloorReflector } from "./core/reflector.ts";
+import { cullBelowMirror, makeFloorReflector } from "./core/reflector.ts";
 import { exitSign, techSign, textSign } from "./core/signs.ts";
 import { buildTerrain } from "./entorno/terreno.ts";
 import { RAMP_FILL_BOTTOM, buildParkFront } from "./fachadas/parque.ts";
@@ -31,6 +31,8 @@ export interface ParqueScene {
   /** `doors`: swing amount 0..1 per door id (see doors.ts). */
   update: (t: number, doors?: Record<string, number>) => void;
   setShadows: (on: boolean) => void;
+  /** Resolution of the sun shadow map (quality tiers, app/quality.ts). */
+  setShadowMapSize: (n: number) => void;
   /** Planar reflection overlay of the porcelain floor (main.ts toggles/resizes it). */
   reflector: Reflector;
   /** Basement groups (S1, S2, S3 and S1c = underside of the N1 plate), for cutaways. */
@@ -155,8 +157,11 @@ export function createScene(): ParqueScene {
   scene.add(world);
   const reflector = makeFloorReflector();
   scene.add(reflector);
+  // the reflection pass skips what lies wholly below the porcelain plane (clipped there anyway)
+  cullBelowMirror(reflector, world);
 
   let shader: { uniforms: { uTime: { value: number } } } | null = null;
+  const jet = scene.getObjectByName("jet");
   return {
     scene,
     guides,
@@ -165,6 +170,12 @@ export function createScene(): ParqueScene {
     setShadows(on: boolean) {
       sun.castShadow = on;
       for (const m of casters) m.castShadow = on;
+    },
+    setShadowMapSize(n: number) {
+      if (sun.shadow.mapSize.x === n) return;
+      sun.shadow.mapSize.set(n, n);
+      sun.shadow.map?.dispose();
+      sun.shadow.map = null;
     },
     update(t: number, doors: Record<string, number> = {}) {
       setSwayTime(t);
@@ -196,7 +207,6 @@ export function createScene(): ParqueScene {
         }
       }
       if (shader) shader.uniforms.uTime.value = t;
-      const jet = scene.getObjectByName("jet");
       if (jet) jet.scale.y = 1 + Math.sin(t * 3.2) * 0.04;
     },
   };

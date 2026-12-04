@@ -24,6 +24,7 @@ import { createLocales } from "./app/locales.ts";
 import { drawMini, drawMiniBase } from "./app/minimap.ts";
 import { presets, type Preset } from "./app/presets.ts";
 import { applyZLayers, createRenderer, loadSky } from "./app/renderer.ts";
+import { Quality, TIERS, type QualityMode } from "./app/quality.ts";
 import { createSafeMode } from "./app/safeMode.ts";
 import { installTestHooks } from "./app/testHooks.ts";
 import { whereAmI } from "./app/whereAmI.ts";
@@ -33,7 +34,7 @@ if (!canvas) throw new Error("canvas");
 
 const renderer = createRenderer(canvas);
 
-const { scene, guides, update, setShadows, reflector, levels: levelGroups } = createScene();
+const { scene, guides, update, setShadows, setShadowMapSize, reflector, levels: levelGroups } = createScene();
 
 // Depth layers of coplanar materials (t48): app/renderer.ts Z_LAYERS, checked by zscan().
 applyZLayers(scene);
@@ -179,21 +180,30 @@ function fitOrtho() {
   ortho.updateProjectionMatrix();
 }
 
-let quality: "auto" | "high" | "fast" = "auto";
-let pixelRatio = Math.min(window.devicePixelRatio, 1.75);
-function applyQuality() {
-  const fast = quality === "fast";
-  pixelRatio = fast ? 1 : Math.min(window.devicePixelRatio, quality === "high" ? 2 : 1.75);
-  renderer.setPixelRatio(pixelRatio);
-  syncReflector();
-  renderer.setSize(window.innerWidth, window.innerHeight);
-  const shadows = !fast && (shadowChk?.checked ?? true);
-  renderer.shadowMap.enabled = shadows;
-  setShadows(shadows);
-  scene.traverse((o) => {
-    const m = (o as THREE.Mesh).material as THREE.Material | undefined;
-    if (m) m.needsUpdate = true;
-  });
+// Render quality (app/quality.ts): alta / rápida / auto with a ladder of tiers (pixel ratio,
+// shadow map size and filter, reflection resolution, then no reflection, then no shadows).
+const tierEl = $<HTMLElement>("#tier");
+const quality = new Quality({
+  renderer,
+  scene,
+  reflector,
+  setShadows,
+  setShadowMapSize,
+  shadowsAllowed: () => shadowChk?.checked ?? true,
+  onChange: (q) => {
+    if (tierEl) tierEl.textContent = q.label;
+  },
+});
+const applyQuality = () => quality.apply();
+{
+  // "?calidad=alta|rapida|auto" picks the mode from the URL (render comparisons, demos)
+  const q = new URLSearchParams(location.search).get("calidad");
+  const m = q === "alta" ? "high" : q === "rapida" || q === "rápida" ? "fast" : q === "auto" ? "auto" : null;
+  if (m) {
+    quality.mode = m;
+    quality.tier = m === "high" ? 0 : m === "fast" ? TIERS.length - 1 : quality.tier;
+    if (qualitySel) qualitySel.value = m;
+  }
 }
 
 let lensShift = 0;
@@ -205,14 +215,9 @@ function applyShift() {
 }
 
 const noReflection = new URLSearchParams(location.search).has("sinreflejo");
-/** Floor-reflection target: ~0.7x the drawing buffer width, square, clamped (porcelain floor). */
-function syncReflector() {
-  const n = Math.min(1600, Math.max(640, Math.round(window.innerWidth * pixelRatio * 0.7)));
-  reflector.getRenderTarget().setSize(n, n);
-}
 
 function resize() {
-  syncReflector();
+  quality.syncReflector();
   renderer.setSize(window.innerWidth, window.innerHeight);
   persp.aspect = window.innerWidth / window.innerHeight;
   applyShift();
@@ -394,11 +399,7 @@ levelsChk?.addEventListener("change", () => (guides.visible = levelsChk.checked)
 roofChk?.addEventListener("change", () => setRoofVisible(roofChk.checked && active !== "planta"));
 tagsChk?.addEventListener("change", () => tagsEl?.classList.toggle("off", !tagsChk.checked));
 shadowChk?.addEventListener("change", applyQuality);
-qualitySel?.addEventListener("change", () => {
-  quality = qualitySel.value as typeof quality;
-  autoDropped = false;
-  applyQuality();
-});
+qualitySel?.addEventListener("change", () => quality.setMode(qualitySel.value as QualityMode));
 
 const menuBtn = $<HTMLButtonElement>("#menuBtn");
 menuBtn?.addEventListener("click", () => {
@@ -576,10 +577,6 @@ function doorAction() {
 }
 doorHintEl?.addEventListener("click", doorAction);
 doorBtnEl?.addEventListener("click", doorAction);
-let frames = 0;
-let fpsTime = 0;
-let slowFor = 0;
-let autoDropped = false;
 const fpsEl = $<HTMLElement>("#fps");
 
 applyQuality();
@@ -630,7 +627,8 @@ function tick() {
   updateLiftPanel();
   collider.setOpen(doorState.openIds());
   for (const c of Object.values(levelColliders)) c.setOpen(doorState.openIds());
-  update(clock.elapsedTime, doorState.amounts());
+  const doorAmounts = doorState.amounts();
+  update(clock.elapsedTime, doorAmounts);
   {
     const id = findDoor();
     if (id !== pickedDoor) {
@@ -671,7 +669,7 @@ function tick() {
   updateTags();
   // Polished-porcelain reflection: perspective views only, off in fast quality and safe modes.
   // (not from the basements or in the cutaways: the plazuela floor is not in view there)
-  reflector.visible = camera === persp && quality !== "fast" && safe.level < 2 && !noReflection && !cut && !(mode === "walk" && walk.level !== "N1");
+  reflector.visible = camera === persp && quality.reflectorOn && safe.level < 2 && !noReflection && !cut && !(mode === "walk" && walk.level !== "N1");
   const below = (mode === "walk" && walk.level !== "N1") || Boolean(cut) || inVertical();
   // Performance: the basements are only drawn (and cast shadows) when they can be seen: in a
   // cutaway, walking in them, or with the camera over the rear street / below N+0.00.
@@ -686,23 +684,23 @@ function tick() {
     miniLevel = walk.level;
     drawMiniBase(miniLevel);
   }
+  // The sun shadow map is redrawn only when a shadow caster moved or was shown/hidden.
+  quality.trackShadowState(shadowKey(doorAmounts));
   renderer.render(scene, camera);
 
-  frames++;
-  fpsTime += dt;
-  if (fpsTime >= 1) {
-    const fps = frames / fpsTime;
-    if (fpsEl) fpsEl.textContent = String(Math.round(fps));
-    slowFor = fps < 24 ? slowFor + fpsTime : 0;
-    if (quality === "auto" && !autoDropped && slowFor > 3 && pixelRatio > 1) {
-      autoDropped = true;
-      renderer.setPixelRatio(1);
-      pixelRatio = 1;
-    }
-    frames = 0;
-    fpsTime = 0;
-  }
+  const fps = quality.frame();
+  if (fps !== null && fpsEl) fpsEl.textContent = String(Math.round(fps));
   requestAnimationFrame(tick);
+}
+
+/** Digest of everything that changes the sun's shadow map: door/gate positions, visible levels and roof, cutaway, top view. */
+const roofs = (scene.userData.roofs ?? []) as THREE.Object3D[];
+function shadowKey(doors: Record<string, number>) {
+  let k = "";
+  for (const id in doors) k += doors[id].toFixed(3) + ",";
+  for (const g of Object.values(levelGroups)) k += g.visible ? "1" : "0";
+  for (const r of roofs) k += r.visible ? "1" : "0";
+  return `${k}|${cut ?? ""}|${topActive}|${renderer.shadowMap.enabled}`;
 }
 
 /** Back to the perspective camera with everything visible (after a cutaway / top view hook). */
@@ -752,6 +750,7 @@ installTestHooks({
   keys,
   openPanel,
   tagEls,
+  quality,
   get camera() {
     return camera;
   },

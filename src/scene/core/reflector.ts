@@ -72,4 +72,37 @@ function makeFloorReflector(): Reflector {
   return r;
 }
 
-export { makeFloorReflector };
+/**
+ * The mirror only shows what is above its plane (the virtual camera clips the rest), but three
+ * would still submit every mesh to the reflection pass. Meshes whose world bounding box lies
+ * wholly below the porcelain plane (streets, basements, footings, the underside of the slab)
+ * are hidden for that pass only: same image, fewer draw calls and triangles.
+ */
+function cullBelowMirror(reflector: Reflector, root: THREE.Object3D) {
+  root.updateMatrixWorld(true);
+  const plane = reflector.position.y;
+  const box = new THREE.Box3();
+  const below: THREE.Object3D[] = [];
+  root.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh || !mesh.geometry) return;
+    box.setFromObject(mesh);
+    if (!box.isEmpty() && box.max.y < plane - 1e-3) below.push(mesh);
+  });
+  const draw = reflector.onBeforeRender;
+  const saved: boolean[] = [];
+  reflector.onBeforeRender = function (...args: Parameters<THREE.Object3D["onBeforeRender"]>) {
+    for (let i = 0; i < below.length; i++) {
+      saved[i] = below[i].visible;
+      below[i].visible = false;
+    }
+    try {
+      draw.apply(this, args);
+    } finally {
+      for (let i = 0; i < below.length; i++) below[i].visible = saved[i];
+    }
+  };
+  reflector.userData.culledBelow = below.length;
+}
+
+export { cullBelowMirror, makeFloorReflector };

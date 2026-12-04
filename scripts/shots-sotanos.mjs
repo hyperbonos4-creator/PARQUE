@@ -15,6 +15,9 @@ import { mkdirSync } from "node:fs";
 import { chromium } from "playwright-core";
 
 const url = process.argv[2] ?? "http://127.0.0.1:4178/";
+// Fixed "alta" quality: under SwiftShader the auto ladder would step down (fewer shadows, no
+// reflection) in the middle of the captures.
+const pageUrl = url + (url.includes("?") ? "&" : "?") + "calidad=alta";
 const out = (process.argv[3] ?? "/workspace/parque-shots") + "/";
 mkdirSync(out, { recursive: true });
 const D = 44.389;
@@ -29,7 +32,7 @@ const errors = [];
 const page = await browser.newPage({ viewport: { width: 1400, height: 900 }, deviceScaleFactor: 1 });
 page.on("pageerror", (e) => errors.push(e.message));
 page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
-await page.goto(url, { waitUntil: "load" });
+await page.goto(pageUrl, { waitUntil: "load" });
 await page.waitForFunction(() => window.__PARQUE_READY === true, null, { timeout: 240000 });
 await page.waitForTimeout(1500);
 await page.addStyleTag({ content: "header,#side,#panel,#caption,footer,#perf,#approx,#tags,#menuBtn,#doorHint{display:none!important}" });

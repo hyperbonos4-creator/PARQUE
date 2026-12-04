@@ -15,6 +15,9 @@ import { chromium } from "playwright-core";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const url = process.argv[2] ?? "http://127.0.0.1:4178/";
+// Fixed "alta" quality: under SwiftShader the auto ladder would step down (fewer shadows, no
+// reflection) in the middle of the captures.
+const pageUrl = url + (url.includes("?") ? "&" : "?") + "calidad=alta";
 const out = process.argv[3] ?? join(root, "docs", "verificacion");
 mkdirSync(out, { recursive: true });
 
@@ -37,7 +40,7 @@ async function open(viewport, mobile = false) {
   const page = await browser.newPage({ viewport, deviceScaleFactor: 1, isMobile: mobile, hasTouch: mobile });
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
-  await page.goto(url, { waitUntil: "load" });
+  await page.goto(pageUrl, { waitUntil: "load" });
   await page.waitForFunction(() => window.__PARQUE_READY === true, null, { timeout: 120000 });
   await page.waitForTimeout(1500);
   return page;
