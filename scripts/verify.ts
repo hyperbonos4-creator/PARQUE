@@ -12,6 +12,7 @@ import { SHOP_DOORS, SHOP_DOOR_WIDTH, VITRINA_GLASS_BOTTOM, VITRINA_BOTTOM_RAIL,
 import { CORE, D as PD, W as PW, FLOOR_TO_FLOOR, GATE_HEAD, LEVELS, MIN_HEADROOM, PARKING_DOORS, SLAB_T, STALL_COUNTS, levelBarriers, levelCollision, levelGround, lowHeadroom, minHeadroom, nextWalkLevel, rampZ as parkRampZ, type Rect4 } from "../src/parking.ts";
 import { CORE_STAIR_WALLS } from "../src/parking.ts";
 import { FLOORS, FLOOR_Z, GUARD_H, HEADROOM_MIN, LIFT_ACCEL, LIFT_BUTTONS, LIFT_CARS, LIFT_DOOR_HALF, LIFT_FRONT_Y0, LIFT_FRONT_Y1, LIFT_SPEED, n1p2Start, n1p2Top, stairHeadroom, LiftSim, RISER, ROOF_Z, STAIR_CORES, TOWER_IDS, coreAt, groundOf, isTower, levelOfHeight, levelPlate, riserOf, stairSurfaces, walkFrame, walkMove, type FloorId, type WalkerEnv, type WalkerState } from "../src/vertical.ts";
+import { TOWER_FIRE_DOORS } from "../src/towerDoors.ts";
 import { PARK_BALCONY_FLOORS, ROOF_GUTTER_RECT, TERRACE_DIVIDERS, TERRACE_DIVIDER_H, VENTILADEROS, exteriorGrilles, ventWallRect, isStairArrivalDoor, isStairDoorWall, roofFacets, roofTileZ, TERRACE_PARAPET_H, TERRACE_Y, VOID_NORTH, floorZ as floorZOf, terraceParapet, TOWER_LOBBY, TOWER_SLAB, TOWER_VOID, apartmentAt, apartments, furnitureOf, parkBalconies, parkWindows, plan as towerPlan, slabHoles, towerCollision } from "../src/torre.ts";
 import { BENCHES, CHAIRS, COURT, DECK, FIELD, FOUNTAIN, INLAY, PASSAGE, PLANTERS, STAIRS, TABLES, TABLE_STYLES, UMBRELLAS, VOID, TECH_ROOM, TECH_RACKS, plazaObstacles, walkablePartitions } from "../src/plaza.ts";
 
@@ -1405,13 +1406,13 @@ console.log(`SKP pilares fachada parque (DWG → SKP): ${skpPierDeltas.join("; "
     const xN1 = n1p2Start(c) - 0.3; // N1 landing of lane A, before the first riser
     const xP2 = n1p2Top(c) - 0.08; // Piso 2 floor of lane B, past the top riser
     const yExit = c.kind === "emergency" ? (c.gapT[0] + c.gapT[1]) / 2 : (c.y0 + c.yd) / 2;
-    ok = go(xN1, yA) && go(xr, yA) && go(xr, yB) && go(xP2, yB) && go(xlT, yA);
+    ok = go(xN1, yA) && go(xr, yA) && go(xr, yB) && go(xP2, yB) && go(xP2, yA) && go(xlT, yA);
     checks++;
     if (!ok || st.level !== "P2" || Math.abs(st.h - FLOOR_Z.P2) > 1e-9) fail(`${c.name}: no sube de N1 al piso 2 (${st.level} ${st.h.toFixed(2)})`);
     ok = go(c.x0 + 0.35, yExit) && go(c.x0 - 0.9, yExit);
     checks++;
     if (!ok || st.level !== "P2" || Math.abs(st.h - FLOOR_Z.P2) > 1e-9) fail(`${c.name}: no sale al corredor del piso 2 (${st.x.toFixed(2)}, ${st.level} ${st.h.toFixed(2)})`);
-    ok = go(c.x0 + 0.35, yExit) && go(xlT, yA);
+    ok = go(c.x0 + 0.35, yExit) && go(xP2, yExit) && go(xP2, yA) && go(xlT, yA);
     for (let k = 0; k < TOWER_IDS.length - 1 && ok; k++) ok = go(xr, yA) && go(xr, yB) && go(xlT, yB) && go(xlT, yA);
     checks++;
     if (!ok || st.level !== "P7" || Math.abs(st.h - FLOOR_Z.P7) > 1e-9) fail(`${c.name}: no sube de N1 al piso 7 (${st.level} ${st.h.toFixed(2)})`);
@@ -1424,7 +1425,7 @@ console.log(`SKP pilares fachada parque (DWG → SKP): ${skpPierDeltas.join("; "
     if (st.h !== FLOOR_Z.P7) fail(`${c.name}: se sube por encima del piso 7`);
     ok = goTo(st, xlT, yA, upTrack);
     for (let k = 0; k < TOWER_IDS.length - 1 && ok; k++) ok = go(xlT, yB) && go(xr, yB) && go(xr, yA) && go(xlT, yA);
-    ok = ok && go(xP2, yB) && go(xr, yB) && go(xr, yA) && go(xN1, yA);
+    ok = ok && go(xP2, yA) && go(xP2, yB) && go(xr, yB) && go(xr, yA) && go(xN1, yA);
     checks++;
     if (!ok || st.level !== "N1" || Math.abs(st.h) > 1e-9) fail(`${c.name}: no baja del piso 7 a N1 (${st.level} ${st.h.toFixed(2)})`);
     checks++;
@@ -1997,6 +1998,54 @@ console.log(`SKP pilares fachada parque (DWG → SKP): ${skpPierDeltas.join("; "
         checks++;
         if (st.y < coreC.y0) fail(`torre: N1 se cae del descanso N1→P2 al vacío (y ${st.y.toFixed(2)})`);
       }
+    }
+    // Luisa 4-dic-2026 (6th): emergency fire doors closed + interactive; stair soffits / guards
+    {
+      const fireSrc = readFileSync(join(root, "src/scene/torre/fireDoor.ts"), "utf8");
+      const drawSrc = readFileSync(join(root, "src/scene/circulacion/stairDraw.ts"), "utf8");
+      const railSrc = readFileSync(join(root, "src/scene/sotanos/parkingScene.ts"), "utf8");
+      const n1Src = readFileSync(join(root, "src/scene/nivel1/estructura.ts"), "utf8");
+      const scnSrc = readFileSync(join(root, "src/scene/index.ts"), "utf8");
+      checks++;
+      if (TOWER_FIRE_DOORS.length !== TOWER_IDS.length) fail("torre: faltan puertas cortafuego de la escalera de emergencia en algún piso");
+      checks++;
+      if (!/DOOR_HEAD \+ 0\.06/.test(fireSrc) || !/fireLeaf\(lput/.test(fireSrc)) fail("torre: la puerta de emergencia no tiene dintel hasta la losa o no usa el sistema de puertas");
+      checks++;
+      if (!/TOWER_FIRE_DOORS/.test(readFileSync(join(root, "src/main.ts"), "utf8")) || !/towerFireHinges/.test(scnSrc))
+        fail("torre: las puertas de emergencia no están en el sistema E / DoorState");
+      checks++;
+      if (!/flightSoffit/.test(drawSrc) || !/guardRun/.test(railSrc) || !/guardRun/.test(n1Src))
+        fail("torre: faltan la losa inclinada de los tramos o las barandas completas (pasamanos + balaustres + zócalo)");
+      checks++;
+      if (!/flightY0/.test(drawSrc) || !/c\.id === "core" \? c\.y0/.test(drawSrc))
+        fail("torre: la escalera común se sale del núcleo (hacia el vacío)");
+      // door closed blocks the corridor; open lets the walker through (every tower floor)
+      const em = STAIR_CORES.find((c) => c.kind === "emergency")!;
+      const yD = (em.gapT[0] + em.gapT[1]) / 2;
+      for (const id of TOWER_IDS) {
+        const z = FLOOR_Z[id];
+        const doorId = em.doorId[id];
+        checks++;
+        if (!doorId || !TOWER_FIRE_DOORS.some((d) => d.id === doorId)) fail(`torre: ${id} sin id de puerta de emergencia`);
+        // closed
+        const closed = new Set<string>();
+        env.doorOpen = (q) => closed.has(q);
+        for (const col of Object.values(cols)) col.setOpen(closed);
+        const st: WalkerState = { x: em.x0 - 0.9, y: yD, h: z, level: id };
+        goTo(st, em.x0 + 0.5, yD, []);
+        checks++;
+        if (st.x > em.x0 + 0.05) fail(`torre: ${id} la puerta de emergencia cerrada no bloquea el vano`);
+        // open
+        const opened = new Set([doorId]);
+        env.doorOpen = (q) => opened.has(q);
+        for (const col of Object.values(cols)) col.setOpen(opened);
+        const st2: WalkerState = { x: em.x0 - 0.9, y: yD, h: z, level: id };
+        const ok = goTo(st2, em.x0 + 0.45, yD, []);
+        checks++;
+        if (!ok || st2.x < em.x0 + 0.2) fail(`torre: ${id} la puerta de emergencia abierta no deja pasar`);
+      }
+      env.doorOpen = (q) => open.has(q);
+      setDoors();
     }
     // Luisa 4-dic-2026 (ajustes): terrace dividers, ventiladero grilles, tile roof, no lámina, rear plate
     {

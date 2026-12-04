@@ -147,7 +147,7 @@ export const STAIR_CORES: StairCore[] = [
     gapB: [21.459, 22.459],
     gapT: [22.909, 23.859],
     gapP2: [21.459, 22.409],
-    doorId: { N1: "fire-2", S1: "S1-fire-2", S2: "S2-fire-2", S3: "S3-fire-2", P2: "", P3: "", P4: "", P5: "", P6: "", P7: "" },
+    doorId: { N1: "fire-2", S1: "S1-fire-2", S2: "S2-fire-2", S3: "S3-fire-2", P2: "P2-fire-2", P3: "P3-fire-2", P4: "P4-fire-2", P5: "P5-fire-2", P6: "P6-fire-2", P7: "P7-fire-2" },
   },
 ];
 
@@ -428,6 +428,10 @@ export function coreSegs(c: StairCore, h: number, doorOpen: boolean): Seg[] {
     ...rectSegs(c.n0, c.yd - 0.05, c.n7, c.yd + 0.05),
   ];
   if (!doorOpen && !openArrival) out.push([c.x0, gap[0], c.x0, gap[1]]);
+  // Piso 2: L-shaped slab opening — the jog between the landing (lane A up to n0) and
+  // the descending flight (lane B from n1p2Top) is an open edge; a guard blocks it
+  // common stair only: the emergency well is too tight at x0 to walk around a full-width jog
+  if (lvl === "P2" && c.id === "core") out.push([n1p2Top(c), c.yd + 0.05, c.n0, c.yd + 0.05]);
   // Piso 7: the flight up to the roof is closed by a chain at the first nosing
   if (h > TOP_FLOOR_Z - 0.75) out.push([c.n0, c.y0, c.n0, c.yd]);
   // Sótano 3: nothing below, the space under the first flight back is closed

@@ -27,6 +27,8 @@ function segBox(a: number[], b: number[], t: number, h0: number, h1: number) {
 function doors(put: Put, id: TowerId, z: number) {
   for (const d of plan(id).doors) {
     if (!d.gap || d.gap.length !== 4) continue;
+    const stair = STAIR_CORES.some((c) => Math.abs(d.hinge[0] - c.x0) < 0.2 && d.hinge[1] > c.y0 - 0.1 && d.hinge[1] < c.y1 + 0.1);
+    if (stair) continue;
     const g = d.gap;
     // the two long edges run along the leaf line, the short ones are the wall faces of the jambs
     const e = (i: number) => Math.hypot(g[(i + 1) % 4][0] - g[i][0], g[(i + 1) % 4][1] - g[i][1]);
@@ -50,9 +52,7 @@ function doors(put: Put, id: TowerId, z: number) {
     const L = Math.hypot(dx, dy) || 1;
     const a = [d.hinge[0] + (dx / L) * 0.03, d.hinge[1] + (dy / L) * 0.03];
     const b = [d.hinge[0] + (dx / L) * (0.03 + len), d.hinge[1] + (dy / L) * (0.03 + len)];
-    // stair doors: black steel fire door as at N1 and the basements (not a wooden leaf)
-    const stair = STAIR_CORES.some((c) => Math.abs(d.hinge[0] - c.x0) < 0.2 && d.hinge[1] > c.y0 - 0.1 && d.hinge[1] < c.y1 + 0.1);
-    put(stair ? "frameBlack" : "oakDoor", segBox(a, b, 0.04, z + 0.01, z + DOOR_HEAD - 0.05));
+    put("oakDoor", segBox(a, b, 0.04, z + 0.01, z + DOOR_HEAD - 0.05));
     // lever handle near the free edge
     const hx = d.hinge[0] + (dx / L) * (len - 0.03);
     const hy = d.hinge[1] + (dy / L) * (len - 0.03);

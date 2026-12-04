@@ -11,6 +11,7 @@ import type { CollisionGeom, Rect, Ring } from "./collision";
 import data from "./data/torre.geometry.json" with { type: "json" };
 import { D, W } from "./parking.ts";
 import { FLOOR_Z, ROOF_Z, STAIR_CORES, TOWER_IDS, type TowerId } from "./vertical.ts";
+import { TOWER_FIRE_BY_FLOOR } from "./towerDoors.ts";
 
 export interface TowerWall {
   ring: Ring;
@@ -492,6 +493,8 @@ export function towerCollision(id: TowerId): CollisionGeom {
   for (const q of terraceParapet(id)) obstacles.push(q);
   if (id === "P5") for (const d of TERRACE_DIVIDERS) obstacles.push(rectRing(d));
   for (const v of VENTILADEROS) walls.push(rectRing(ventWallRect(v)));
+  const fire = TOWER_FIRE_BY_FLOOR[id];
+  const doorLeaves = fire.leaves.map((l) => ({ ...l.rect, id: fire.id }));
   return {
     footprint: { width: W, depth: D },
     walls,
@@ -500,6 +503,7 @@ export function towerCollision(id: TowerId): CollisionGeom {
     columns: [],
     gates: [],
     obstacles,
+    doorLeaves,
     feetBand: [z - 0.6, z + 2.0],
   };
 }

@@ -197,3 +197,14 @@ losa x ≈ 10.15, y 16.21–17.81, entre el bloque del frente y el ala oeste), d
 cubierta, al ras de la fachada, un solo diseño (pletinas negras cada 0.11 m, marco y 3 travesaños,
 como las barandas). Si el "volado" que señaló Luisa es otro (p. ej. la ranura de la fachada este,
 x 25.45–26.96, y 9.79–11.35), basta cambiar `exteriorGrilles` en `src/torre.ts`.
+
+
+- **Tramos y barandas (Luisa 4-dic-2026, 6.ª)**: cada tramo tiene losa inclinada de revoque
+  en el intradós (sin losas escalonadas a la vista); los descansos son una sola placa de
+  canto limpio. Los balaustres van del zócalo / cuerda inferior (fija al tramo) al pasamanos
+  (1,05 m, cada 0,10 m). En el lado del vacío la escalera común queda a ras del núcleo, con
+  fascia en el borde norte del vacío. En la llegada del P2, el borde en L del vano de bajada
+  tiene baranda completa (ya no un pasamanos suelto en escuadras).
+- **Puertas de la escalera de emergencia (P2–P7)**: cerradas al cargar, se abren y cierran
+  con E como las demás; marco y dintel hasta el cielo de la losa, vano ajustado a la hoja.
+  Cerrada, no se ve la escalera desde el corredor.

@@ -36,6 +36,7 @@ import {
   GRILLE_T,
   ventWallRect,
   PARK_BALCONY_FLOORS,
+  isStairArrivalDoor,
   plan,
   pointInRingT,
   slabHoles,
@@ -43,12 +44,14 @@ import {
 } from "../../torre.ts";
 import { type Put, box, holedPlate, prism } from "../core/geometry.ts";
 import { stairEye, stairRails } from "../sotanos/parkingScene.ts";
+import { flightSoffit, flightY0, landingSlab, stoneTreads } from "../circulacion/stairDraw.ts";
 import { isParkWindow, parkFront } from "../fachadas/balcones.ts";
 import { PILASTER_TOP, piso5Front, setbackPilasters } from "../fachadas/torreFachada.ts";
 
 const FLOOR_ORDER = (id: TowerId) => TOWER_IDS.indexOf(id);
 import { buildRoofTiles } from "./cubierta.ts";
 import { buildInteriors, interiorGroup } from "./interiores.ts";
+import { buildTowerFireDoor } from "./fireDoor.ts";
 
 const put0Roof = (put: Put): Put => (name, geo) => put(`CUB@${name}`, geo);
 
@@ -159,18 +162,18 @@ function railingSides(p: TowerPlan, ring: Ring): Array<[number[], number[]]> {
 function stairStorey(put: Put, c: StairCore, z: number, r: number, mat: string) {
   const T = (c.n7 - c.n0) / 7;
   const n = Array.from({ length: 8 }, (_, i) => c.n0 + i * T);
-  const lo0 = c.y0 - 0.02;
+  const lo0 = flightY0(c);
   const lo1 = c.yd - 0.05;
   const up0 = c.yd + 0.05;
   const up1 = c.y1 + 0.02;
-  const TH = 0.25;
-  const step = (x0: number, top: number, y0: number, x1: number, y1: number) => {
-    put("concrete", box(x0, top - TH, y0, x1, top - 0.04, y1));
-    put("stone", box(x0, top - 0.04, y0, x1, top, y1));
-  };
-  for (let i = 0; i < 7; i++) step(n[i], z + (i + 1) * r, lo0, n[i + 1], lo1);
-  step(n[7], z + 8 * r, c.y0 - 0.02, c.x1 + 0.02, c.y1 + 0.02);
-  for (let i = 7; i > 0; i--) step(n[i - 1], z + (8 + (8 - i)) * r, up0, n[i], up1);
+  const topsA = n.slice(1).map((_, i) => z + (i + 1) * r);
+  flightSoffit(put, n[0], z + r, n[7], z + 7 * r, lo0, lo1);
+  stoneTreads(put, box, n, topsA, lo0, lo1);
+  landingSlab(put, box, n[7], lo0, c.x1, up1, z + 8 * r);
+  const nB = n.slice().reverse();
+  const topsB = nB.slice(1).map((_, i) => z + (9 + i) * r);
+  flightSoffit(put, n[7], z + 9 * r, n[0], z + 15 * r, up0, up1);
+  stoneTreads(put, box, nB, topsB, up0, up1);
   stairEye(put, box, c, z, mat, r);
   stairRails(put, box, c, z, mat, r);
 }
@@ -209,7 +212,12 @@ function buildFloor(put0: Put, id: TowerId) {
   }
 
   // ---- doors: lintel over the gap
-  for (const d of p.doors) if (d.gap) put("stucco", prism(d.gap, z + DOOR_HEAD, ceil));
+  const emergency = STAIR_CORES.find((c) => c.kind === "emergency")!;
+  // Skip the DWG fire-door gap: it is a skewed parallelogram larger than the leaf.
+  // buildTowerFireDoor draws a tight rectangular opening, lintel and wall to the soffit.
+  for (const d of p.doors) if (d.gap && !isStairArrivalDoor(d, emergency)) put("stucco", prism(d.gap, z + DOOR_HEAD, ceil));
+  buildTowerFireDoor(put0, id);
+
   // closets / open passages: lintel; assumed windows (gap on the slab edge without a block): 1.00 – 2.20
   for (const o of p.openings) {
     if (o.kind === "open") put("stucco", prism(o.ring, z + DOOR_HEAD, ceil));
@@ -303,6 +311,7 @@ function buildFloor(put0: Put, id: TowerId) {
       put("stucco", box(v.x0, z - TOWER_SLAB - 0.02, v.y0 - 0.1, v.x1, z, v.y0));
       put("stucco", box(v.x0 - 0.1, z - TOWER_SLAB - 0.02, v.y0, v.x0, z, v.y1));
       put("stucco", box(v.x1, z - TOWER_SLAB - 0.02, v.y0, v.x1 + 0.1, z, v.y1));
+      put("stucco", box(v.x0, z - TOWER_SLAB - 0.02, v.y1 - 0.02, v.x1, z, v.y1 + 0.1));
     }
   }
 

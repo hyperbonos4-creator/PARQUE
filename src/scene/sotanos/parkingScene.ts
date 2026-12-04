@@ -12,7 +12,8 @@ import * as THREE from "three";
 import { CORE, D, GATE_HEAD, LEVELS, PARKING_DOORS, SLAB_T, rampProfile, type Level, type Ramp, type Rect4 } from "../../parking.ts";
 import { REAR_STREET_PTS, SIDE_STAIR_WALL_ZONE, sideStairBreaks, sideStairWallCap } from "../../rear.ts";
 import type { DoorLeaf } from "../../doors.ts";
-import { GUARD_GAP, GUARD_H, RISER, STAIR_CORES, levelPlate, type StairCore } from "../../vertical.ts";
+import { GUARD_H, RISER, STAIR_CORES, levelPlate, type StairCore } from "../../vertical.ts";
+import { flightSoffit, flightY0, guardRun, landingSlab, stoneTreads, wallRail } from "../circulacion/stairDraw.ts";
 
 type Put = (n: string, g: THREE.BufferGeometry) => void;
 type Box = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number) => THREE.BufferGeometry;
@@ -35,41 +36,17 @@ export interface ParkingHelpers {
  */
 export function stairRails(put: Put, box: Box, c: StairCore, z: number, mat: string, R = RISER) {
   const H = GUARD_H;
-  const rail = (xa: number, za: number, xb: number, zb: number, y: number) => {
-    const g = new THREE.BoxGeometry(1, 0.04, 0.04);
-    g.scale(Math.hypot(xb - xa, zb - za), 1, 1);
-    g.rotateZ(Math.atan2(zb - za, xb - xa));
-    g.translate((xa + xb) / 2, (za + zb) / 2 + H, y);
-    put(mat, g);
-    for (const t of [0.12, 0.5, 0.88]) {
-      const bx = xa + (xb - xa) * t;
-      const bz = za + (zb - za) * t + H;
-      const wy = Math.abs(y - c.y0) < 0.1 ? c.y0 : Math.abs(y - c.y1) < 0.1 ? c.y1 : y > c.yd ? c.yd + 0.05 : c.yd - 0.05;
-      put("steelBrush", box(bx - 0.01, bz - 0.06, Math.min(y, wy), bx + 0.01, bz - 0.02, Math.max(y, wy)));
-    }
-  };
-  rail(c.n0, z + R * 0.5, c.n7, z + 7.5 * R, c.y0 + 0.06);
-  rail(c.n7, z + 8.5 * R, c.n0, z + 15.5 * R, c.y1 - 0.06);
-  put(mat, box(c.x1 - 0.08, z + 8 * R + H - 0.02, c.y0 + 0.06, c.x1 - 0.04, z + 8 * R + H + 0.02, c.y1 - 0.06));
-  // common stair: the south edge (toward the vacío) is open — a continuous baluster rail
-  // along flight A, the mid landing and the connection to the void parapet at n0
+  // north wall (real wall): handrail on brackets only
+  wallRail(put, box, c.n7, z + 8.5 * R, c.n0, z + 15.5 * R, c.y1 - 0.06, c.y1, mat);
+  // far wall of the mid landing (real wall)
+  put(mat, box(c.x1 - 0.08, z + 8 * R + H - 0.02, c.y0 + 0.04, c.x1 - 0.04, z + 8 * R + H + 0.02, c.y1 - 0.06));
   if (c.id === "core") {
-    const y = c.y0 + 0.04;
-    const posts = (xa: number, za: number, xb: number, zb: number, y0t: number) => {
-      const L = Math.hypot(xb - xa, zb - za);
-      const n = Math.max(2, Math.round(L / GUARD_GAP));
-      for (let i = 0; i <= n; i++) {
-        const t = i / n;
-        const x = xa + (xb - xa) * t;
-        const zt = za + (zb - za) * t;
-        put("steelBrush", box(x - 0.008, y0t, y - 0.008, x + 0.008, zt + H, y + 0.008));
-      }
-    };
-    // flight A, void side (sloped), then mid landing south edge (level)
-    rail(c.n0, z + R, c.n7, z + 8 * R, y);
-    posts(c.n0, z + R, c.n7, z + 8 * R, z + R);
-    put(mat, box(c.n7, z + 8 * R + H - 0.02, y - 0.02, c.x1, z + 8 * R + H + 0.02, y + 0.02));
-    posts(c.n7, z + 8 * R, c.x1, z + 8 * R, z + 8 * R);
+    // south edge is open to the vacío: a full guard, not a lone bar on brackets
+    const y = c.y0 + 0.05;
+    guardRun(put, box, c.n0, z + R, c.n7, z + 8 * R, y, mat);
+    guardRun(put, box, c.n7, z + 8 * R, c.x1 - 0.04, z + 8 * R, y, mat);
+  } else {
+    wallRail(put, box, c.n0, z + R * 0.5, c.n7, z + 7.5 * R, c.y0 + 0.06, c.y0, mat);
   }
 }
 
@@ -660,20 +637,25 @@ export function buildParking(put0: Put, H: ParkingHelpers, front: FrontRampCut, 
     for (const c of STAIR_CORES) {
       const T = (c.n7 - c.n0) / 7;
       const em = c.kind === "emergency";
-      // (t47) flights and landing run 2 cm into the enclosure walls: no slit between the
-      // stringer side and the wall seen from the landing above
-      const yA: [number, number] = [c.y0 - 0.02, c.yd - 0.05];
+      // flights stay inside the well (common stair: flush with y0 so nothing sticks into the vacío)
+      const yA: [number, number] = [flightY0(c), c.yd - 0.05];
       const yB: [number, number] = [c.yd + 0.05, c.y1 + 0.02];
-      for (let i = 1; i <= 7; i++) {
+      const xsA = Array.from({ length: 8 }, (_, i) => c.n0 + i * T);
+      const topsA = xsA.slice(1).map((_, i) => z + (i + 1) * R);
+      flightSoffit(put, c.n0, z + R, c.n7, z + 7 * R, yA[0], yA[1], 0.2, "stair:parkSlab");
+      stoneTreads(put, box, xsA, topsA, yA[0], yA[1], 0.04, "stair:parkSlab");
+      if (em) for (let i = 1; i <= 7; i++) {
         const xa = c.n0 + (i - 1) * T;
-        put("stair:parkSlab", box(xa, z + i * R - 0.25, yA[0], xa + T, z + i * R, yA[1]));
-        if (em) put("stair:parkYellowPaint", box(xa, z + i * R, yA[0] + 0.05, xa + 0.05, z + i * R + 0.003, yA[1] - 0.05));
+        put("stair:parkYellowPaint", box(xa, z + i * R, yA[0] + 0.05, xa + 0.05, z + i * R + 0.003, yA[1] - 0.05));
       }
-      put("stair:parkSlab", box(c.n7, z + 8 * R - 0.25, c.y0 - 0.02, c.x1 + 0.02, z + 8 * R, c.y1 + 0.02));
-      for (let j = 9; j <= 15; j++) {
+      landingSlab(put, box, c.n7, flightY0(c), c.x1, c.y1 + 0.02, z + 8 * R, 0.2, "stair:parkSlab", "stair:parkSlab");
+      const xsB = Array.from({ length: 8 }, (_, i) => c.n7 - i * T);
+      const topsB = xsB.slice(1).map((_, i) => z + (8 + i + 1) * R);
+      flightSoffit(put, c.n7, z + 9 * R, c.n0, z + 15 * R, yB[0], yB[1], 0.2, "stair:parkSlab");
+      stoneTreads(put, box, xsB, topsB, yB[0], yB[1], 0.04, "stair:parkSlab");
+      if (em) for (let j = 9; j <= 15; j++) {
         const xb = c.n7 - (j - 8) * T;
-        put("stair:parkSlab", box(xb, z + j * R - 0.25, yB[0], xb + T, z + j * R, yB[1]));
-        if (em) put("stair:parkYellowPaint", box(xb + T - 0.05, z + j * R, yB[0] + 0.05, xb + T, z + j * R + 0.003, yB[1] - 0.05));
+        put("stair:parkYellowPaint", box(xb + T - 0.05, z + j * R, yB[0] + 0.05, xb + T, z + j * R + 0.003, yB[1] - 0.05));
       }
       // floor landing on the door side (S1/S2: inside the slab hole; S3 has a full floor)
       if (l.id !== "S3") put("stair:parkFloor", box(c.x0, z - SLAB_T, c.y0, c.n0, z, c.yd - 0.05));

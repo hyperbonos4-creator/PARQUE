@@ -10,6 +10,7 @@ import { makeCollider, pointInRing, type CollisionGeom } from "./collision";
 import { plazaObstacles, walkablePartitions } from "./plaza";
 import { gappedFronts } from "./shopDoors";
 import { DOORS, DOOR_BY_ID, DOOR_RAY_RANGE, DoorState, pickDoor } from "./doors";
+import { TOWER_FIRE_DOORS } from "./towerDoors.ts";
 import { createScene } from "./scene/index.ts";
 import { texturesReady } from "./scene/textures.ts";
 import { D, W, sampleGround } from "./site";
@@ -84,9 +85,9 @@ const levelColliders = Object.fromEntries([
 ]) as Record<Exclude<FloorId, "N1">, ReturnType<typeof makeCollider>>;
 /** Floor height of a non-N1 walk level: a basement (ramp, street) or a flat tower floor. */
 const otherGround = (l: Exclude<FloorId, "N1">, x: number, y: number) => (isTower(l) ? FLOOR_Z[l] : levelGround(LEVEL_BY_ID[l], x, y));
-const ALL_DOORS = [...DOORS, ...PARKING_DOORS];
+const ALL_DOORS = [...DOORS, ...PARKING_DOORS, ...TOWER_FIRE_DOORS];
 const DOOR_LABEL: Record<string, string> = Object.fromEntries(ALL_DOORS.map((d) => [d.id, d.label]));
-const doorsOf = (level: FloorId) => (level === "N1" ? DOORS : isTower(level) ? [] : PARKING_DOORS.filter((d) => d.id.startsWith(level)));
+const doorsOf = (level: FloorId) => (level === "N1" ? DOORS : isTower(level) ? TOWER_FIRE_DOORS.filter((d) => d.id.startsWith(level)) : PARKING_DOORS.filter((d) => d.id.startsWith(level)));
 
 const hint = $<HTMLElement>("#hint");
 const orbitBtn = $<HTMLButtonElement>("#orbit");

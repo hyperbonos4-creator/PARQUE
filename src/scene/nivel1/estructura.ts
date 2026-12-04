@@ -10,10 +10,11 @@ import { STAIRS, VOID } from "../../plaza";
 import { gateFaceZ } from "../../rear";
 import { SHOP_DOORS } from "../../shopDoors";
 import { D, STAIR_STEPS, STAIR_TREAD, W, sideStair, streetZ } from "../../site";
-import { GUARD_GAP, GUARD_H, LIFT_FRONT_Y0, N1_P2_FLIGHT1, N1_P2_FLIGHT2, N1_P2_TREAD, STAIR_CORES, n1p2Pieces, n1p2Start, n1p2Top, riserOf, type StairCore } from "../../vertical.ts";
+import { GUARD_H, LIFT_FRONT_Y0, N1_P2_FLIGHT1, N1_P2_FLIGHT2, N1_P2_TREAD, STAIR_CORES, n1p2Start, n1p2Top, riserOf, type StairCore } from "../../vertical.ts";
 import { inDoorBlock, inToiletBlock, wallPieces } from "../../walls.ts";
 import { bathLeaf, fireLeaf, isChuteHatch, isStairDoor, isTechDoor, rearLeaf, shopLeaf, techLeaf } from "../core/doorLeaves.ts";
 import { type Put, box, holedPlate, pending, pointInRingLocal, prism, rectMinusHoles } from "../core/geometry.ts";
+import { flightSoffit, flightY0, guardRun, landingSlab, newel, stoneTreads, wallRail } from "../circulacion/stairDraw.ts";
 import { N1_FLOOR_HOLES, SLAB, SLAB_RING, SOFFIT, TOILET_WALL } from "../core/levels.ts";
 import { bathSign, chuteSign, exitSign, numberPlate, techSign, textSign } from "../core/signs.ts";
 import { ceilingLight } from "../fachadas/detalles.ts";
@@ -176,9 +177,11 @@ function buildStructure(put: Put) {
   put("stucco", box(hx0, SOFFIT - 0.12, hy0, hx1, SLAB + 0.3, hy0 + 0.1));
   put("stucco", box(hx0, SOFFIT - 0.12, hy0 + 0.1, hx0 + 0.1, SLAB + 0.3, hy1));
   put("stucco", box(hx1 - 0.1, SOFFIT - 0.12, hy0 + 0.1, hx1, SLAB + 0.3, hy1));
+  put("stucco", box(hx0, SOFFIT - 0.12, hy1 - 0.1, hx1, SLAB + 0.3, hy1 + 0.02));
   put("concrete", box(hx0 - 0.02, SLAB + 0.3, hy0 - 0.02, hx1 + 0.02, SLAB + 0.34, hy0 + 0.14));
   put("concrete", box(hx0 - 0.02, SLAB + 0.3, hy0 + 0.14, hx0 + 0.14, SLAB + 0.34, hy1));
   put("concrete", box(hx1 - 0.14, SLAB + 0.3, hy0 + 0.14, hx1 + 0.02, SLAB + 0.34, hy1));
+  put("concrete", box(hx0 - 0.02, SLAB + 0.3, hy1 - 0.14, hx1 + 0.02, SLAB + 0.34, hy1 + 0.02));
 
   // (No plinth or brick dressing on the plazuela walls: client 3-dic-2026 keeps only the project's
   // real DWG walls, finished in plain stucco. See src/walls.ts and docs/auditoria-planos.md §11.)
@@ -346,81 +349,55 @@ function buildStairs(put: Put) {
 export function n1ToP2(put: Put, c: StairCore, mat: string) {
   const R = riserOf(0);
   const T = N1_P2_TREAD;
-  const lane = (l: "A" | "B" | "AB"): [number, number] => (l === "A" ? [c.y0 - 0.02, c.yd - 0.05] : l === "B" ? [c.yd + 0.05, c.y1 + 0.02] : [c.y0 - 0.02, c.y1 + 0.02]);
-  for (const pc of n1p2Pieces(c)) {
-    const top = pc.k * R;
-    const landing = pc.lane === "AB";
-    const [y0, y1] = lane(pc.lane);
-    const x1 = landing ? c.x1 + 0.02 : pc.x1;
-    put("concrete", box(pc.x0, top - (landing ? 0.18 : 0.25), y0, x1, top - 0.04, y1));
-    put("stone", box(pc.x0, top - 0.04, y0, x1, top, y1));
-  }
-  // the top riser of flight 2 against the Piso 2 slab edge (no gap between the stone and the slab)
-  const xb = n1p2Top(c);
-  put("concrete", box(xb - 0.02, (N1_P2_FLIGHT1 + N1_P2_FLIGHT2 + 1) * R - 0.32, c.yd + 0.05, xb + 0.02, (N1_P2_FLIGHT1 + N1_P2_FLIGHT2 + 1) * R, c.y1 + 0.02));
-  const flights: Array<{ lane: "A" | "B"; xa: number; dir: 1 | -1; k0: number; n: number }> = [
-    { lane: "A", xa: n1p2Start(c), dir: 1, k0: 1, n: N1_P2_FLIGHT1 },
-    { lane: "B", xa: c.n7, dir: -1, k0: N1_P2_FLIGHT1 + 2, n: N1_P2_FLIGHT2 },
-  ];
-  const H = GUARD_H;
-  const bar = (xa: number, za: number, xb: number, zb: number, y: number, t: number, m: string) => {
-    const g = new THREE.BoxGeometry(1, t, 0.03);
-    g.scale(Math.hypot(xb - xa, zb - za), 1, 1);
-    g.rotateZ(Math.atan2(zb - za, xb - xa));
-    g.translate((xa + xb) / 2, (za + zb) / 2, y);
-    put(m, g);
-  };
-  for (const f of flights) {
-    const za = f.k0 * R;
-    const zb = (f.k0 + f.n - 1) * R;
-    const xEnd = f.xa + f.dir * f.n * T;
-    const ye = f.lane === "A" ? c.yd - 0.065 : c.yd + 0.065;
-    const yw = f.lane === "A" ? c.y0 + 0.06 : c.y1 - 0.06;
-    // nosing line z(x) of the flight
-    const zl = (x: number) => za + ((x - f.xa) / (xEnd - f.xa)) * (zb - za);
-    // eye balustrade only where the flight runs beside the open eye (x > n0)
-    const ea = f.dir > 0 ? Math.max(f.xa, c.n0) : f.xa;
-    const eb = f.dir > 0 ? xEnd : Math.max(xEnd, c.n0);
-    bar(ea, zl(ea) + H, eb, zl(eb) + H, ye, 0.05, mat);
-    bar(ea, zl(ea) + 0.06, eb, zl(eb) + 0.06, ye, 0.04, "steelBrush");
-    for (let x = Math.min(ea, eb) + 0.05; x < Math.max(ea, eb) - 0.02; x += 0.1) {
-      const i = Math.floor(((x - f.xa) * f.dir) / T);
-      const tz = (f.k0 + Math.max(0, Math.min(f.n - 1, i))) * R;
-      put("steelBrush", box(x - 0.008, tz, ye - 0.008, x + 0.008, zl(x) + H - 0.02, ye + 0.008));
-    }
-    // wall handrail on brackets (north wall, and south wall of the emergency stair)
-    if (!(c.id === "core" && f.lane === "A")) {
-      bar(f.xa, za + H, xEnd, zb + H, yw, 0.04, mat);
-      for (const t of [0.12, 0.5, 0.88]) {
-        const bx = f.xa + (xEnd - f.xa) * t;
-        const wy = f.lane === "A" ? c.y0 : c.y1;
-        put("steelBrush", box(bx - 0.01, zl(bx) + H - 0.06, Math.min(yw, wy), bx + 0.01, zl(bx) + H - 0.02, Math.max(yw, wy)));
-      }
-    } else {
-      // common stair, void side: continuous baluster rail (1.05 m, posts every 0.10 m)
-      const yv = c.y0 + 0.04;
-      bar(f.xa, za + H, xEnd, zb + H, yv, 0.05, mat);
-      bar(f.xa, za + 0.06, xEnd, zb + 0.06, yv, 0.04, "steelBrush");
-      const lo = Math.min(f.xa, xEnd);
-      const hi = Math.max(f.xa, xEnd);
-      for (let x = lo; x <= hi + 1e-6; x += GUARD_GAP) {
-        const tz = za + ((x - f.xa) / (xEnd - f.xa)) * (zb - za);
-        const tread = (f.k0 + Math.max(0, Math.min(f.n - 1, Math.floor(((x - f.xa) * f.dir) / T)))) * R;
-        put("steelBrush", box(x - 0.008, tread, yv - 0.008, x + 0.008, tz + H, yv + 0.008));
-      }
-    }
-  }
-  // handrail across the far wall of the landing and newels at the turn
-  const zLand = (N1_P2_FLIGHT1 + 1) * R;
-  put(mat, box(c.x1 - 0.08, zLand + H - 0.02, c.y0 + 0.06, c.x1 - 0.04, zLand + H + 0.02, c.y1 - 0.06));
-  put(mat, box(c.n7 - 0.025, zLand, c.yd - 0.09, c.n7 + 0.025, zLand + H + 0.05, c.yd + 0.09));
-  // mid landing, void-facing edge (common stair): connects the flight rail to the far newel
+  const yA0 = flightY0(c);
+  const yA1 = c.yd - 0.05;
+  const yB0 = c.yd + 0.05;
+  const yB1 = c.y1 + 0.02;
+  const s0 = n1p2Start(c);
+  const topX = n1p2Top(c);
+  const zMid = (N1_P2_FLIGHT1 + 1) * R;
+  const zTop = (N1_P2_FLIGHT1 + N1_P2_FLIGHT2 + 1) * R;
+
+  // flight 1 (lane A, up east): sloped soffit + stone treads, flush with the core on the void side
+  const xs1 = Array.from({ length: N1_P2_FLIGHT1 + 1 }, (_, i) => s0 + i * T);
+  const tops1 = xs1.slice(1).map((_, i) => (i + 1) * R);
+  flightSoffit(put, s0, R, s0 + N1_P2_FLIGHT1 * T, N1_P2_FLIGHT1 * R, yA0, yA1);
+  stoneTreads(put, box, xs1, tops1, yA0, yA1);
+  landingSlab(put, box, c.n7, yA0, c.x1, yB1, zMid, 0.18);
+
+  // flight 2 (lane B, up west onto Piso 2)
+  const xs2 = Array.from({ length: N1_P2_FLIGHT2 + 1 }, (_, i) => c.n7 - i * T);
+  const tops2 = xs2.slice(1).map((_, i) => (N1_P2_FLIGHT1 + 2 + i) * R);
+  flightSoffit(put, c.n7, (N1_P2_FLIGHT1 + 2) * R, topX, zTop, yB0, yB1);
+  stoneTreads(put, box, xs2, tops2, yB0, yB1);
+  // close the last riser against the Piso 2 slab edge (no gap, no overlap past the opening)
+  put("concrete", box(topX - 0.02, zTop - 0.32, yB0, topX + 0.02, zTop, yB1));
+
+  const ye = c.yd - 0.065;
+  const yBeye = c.yd + 0.065;
+  // eye balustrades (full guards) along both flights, including the last treads of flight 2
+  // down to the Piso 2 opening (n1p2Top), not stopping at n0
+  guardRun(put, box, Math.max(s0, c.n0), R, s0 + N1_P2_FLIGHT1 * T, N1_P2_FLIGHT1 * R, ye, mat);
+  guardRun(put, box, c.n7, (N1_P2_FLIGHT1 + 2) * R, topX, zTop, yBeye, mat);
+  newel(put, box, c.n7, zMid, c.yd - 0.09, c.yd + 0.09, mat);
+
+  // outer / wall side
   if (c.id === "core") {
-    const yv = c.y0 + 0.04;
-    put(mat, box(c.n7, zLand + H - 0.02, yv - 0.02, c.x1, zLand + H + 0.02, yv + 0.02));
-    for (let x = c.n7; x <= c.x1 + 1e-6; x += GUARD_GAP)
-      put("steelBrush", box(x - 0.008, zLand, yv - 0.008, x + 0.008, zLand + H, yv + 0.008));
+    const yv = c.y0 + 0.05;
+    guardRun(put, box, s0, R, s0 + N1_P2_FLIGHT1 * T, N1_P2_FLIGHT1 * R, yv, mat);
+    guardRun(put, box, c.n7, zMid, c.x1 - 0.04, zMid, yv, mat);
+  } else {
+    wallRail(put, box, s0, R, s0 + N1_P2_FLIGHT1 * T, N1_P2_FLIGHT1 * R, c.y0 + 0.06, c.y0, mat);
   }
+  wallRail(put, box, c.n7, (N1_P2_FLIGHT1 + 2) * R, topX, zTop, c.y1 - 0.06, c.y1, mat);
+  put(mat, box(c.x1 - 0.08, zMid + GUARD_H - 0.02, c.y0 + 0.05, c.x1 - 0.04, zMid + GUARD_H + 0.02, c.y1 - 0.06));
+
+  // Piso 2 arrival: L-shaped slab opening — full guard along the floor edge next to the
+  // descending flight (lane B from n1p2Top to n0) so nobody falls in (Luisa, 4-dic-2026)
+  const zP2 = zTop;
+  guardRun(put, box, topX, zP2, c.n0, zP2, yB0 + 0.02, mat);
+  newel(put, box, topX, zP2, yB0 - 0.02, yB0 + 0.06, mat);
+  newel(put, box, c.n0, zP2, yB0 - 0.02, yB0 + 0.06, mat);
 }
 
 /** Linear drainage channel with a slotted stainless grate, along x or y. */
