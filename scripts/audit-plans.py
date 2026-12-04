@@ -6,7 +6,7 @@
         "ARQ_EDIFICIO PARQUE 26-06-26-Layout2.pdf" "ARQ_EDIFICIO PARQUE 26-06-26-Layout6.pdf"
 
 Writes src/data/nivel1.audit.json: every measurement the model is checked against
-(scripts/verify.ts) and that src/plaza.ts / src/scene.ts build from. Local metres in the
+(scripts/verify.ts) and that src/plaza.ts / src/scene/ build from. Local metres in the
 frame of nivel1.geometry.json (origin = minimum corner of the Nivel 1 A-MUROS).
 Needs ezdxf and pymupdf. Source files are not committed (public repo).
 """
