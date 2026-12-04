@@ -32,9 +32,12 @@ Para las capturas de verificación (Chrome sin GPU, con SwiftShader):
 ```bash
 npm run build && npx vite preview --port 4178 &
 npm i --no-save playwright-core
-npm run shots                       # docs/verificacion/01–13
-node scripts/shots-sotanos.mjs http://127.0.0.1:4178/ docs/verificacion/sotanos   # S1–S3: aéreas, rampas, interiores
+npm run shots                                            # docs/verificacion/01–05, 07–11
+node scripts/shots-sotanos.mjs http://127.0.0.1:4178/ /tmp/sotanos   # S1–S3: corte, planta, portones, rampas, interiores
+node scripts/shots-vertical.mjs http://127.0.0.1:4178/ /tmp/vertical # escaleras y ascensores
 ```
+
+Qué captura sale de qué script: `docs/verificacion/README.md`.
 
 ### Controles
 
