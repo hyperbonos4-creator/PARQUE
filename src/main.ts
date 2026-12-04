@@ -9,6 +9,7 @@ import { createScene } from "./scene";
 import { texturesReady } from "./textures";
 import { D, W, sampleGround, sideStairZ } from "./site";
 import { FRONT_BARRIERS, FRONT_SOLID_ZONE } from "./front.ts";
+import { LEVELS, LEVEL_BY_ID, PARKING_DOORS, levelCollision, levelGround, nextWalkLevel, rampZ, stallAt, type LevelId } from "./parking.ts";
 
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector<T>(sel);
 const canvas = $<HTMLCanvasElement>("#view");
@@ -22,7 +23,7 @@ renderer.toneMappingExposure = 0.85;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
-const { scene, guides, update, setShadows, reflector } = createScene();
+const { scene, guides, update, setShadows, reflector, levels: levelGroups } = createScene();
 
 // Warm late-afternoon sky (scripts/make-sky.py): background and image-based light, so the
 // glass reflects the pink-lit clouds like the renders.
@@ -68,6 +69,13 @@ const collider = makeCollider({
   doorLeaves: DOORS.flatMap((d) => d.leaves.map((l) => ({ id: d.id, ...l.rect }))),
 });
 
+// Basements S1–S3 (src/parking.ts): one collider per level, entered from the rear street
+// through its opening; N1 keeps the collider above.
+const levelColliders = Object.fromEntries(LEVELS.map((l) => [l.id, makeCollider(levelCollision(l))])) as Record<LevelId, ReturnType<typeof makeCollider>>;
+const ALL_DOORS = [...DOORS, ...PARKING_DOORS];
+const DOOR_LABEL: Record<string, string> = Object.fromEntries(ALL_DOORS.map((d) => [d.id, d.label]));
+const doorsOf = (level: "N1" | LevelId) => (level === "N1" ? DOORS : PARKING_DOORS.filter((d) => d.id.startsWith(level)));
+
 // ------------------------------------------------------------------ presets
 
 type Preset = {
@@ -85,6 +93,12 @@ type Preset = {
   fov?: number;
   /** Vertical lens shift as a share of the frame height (architectural shift lens: straight verticals). */
   shift?: number;
+  /** Menu group ("sotanos" go under their own heading, without number keys). */
+  group?: string;
+  /** Basement cutaway: hide Nivel 1 and the levels above this one. */
+  cut?: LevelId;
+  /** Walk mode starts on this basement level. */
+  level?: LevelId;
 };
 
 const presets: Preset[] = [
@@ -174,7 +188,32 @@ const presets: Preset[] = [
     fov: 55,
     hidden: true,
   },
+  ...LEVELS.map((l): Preset => ({
+    id: `sotano-${l.id}`,
+    label: `${l.label} ${fmtN(l.z)}`,
+    caption: `${l.label} (${fmtN(l.z)}): ${l.stalls.length} parqueaderos de 5,00 × 2,50 m numerados y 2 zonas de motos según el DWG; rampa de ${l.ramp.run.toFixed(2)} m que ${l.ramp.dir} desde la calle posterior (${pct(l.ramp.slopeMid)} en el eje). Vista sin los niveles de encima.`,
+    pos: [W * 0.5 - 13, l.z + 26, -12],
+    target: [W * 0.5, l.z, D * 0.5],
+    cut: l.id,
+    group: "sotanos",
+  })),
+  ...LEVELS.map((l): Preset => ({
+    id: `rampa-${l.id}`,
+    label: `Entrar a ${l.id} a pie`,
+    caption: `Desde la calle posterior por la puerta de ${l.label}: la rampa ${l.ramp.dir} ${pct(Math.abs(l.ramp.slopeMid))} hasta ${fmtN(l.z)}. W para avanzar, Esc vuelve a la órbita.`,
+    pos: [l.street.x, 0, l.street.y],
+    target: [l.street.x, 0, l.street.y - 5],
+    walk: true,
+    group: "sotanos",
+  })),
 ];
+
+function fmtN(z: number) {
+  return `N${z >= 0 ? "+" : "−"}${Math.abs(z).toFixed(2)}`;
+}
+function pct(v: number) {
+  return `${(v * 100).toFixed(1).replace(".", ",")} %`;
+}
 
 const nav = $<HTMLElement>("#presets");
 const hint = $<HTMLElement>("#hint");
@@ -199,9 +238,50 @@ let mode: "orbit" | "walk" = "orbit";
 let active = "parque";
 /** Eye height over the floor in walk mode. */
 const EYE = 1.6;
-const walk = { x: 13.2, y: 13.2, yaw: 0.15, pitch: -0.04, vx: 0, vy: 0, eye: Number.NaN };
+const walk = { x: 13.2, y: 13.2, yaw: 0.15, pitch: -0.04, vx: 0, vy: 0, eye: Number.NaN, level: "N1" as "N1" | LevelId };
+/** Floor under the walker on its current level (N1 height field, or the basement and its ramp). */
+const groundAt = (x: number, y: number) => (walk.level === "N1" ? sampleGround(x, y) : levelGround(LEVEL_BY_ID[walk.level], x, y));
+const activeCollider = () => (walk.level === "N1" ? collider : levelColliders[walk.level]);
+/** Cross the street face of a garage opening: N1 (street) <-> the basement behind it. */
+function updateWalkLevel() {
+  walk.level = nextWalkLevel(walk.level, walk.x, walk.y, sampleGround(walk.x, D + 0.1) < -0.3);
+}
 
+// ------------------------------------------------------------------ basement cutaways
+const levelNames = Object.keys(levelGroups);
+let cut: LevelId | null = null;
+/** A plan-like top view hook is active (no shadows, ceiling fixtures hidden). */
+let topActive = false;
+const savedVisible = new Map<THREE.Object3D, boolean>();
+function setCut(level: LevelId | null) {
+  if (level === cut) return;
+  const world = scene.children.find((c) => c.name === "world");
+  if (!world) return;
+  // restore what the previous cutaway hid, then hide Nivel 1 and the levels above `level`
+  for (const [o, v] of savedVisible) o.visible = v;
+  savedVisible.clear();
+  cut = level;
+  if (!level) return;
+  const idx = LEVELS.findIndex((l) => l.id === level);
+  for (const c of world.children) {
+    if (c instanceof THREE.Light) continue;
+    const lvl = levelNames.find((n) => c === levelGroups[n]);
+    const show = lvl !== undefined && lvl !== "S1c" && LEVELS.findIndex((l) => l.id === lvl) >= idx;
+    if (!show) {
+      savedVisible.set(c, c.visible);
+      c.visible = false;
+    } else c.visible = true;
+  }
+}
+
+/** Exact ortho bounds of the top-view hook (kept through resizes), else the plan fit below. */
+let orthoBounds: [number, number, number, number] | null = null;
 function fitOrtho() {
+  if (orthoBounds && topActive) {
+    [ortho.left, ortho.right, ortho.top, ortho.bottom] = orthoBounds;
+    ortho.updateProjectionMatrix();
+    return;
+  }
   const aspect = window.innerWidth / window.innerHeight;
   const halfH = Math.max(27, 21 / aspect);
   const halfW = halfH * aspect;
@@ -307,12 +387,14 @@ function showCaption(p: Preset) {
 
 function setRoofVisible(on: boolean) {
   const roofs = (scene.userData.roofs ?? []) as THREE.Object3D[];
-  for (const roof of roofs) roof.visible = on;
+  for (const roof of roofs) roof.visible = on && !cut;
 }
 
 function applyPreset(p: Preset, opts: { caption?: boolean } = {}) {
   active = p.id;
-  nav?.querySelectorAll<HTMLButtonElement>("button").forEach((b) => setPressed(b, b.dataset.id === p.id));
+  restoreTop();
+  setCut(p.cut ?? null);
+  for (const n of [nav, $<HTMLElement>("#presetsSotanos")]) n?.querySelectorAll<HTMLButtonElement>("button").forEach((b) => setPressed(b, b.dataset.id === p.id));
   guides.visible = Boolean(p.levels);
   if (levelsChk) levelsChk.checked = guides.visible;
   setRoofVisible(!p.plan && (roofChk?.checked ?? true));
@@ -345,6 +427,7 @@ function applyPreset(p: Preset, opts: { caption?: boolean } = {}) {
   if (p.walk) {
     walk.x = p.pos[0];
     walk.y = p.pos[2];
+    walk.level = p.level ?? "N1";
     walk.vx = walk.vy = 0;
     walk.eye = Number.NaN;
     const dx = p.target[0] - p.pos[0];
@@ -357,8 +440,23 @@ function applyPreset(p: Preset, opts: { caption?: boolean } = {}) {
   }
 }
 
+const navSot = $<HTMLElement>("#presetsSotanos");
 presets.forEach((p, i) => {
   if (p.hidden) return;
+  if (p.group === "sotanos") {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "btn";
+    b.textContent = p.label;
+    b.dataset.id = p.id;
+    b.setAttribute("aria-pressed", "false");
+    b.addEventListener("click", () => {
+      applyPreset(p);
+      document.body.classList.remove("menu-open");
+    });
+    (navSot ?? nav)?.appendChild(b);
+    return;
+  }
   const b = document.createElement("button");
   b.type = "button";
   b.className = "btn";
@@ -382,7 +480,8 @@ function enterWalk() {
   const x = persp.position.x;
   const y = -persp.position.z;
   const inside = x > -18 && x < W + 14 && y > -22 && y < D + 16 && !geom.rooms.some((r) => pointInRing(x, y, r.polygon));
-  if (inside && persp.position.y < 6) {
+  if (inside && persp.position.y < 6 && !cut) {
+    walk.level = "N1";
     walk.x = x;
     walk.y = y;
     walk.vx = walk.vy = 0;
@@ -659,6 +758,7 @@ function updateTags() {
 const mini = $<HTMLCanvasElement>("#mini");
 const miniBase = document.createElement("canvas");
 const MINI = { pad: 14, sx: 0, ox: 0, oy: 0 };
+let miniLevel: "N1" | LevelId = "N1";
 function drawMiniBase() {
   if (!mini) return;
   miniBase.width = mini.width;
@@ -671,6 +771,35 @@ function drawMiniBase() {
   MINI.oy = mini.height - MINI.pad - 3 * sx;
   const P = (x: number, y: number): [number, number] => [MINI.ox + x * sx, MINI.oy - y * sx];
   g.clearRect(0, 0, mini.width, mini.height);
+  if (miniLevel !== "N1") {
+    // basement: stalls, walls and columns of the level
+    const l = LEVEL_BY_ID[miniLevel];
+    g.strokeStyle = "rgba(255,255,255,0.55)";
+    g.lineWidth = 1;
+    for (const s of l.stalls) {
+      const [x0, y0] = P(s.rect[0], s.rect[3]);
+      const [x1, y1] = P(s.rect[2], s.rect[1]);
+      g.strokeRect(x0, y0, x1 - x0, y1 - y0);
+    }
+    g.fillStyle = "#e8e2d6";
+    for (const ring of [...l.walls, ...l.columns.map((c) => [[c[0], c[1]], [c[2], c[1]], [c[2], c[3]], [c[0], c[3]]])]) {
+      g.beginPath();
+      ring.forEach((p, i) => (i ? g.lineTo(...P(p[0], p[1])) : g.moveTo(...P(p[0], p[1]))));
+      g.closePath();
+      g.fill();
+    }
+    g.fillStyle = "#f2c200";
+    const r = l.ramp;
+    const [rx0, ry0] = P(r.x0, r.y1);
+    const [rx1, ry1] = P(r.x1, r.y0);
+    g.fillRect(rx0, ry0, rx1 - rx0, ry1 - ry0);
+    g.fillStyle = "#9aa3ad";
+    g.font = "600 9px system-ui, sans-serif";
+    g.textAlign = "center";
+    g.fillText(`${l.label.toUpperCase()} ${fmtN(l.z)}`, mini.width / 2, mini.height - 3);
+    g.fillText("CALLE POSTERIOR", mini.width / 2, 10);
+    return;
+  }
   g.fillStyle = "rgba(242,197,143,0.12)";
   for (const r of geom.rooms) {
     g.beginPath();
@@ -724,7 +853,22 @@ function drawMini() {
   g.restore();
 }
 
-function whereAmI(x: number, y: number) {
+function whereAmI(x: number, y: number): [string, string] {
+  if (walk.level !== "N1") {
+    const l = LEVEL_BY_ID[walk.level];
+    const rz = rampZ(l, x, y);
+    if (rz !== null && y < D) {
+      const run = l.ramp.run;
+      const st = levelGround(l, x, l.ramp.y1);
+      const slope = (l.z - st) / run;
+      return [`${l.label} · rampa`, `${fmtN(rz)} · ${slope > 0 ? "sube" : "baja"} hacia el sótano ${pct(Math.abs(slope))}`];
+    }
+    if (y >= D) return ["Puerta del sótano", `${l.label} · ${fmtN(levelGround(l, x, y))}`];
+    const s = stallAt(l, x, y);
+    if (s) return [`${l.label} · parqueadero ${s.n}`, fmtN(l.z)];
+    if (l.motos.some((m) => Math.hypot(m[0] - x, m[1] - y) < 2.5)) return [`${l.label} · motos`, fmtN(l.z)];
+    return [l.label, `${fmtN(l.z)} · ${l.stalls.length} parqueaderos`];
+  }
   for (const r of geom.rooms) if (pointInRing(x, y, r.polygon)) return [`Local ${r.id}`, "N+0.00"];
   const [px] = geom.landmarks.plazoleta;
   if (Math.abs(x - px) < 6 && y > 17.8 && y < 27.6) return ["Plazuela", "N+0.00 · fuente"];
@@ -743,9 +887,19 @@ function whereAmI(x: number, y: number) {
 // ------------------------------------------------------------------ loop
 
 const clock = new THREE.Clock();
+// Even LED light of the basements (the battens are emissive only): a neutral fill switched on
+// while walking a basement or in a cutaway.
+const basementFill = new THREE.HemisphereLight(0xf4f6ff, 0xb9bcc0, 0);
+scene.add(basementFill);
+// the warm sky/ground fill of the exterior is dimmed down there (no brown ceilings)
+const outdoorHemi: THREE.HemisphereLight[] = [];
+scene.traverse((o) => {
+  if (o instanceof THREE.HemisphereLight && o !== basementFill) outdoorHemi.push(o);
+});
+const outdoorHemiI = outdoorHemi.map((h) => h.intensity);
 // One door system (doors.ts): everything starts closed; E opens/closes the door you look at or
 // the nearest one within 2 m; a swing takes 0.6 s.
-const doorState = new DoorState();
+const doorState = new DoorState(ALL_DOORS);
 const doorMeshes: THREE.Mesh[] = [];
 scene.traverse((o) => {
   if ((o as THREE.Mesh).isMesh && o.userData.doorId) doorMeshes.push(o as THREE.Mesh);
@@ -763,7 +917,10 @@ function findDoor(): string | null {
   doorRay.setFromCamera(new THREE.Vector2(0, 0), persp);
   const hit = doorRay.intersectObjects(doorMeshes, false)[0];
   if (hit) aimed = { id: hit.object.userData.doorId as string, px: hit.point.x, py: -hit.point.z, dist: hit.distance };
-  return pickDoor(ex, ey, aimed, (a, b, c, d) => collider.lineClear(a, b, c, d));
+  const defs = doorsOf(walk.level);
+  if (aimed && !defs.some((d) => d.id === aimed!.id)) aimed = null;
+  const col = activeCollider();
+  return pickDoor(ex, ey, aimed, (a, b, c, d) => col.lineClear(a, b, c, d), defs);
 }
 function doorAction() {
   const id = findDoor();
@@ -780,10 +937,32 @@ const fpsEl = $<HTMLElement>("#fps");
 applyQuality();
 applyPreset(presets[0], { caption: false });
 
+/** One step of the walk physics: input forward/strafe in -1..1, collisions, basement level switch. */
+function walkStep(dt: number, f: number, s: number, run = false) {
+  const speed = (run ? 6.5 : 3.2) * dt;
+  const sin = Math.sin(walk.yaw);
+  const cos = Math.cos(walk.yaw);
+  const mx = sin * f + cos * s;
+  const my = cos * f - sin * s;
+  const len = Math.hypot(mx, my);
+  // Ease the velocity towards the input (about 0.15 s to full speed / to a stop).
+  const k = len > 0.01 ? (Math.min(1, len) / len) * speed : 0;
+  const ease = 1 - Math.exp(-dt * 14);
+  walk.vx += (mx * k - walk.vx) * ease;
+  walk.vy += (my * k - walk.vy) * ease;
+  if (Math.hypot(walk.vx, walk.vy) > 1e-4) {
+    const next = activeCollider().move(walk.x, walk.y, walk.vx, walk.vy, (x, y) => groundAt(x, y) + 0.4);
+    walk.x = Math.max(-20, Math.min(W + 16, next.x));
+    walk.y = Math.max(-24, Math.min(D + 18, next.y));
+    updateWalkLevel();
+  }
+}
+
 function tick() {
   const dt = Math.min(0.05, clock.getDelta());
   doorState.update(dt);
   collider.setOpen(doorState.openIds());
+  for (const c of Object.values(levelColliders)) c.setOpen(doorState.openIds());
   update(clock.elapsedTime, doorState.amounts());
   {
     const id = findDoor();
@@ -791,15 +970,12 @@ function tick() {
       pickedDoor = id;
       if (doorHintEl) {
         doorHintEl.hidden = !id;
-        if (id) doorHintEl.innerHTML = `<kbd>E</kbd> — abrir/cerrar<span>${DOOR_BY_ID[id].label}</span>`;
+        if (id) doorHintEl.innerHTML = `<kbd>E</kbd> — abrir/cerrar<span>${DOOR_LABEL[id] ?? DOOR_BY_ID[id]?.label ?? id}</span>`;
       }
     }
   }
   if (mode === "walk") {
     const run = keys.has("ShiftLeft") || keys.has("ShiftRight");
-    const speed = (run ? 6.5 : 3.2) * dt;
-    const sin = Math.sin(walk.yaw);
-    const cos = Math.cos(walk.yaw);
     let f = 0;
     let s = 0;
     if (keys.has("KeyW") || keys.has("ArrowUp")) f += 1;
@@ -810,21 +986,9 @@ function tick() {
     if (keys.has("ArrowRight")) walk.yaw += 1.8 * dt;
     f -= joy.y;
     s += joy.x;
-    const mx = sin * f + cos * s;
-    const my = cos * f - sin * s;
-    const len = Math.hypot(mx, my);
-    // Ease the velocity towards the input (about 0.15 s to full speed / to a stop).
-    const k = len > 0.01 ? (Math.min(1, len) / len) * speed : 0;
-    const ease = 1 - Math.exp(-dt * 14);
-    walk.vx += (mx * k - walk.vx) * ease;
-    walk.vy += (my * k - walk.vy) * ease;
-    if (Math.hypot(walk.vx, walk.vy) > 1e-4) {
-      const next = collider.move(walk.x, walk.y, walk.vx, walk.vy, (x, y) => sampleGround(x, y) + 0.4);
-      walk.x = Math.max(-20, Math.min(W + 16, next.x));
-      walk.y = Math.max(-24, Math.min(D + 18, next.y));
-    }
+    walkStep(dt, f, s, run);
     // Eye at 1.60 m over the floor, eased over steps and curbs.
-    const target = sampleGround(walk.x, walk.y) + EYE;
+    const target = groundAt(walk.x, walk.y) + EYE;
     walk.eye = Number.isFinite(walk.eye) ? walk.eye + (target - walk.eye) * (1 - Math.exp(-dt * 10)) : target;
     const eye = walk.eye;
     persp.position.set(walk.x, eye, -walk.y);
@@ -839,7 +1003,22 @@ function tick() {
   }
   updateTags();
   // Polished-porcelain reflection: perspective views only, off in fast quality and safe modes.
-  reflector.visible = camera === persp && quality !== "fast" && safeLevel < 2 && !noReflection;
+  // (not from the basements or in the cutaways: the plazuela floor is not in view there)
+  reflector.visible = camera === persp && quality !== "fast" && safeLevel < 2 && !noReflection && !cut && !(mode === "walk" && walk.level !== "N1");
+  const below = (mode === "walk" && walk.level !== "N1") || Boolean(cut);
+  // Performance: the basements are only drawn (and cast shadows) when they can be seen: in a
+  // cutaway, walking in them, or with the camera over the rear street / below N+0.00.
+  if (!cut) {
+    const camY = -persp.position.z;
+    const seen = camera === persp && (below || camY > D - 2 || persp.position.y < -0.3);
+    for (const g of Object.values(levelGroups)) g.visible = seen;
+  }
+  basementFill.intensity = below ? 0.75 : 0;
+  outdoorHemi.forEach((h, i) => (h.intensity = below ? outdoorHemiI[i] * 0.25 : outdoorHemiI[i]));
+  if (mode === "walk" && miniLevel !== walk.level) {
+    miniLevel = walk.level;
+    drawMiniBase();
+  }
   renderer.render(scene, camera);
 
   frames++;
@@ -859,8 +1038,95 @@ function tick() {
   requestAnimationFrame(tick);
 }
 
+/** Back to the perspective camera with everything visible (after a cutaway / top view hook). */
+function resetView() {
+  setCut(null);
+  camera = persp;
+  scene.fog = new THREE.Fog("#e2cfc4", 90, 230);
+  restoreTop();
+}
+function restoreTop() {
+  if (!topActive) return;
+  topActive = false;
+  scene.traverse((o) => {
+    if (o.userData.topHidden) {
+      o.visible = true;
+      delete o.userData.topHidden;
+    }
+  });
+  applyQuality();
+}
+
 // Hooks for the headless screenshot script (scripts/shots.mjs).
 (window as unknown as { __parque: unknown }).__parque = {
+  /** Walk physics without rendering: `seconds` of input (forward f, strafe s) at 20 steps/s. */
+  simulate: (f: number, s: number, seconds: number, yaw?: number) => {
+    if (yaw !== undefined) walk.yaw = yaw;
+    const track: Array<[number, number, string, number]> = [];
+    for (let t = 0; t < seconds; t += 0.05) {
+      walkStep(0.05, f, s);
+      track.push([walk.x, walk.y, walk.level, groundAt(walk.x, walk.y)]);
+    }
+    walk.vx = walk.vy = 0;
+    walk.eye = Number.NaN;
+    return { x: walk.x, y: walk.y, level: walk.level, ground: groundAt(walk.x, walk.y), track };
+  },
+  /** Visible surfaces hit by a vertical ray at plan (x, y): [mesh name or parent name, height]. */
+  probe: (x: number, y: number) => {
+    const ray = new THREE.Raycaster(new THREE.Vector3(x, 30, -y), new THREE.Vector3(0, -1, 0));
+    return ray
+      .intersectObject(scene, true)
+      .filter((h) => {
+        for (let o: THREE.Object3D | null = h.object; o; o = o.parent) if (!o.visible) return false;
+        return true;
+      })
+      .map((h) => [h.object.name || h.object.parent?.name || "?", +h.point.y.toFixed(3)]);
+  },
+  /** Basement level of the walk ("N1" on the ground level / street). */
+  level: () => walk.level,
+  /** Walk on a basement level (or "N1"). */
+  walkLevel: (level: "N1" | LevelId, x: number, y: number, yaw: number, pitch = -0.05) => {
+    resetView();
+    walk.level = level;
+    walk.x = x;
+    walk.y = y;
+    walk.vx = walk.vy = 0;
+    walk.eye = Number.NaN;
+    walk.yaw = yaw;
+    walk.pitch = pitch;
+    setMode("walk");
+  },
+  /** Exact top view of a basement (or null = everything) for the plan overlays: ortho camera over [x0..x1] x [y0..y1]. */
+  topView: (level: LevelId | null, x0: number, y0: number, x1: number, y1: number, shadows = false) => {
+    setMode("orbit");
+    setCut(level);
+    // plan-like: no sun shadows, no ceiling fixtures or door housings over the floor
+    topActive = true;
+    renderer.shadowMap.enabled = shadows;
+    setShadows(shadows);
+    scene.traverse((o) => {
+      if (/@(led|door):/.test(o.name)) {
+        o.userData.topHidden = true;
+        o.visible = false;
+      }
+    });
+    orbit.enabled = false;
+    camera = ortho;
+    const cx = (x0 + x1) / 2;
+    const cy = (y0 + y1) / 2;
+    ortho.position.set(cx, 60, -cy);
+    ortho.up.set(0, 0, -1);
+    ortho.lookAt(cx, -20, -cy);
+    orthoBounds = [-(x1 - x0) / 2, (x1 - x0) / 2, (y1 - y0) / 2, -(y1 - y0) / 2];
+    [ortho.left, ortho.right, ortho.top, ortho.bottom] = orthoBounds;
+    ortho.near = 0.1;
+    ortho.far = 200;
+    ortho.updateProjectionMatrix();
+    scene.fog = null;
+    const labels = scene.getObjectByName("labels");
+    if (labels) labels.visible = false;
+  },
+  cut: (level: LevelId | null) => setCut(level),
   reflector,
   preset: (id: string) => {
     const p = presets.find((q) => q.id === id);
@@ -868,6 +1134,8 @@ function tick() {
     return Boolean(p);
   },
   walkTo: (x: number, y: number, yaw: number, pitch = -0.05) => {
+    resetView();
+    walk.level = "N1";
     walk.x = x;
     walk.y = y;
     walk.vx = walk.vy = 0;
@@ -880,6 +1148,7 @@ function tick() {
   guides: (on: boolean) => (guides.visible = on),
   // Free camera for the render comparisons: plan coordinates (x, height, plan y).
   cam: (px: number, ph: number, py: number, tx: number, th: number, ty: number, fov = 48) => {
+    resetView();
     setMode("orbit");
     camera = persp;
     persp.fov = fov;

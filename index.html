@@ -32,6 +32,8 @@
       <button type="button" id="walk" class="btn w fpb" aria-pressed="false">Recorrer a pie</button>
       <h2>Vistas</h2>
       <div id="presets" class="btns" role="group" aria-label="Vistas predefinidas"></div>
+      <h2>Sótanos</h2>
+      <div id="presetsSotanos" class="btns" role="group" aria-label="Sótanos: vista de cada nivel y recorrido desde la calle posterior"></div>
       <h2>Modo</h2>
       <div class="btns" role="group" aria-label="Modo de cámara">
         <button type="button" id="orbit" class="btn on" aria-pressed="true">Órbita</button>
@@ -77,7 +79,7 @@
         <span><b style="background:#8f593d"></b>Ladrillo tolete</span>
         <span><b style="background:#ffd27a;box-shadow:0 0 8px #ffb547"></b>Local</span>
       </div>
-      <div class="disc">Modelo informativo basado en el DWG y las láminas AR_02 y AR_06 (26-06-26). No apto para construcción. Pisos 2 a 7 y sótanos no se modelan en esta fase.</div>
+      <div class="disc">Modelo informativo basado en el DWG y las láminas AR_02 y AR_06 (26-06-26). No apto para construcción. Sótanos S1–S3 del DWG (parqueaderos y rampas); pisos 2 a 7 no se modelan en esta fase.</div>
       <button type="button" id="infoBtn" class="btn" aria-haspopup="dialog" aria-controls="approx">≈ Qué es aproximado</button>
     </footer>
 
@@ -98,10 +100,12 @@
           <li><b>Puertas de los locales:</b> el DWG y el SketchUp dibujan las fachadas de vidrio sin puertas. Se modeló una hoja de vidrio provisional de 0,90 m en cada local (marco de aluminio oscuro, manija, al travesaño de la vitrina), marcada como <i>propuesta, no está en el plano</i> (ver <i>docs/auditoria-planos.md</i> §7). Los locales siguen vacíos por dentro, como en el render. <b>Todas las puertas del edificio (25) usan el mismo sistema:</b> arrancan cerradas, <b>E</b> abre o cierra la que apuntas (o la más cercana a menos de 2 m), giro de 0,6 s, y cerradas bloquean el paso.</li>
           <li><b>Plazoleta, baños, escaleras y ascensores:</b> fuente, 7 mesas, 24 sillas, jardineras, bancas y deck del bloque X-253; aparatos sanitarios, mesón y ejes de lavamanos; dos escaleras en U con puertas de acero de emergencia (letrero «SALIDA DE EMERGENCIA»); dos shuts de basura junto a los lavamanos (definidos por el cliente el 3-dic-2026 sobre los ductos de 0,70 m del DWG); cuarto técnico junto a los baños con puerta doble de acero, letrero «CUARTO TÉCNICO» y racks de red (decisión del cliente, 3-dic-2026); puertas de ascensor en la cara norte. Auditoría en <i>docs/auditoria-planos.md</i>.</li>
           <li><b>Frente al parque (terreno real):</b> el andén baja 1,00 m en 16,22 m de P-0 (N+0.00, a la derecha) a P-1 (N−1.00, a la izquierda), con dos escalones hacia la calle y un zócalo de revoque bajo las vitrinas. El ingreso salva el hueco de 0,57 m (jamba izquierda) y 0,44 m (derecha) con una rampa que está toda dentro del arco, en el mismo porcelanato del piso, de 1,75 m hasta la puerta del DWG (pendiente real 32,6 % / 25,1 %; la cota 16,25 % del tooltip no se aplicó); no cumple la NTC 4143 (ver <i>docs/auditoria-planos.md</i> §12). En recorrido se sube suave por los escalones y la rampa hasta N+0.00.</li>
-          <li><b>Calle posterior:</b> tres sótanos y tres puertas vehiculares del plano vigente (S3 N−9.00, S2 N−6.00, S1 N−3.00 con rampa); perfil por los tres umbrales. Los renders son anteriores y muestran menos accesos.</li>
+          <li><b>Calle posterior:</b> tres sótanos y tres puertas vehiculares del plano vigente (S3 N−9.00, S2 N−6.00, S1 N−3.00); perfil por los tres umbrales. Los renders son anteriores y muestran menos accesos.</li>
+          <li><b>Sótanos S1, S2 y S3:</b> de las plantas S1/S2/S3 del DWG (capas A-MUROS, MUROS, PS-ARQ-MUROS, 30_COLUMNA, bloque «Parqueaderos», X-253, PS-ARQ-PISO01), registradas sobre las láminas con error &lt; 1 cm: muros y columnas exactos, 24 parqueaderos de 5,00 × 2,50 m numerados por nivel (72 en total), 2 zonas de motos, flechas, núcleos de escaleras y ascensores, puertas de acero (mismo sistema de puertas, E) y la rampa de cada puerta de 4,50 m de largo entre la calle (perfil real) y el piso del nivel: S1 y S2 suben desde la calle, S3 baja. Cotas N−3.00 / N−6.00 / N−9.00 del corte AR_07. Menú <i>Sótanos</i>: vista de cada nivel y «Entrar a pie» desde la calle.</li>
         </ul>
         <h3>Aproximado</h3>
         <ul>
+          <li><b>Sótanos:</b> acabados propuestos (concreto pulido, muros pintados, franjas amarillo/negro en las columnas, líneas blancas, luminarias LED lineales; el plano no los especifica). La superficie de cada rampa se interpola entre el perfil de la calle y el piso del nivel (el DWG solo da su planta). Cortinas enrollables abiertas; el paño del cuarto técnico de S2 no tiene puerta en el DWG.</li>
           <li><b>Decisiones de diseño tomadas de las fotos</b> (la arquitecta no tiene más especificación; ver <i>docs/materiales.json</i>):
             <ul>
               <li>Ladrillo: tolete prensado a soga, terracota-pardo parejo, junta fina; anillos de arco y jambas a sardinel radial; faja de ladrillo bajo el borde de cada losa (no un antepecho macizo).</li>

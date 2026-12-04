@@ -13,8 +13,11 @@
 - **Acabados comerciales (Andrea, 3-dic-2026).** Piso de porcelanato pulido con reflejo, mobiliario bistró de ratán y nogal, bancas-jardinera de concreto y roble, jardineras con plantas finas, sombrillas. Ver `docs/auditoria-planos.md` §10 y `docs/materiales.json`.
 - **Ajustes del cliente (3-dic-2026, segunda ronda).** Pasaje vacío; muros solo del DWG (sin zócalos ni muretes); las 25 puertas con un solo sistema (cerradas, E abre/cierra); puertas y cabinas de baño finas; plantas delicadas en las jardineras. Ver `docs/auditoria-planos.md` §11.
 - **Terreno real del frente (arquitecta, 3-dic-2026).** Andén en pendiente P-0 N+0.00 → P-1 N−1.00 (16,22 m), 2 escalones, zócalo en revoque, rampa de ingreso toda dentro del arco, 1,75 m hasta la puerta del DWG, pendientes reales 32,6 % / 25,1 %, porcelanato del piso y recorrido a pie sin saltos. Ver `docs/auditoria-planos.md` §12.
+- **Sótanos S1–S3 (pt41u, 3-dic-2026).** Losas, muros y columnas del DWG (≤ 0,1 cm), 24 parqueaderos numerados por nivel (72) y 2 zonas de motos, escaleras, ascensores, puertas de acero, rampas de 4,50 m desde la calle posterior (S1 y S2 suben, S3 baja), cortinas abiertas, iluminación LED; menú «Sótanos» y recorrido a pie desde la calle con colisiones. Ver `docs/auditoria-planos.md` §14.
 
 ## Abierto
+- **Rampas de los sótanos:** pendientes de 22–26 % en la jamba baja y hasta 38,9 % en S3 (calle alabeada a lo ancho de cada puerta); altura libre de 1,63 m (S2) y 1,78 m (cajones 23–24 de S3) bajo la rampa del nivel de arriba; AR_07 acota 1,02 m bajo S2 contra 1,00 de Andrea. Confirmar con PLANEX (§14).
+- Sótanos: puerta del cuarto técnico de S2 (no hay bloque), acabados y demarcación reales, luminarias; escalera lateral: el DWG la proyecta 14 cm más al poniente que el video t40 (descanso al pie 1,22 vs 1,08 m).
 - **Cota 16,25 % del tooltip** vs pendiente real 32,6 % / 25,1 % en 1,75 m (puerta del DWG). Confirmar con la arquitecta qué midió.
 - **Rampa del ingreso vs NTC 4143:** la rampa construida (32,6 % en 1,75 m) no cumple (máx. 10 % adecuado / 12 % básico para 1,5–3 m); decidir con PLANEX alargar, partir con descanso o cambiar el perfil del andén. Sin pasamanos en el modelo de la arquitecta. Ver §12.
 - Posición exacta de P-0/P-1 (16,22 m del SKP vs 16,02 m de la fachada del DWG) y terreno a la izquierda de P-1 (aquí plano en N−1.00).
@@ -45,7 +48,7 @@ Ver `docs/auditoria-planos.md`.
   a piso, losa 0.20). Grupos «piso 2» (N2–N4), «piso 2#1» (N5) y «piso 2#2» (N6–N7): variantes de
   la planta tipo. Hay copias en planta de los pisos 1, 2, 3, 5 y 6 a un lado del modelo.
 - Sin sótanos ni parqueaderos en 3D: el acceso nuevo a parqueaderos del video **no** está en el
-  archivo. Hay que pedir a PLANEX el archivo que lo tenga.
+  archivo. Hay que pedir a PLANEX el archivo que lo tenga. (Los sótanos del visor salen del DWG, §14.)
 - Sin materiales en las caras (todo blanco); las 4 texturas que trae son de la biblioteca estándar
   de SketchUp, no de la arquitecta (extraídas en /workspace/parque-skp/texturas, fuera del repo).
 - Componentes 2D/3D de ambientación: camas, sillas (CHAIR7, stoel15), carros (NEW BEETLE),

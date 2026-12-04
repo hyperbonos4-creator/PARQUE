@@ -11,6 +11,8 @@ import { BLOCK_LEAF, DOORS, LEAF_TO_DOOR, type DoorLeaf } from "./doors.ts";
 import { ANDEN_X0, ANDEN_X1, ANDEN_Y, ENTRY, DOOR_SHIFT, FACADE_X1, FLOOR_MATERIAL, P0, P1, RAMP, RAMP_MATERIAL, RECESS_WALL_INTO, RECESS_WALL_Y1, SIDEWALK_PTS, STEP_RISER, STREET_DROP, STREET_Y, rampSlopeAt, rampVertices, rampVisualZ, rampZ, recessWallBottom, sidewalkZ } from "./front.ts";
 import { GARDEN_MATERIAL_NAMES, benchStrip, gardenBed, gardenMaterials, jasmineHang, setSwayTime } from "./garden.ts";
 import { makePBR, makeTextures, type PBR, type PBRSet, type TexSet } from "./textures";
+import { buildParking, PARK_HINGES, PARK_LEVEL_GROUPS, PARK_SHADOWLESS, PARK_TILE, parkingMaterials } from "./parkingScene.ts";
+import { PARKING_LEAF_TO_DOOR } from "./parking.ts";
 
 const SLAB = geom.levels.slab;
 const SOFFIT = geom.levels.soffit;
@@ -41,6 +43,8 @@ export interface ParqueScene {
   setShadows: (on: boolean) => void;
   /** Planar reflection overlay of the porcelain floor (main.ts toggles/resizes it). */
   reflector: Reflector;
+  /** Basement groups (S1, S2, S3 and S1c = underside of the N1 plate), for cutaways. */
+  levels: Record<string, THREE.Group>;
 }
 
 type Put = (n: string, g: THREE.BufferGeometry) => void;
@@ -71,14 +75,16 @@ const TILE: Record<string, number | [number, number]> = {
   wood: 1.2,
   shutter: 2.2,
   grass: 5,
+  ...PARK_TILE,
 };
 
-const SHADOWLESS = new Set(["ceramic", "mirror", "wash", "halo", "plaza", "borde", "grate", "glass", "foliage", "foliageFlower", "frond", "water", "leaf", "leaf2", "grass", "paver", "adoquin", "asphalt", "lineWhite", "andenTile", "glow", "sign", "ledGreen", "ledAmber", "sage", ...GARDEN_MATERIAL_NAMES, "stem"]);
+const SHADOWLESS = new Set(["ceramic", "mirror", "wash", "halo", "plaza", "borde", "grate", "glass", "foliage", "foliageFlower", "frond", "water", "leaf", "leaf2", "grass", "paver", "adoquin", "asphalt", "lineWhite", "andenTile", "glow", "sign", "ledGreen", "ledAmber", "sage", ...GARDEN_MATERIAL_NAMES, "stem", ...PARK_SHADOWLESS]);
 
 export function createScene(): ParqueScene {
   pending.length = 0;
   const tex = makeTextures();
-  const mats = materials(tex, makePBR());
+  const pbrSet = makePBR();
+  const mats = { ...materials(tex, pbrSet), ...parkingMaterials(pbrSet.concreto) };
   const bucket: Bucket = new Map();
   const put: Put = (name, geo) => {
     const list = bucket.get(name);
@@ -98,22 +104,35 @@ export function createScene(): ParqueScene {
   buildPlazuela(put);
   pending.push(...platesForRooms());
   buildTerrain(put);
+  // Sótanos S1–S3 (src/parkingScene.ts): one group per level, see ParqueScene.levels.
+  const parkPending: Array<[string, THREE.Object3D]> = [];
+  buildParking(put, { box, fireLeaf, techLeaf, exitSign, techSign }, { x0: ENTRY.x0, x1: ENTRY.x1, y1: RAMP.y1, bottom: RAMP_FILL_BOTTOM }, parkPending);
+  const levels: Record<string, THREE.Group> = {};
+  for (const id of PARK_LEVEL_GROUPS) {
+    const g = new THREE.Group();
+    g.name = `level-${id}`;
+    levels[id] = g;
+  }
+  for (const [id, obj] of parkPending) levels[id].add(obj);
 
   const roofs: THREE.Mesh[] = [];
   const leaves: THREE.Mesh[] = [];
   const casters: THREE.Mesh[] = [];
   for (const [name, geos] of bucket) {
-    const [part, matName] = name.includes(":") ? name.split(":") : [name, name];
+    const [part0, matName] = name.includes(":") ? name.split(":") : [name, name];
+    const at = part0.indexOf("@");
+    const level = at > 0 ? part0.slice(0, at) : null;
+    const part = at > 0 ? part0.slice(at + 1) : part0;
     const cleaned = geos.map((g) => sanitize(g, TILE[matName] ?? 0));
     const merged = cleaned.length === 1 ? cleaned[0] : mergeGeometries(cleaned, false);
     const mesh = new THREE.Mesh(merged ?? cleaned[0], mats[matName]);
     mesh.name = name;
-    const hinge = DOOR_HINGES[part];
+    const hinge = level ? PARK_HINGES[part] : DOOR_HINGES[part];
     if (hinge) {
-      mesh.position.set(hinge[0], 0, hinge[1]);
+      mesh.position.set(hinge[0], level ? (hinge[5] ?? 0) : 0, hinge[1]);
       mesh.userData.leafSign = hinge[2];
       mesh.userData.baseYaw = hinge[4] ?? 0;
-      mesh.userData.doorId = LEAF_TO_DOOR[part];
+      mesh.userData.doorId = level ? PARKING_LEAF_TO_DOOR[part] : LEAF_TO_DOOR[part];
       leaves.push(mesh);
     }
     mesh.castShadow = !SHADOWLESS.has(matName);
@@ -123,9 +142,11 @@ export function createScene(): ParqueScene {
       mesh.userData.roof = true;
       roofs.push(mesh);
     }
-    scene.add(mesh);
-    if (!merged) for (const extra of cleaned.slice(1)) scene.add(new THREE.Mesh(extra, mats[matName]));
+    const parent = level ? levels[level] : scene;
+    parent.add(mesh);
+    if (!merged) for (const extra of cleaned.slice(1)) parent.add(new THREE.Mesh(extra, mats[matName]));
   }
+  for (const id of PARK_LEVEL_GROUPS) scene.add(levels[id]);
   scene.userData.roofs = roofs;
   for (const obj of pending) scene.add(obj);
 
@@ -170,6 +191,7 @@ export function createScene(): ParqueScene {
     scene,
     guides,
     reflector,
+    levels,
     setShadows(on: boolean) {
       sun.castShadow = on;
       for (const m of casters) m.castShadow = on;
@@ -1310,10 +1332,10 @@ function buildStructure(put: Put) {
     // the level: up into S1 and S2 (street 1.15 / 1.00 m below), down into S3 (street 1.06 m above).
     const zLow = Math.min(g.sill, streetZ(g.x0), streetZ(g.x1));
     wallPiece(g.x0 - 0.08, -9.45, g.x1 + 0.08, zLow - 0.02);
-    put("dark", box(g.x0, g.sill, wallY0 - 0.6, g.x1, g.head, wallY0 - 0.55));
-    put("dark", rampQuad(g.x0, g.x1, wallY1, (x) => streetZ(x) + 0.01, wallY0 - 0.55, g.sill));
-    put("stucco", box(g.x0 - 0.02, g.sill, wallY0 - 0.6, g.x0, g.head, wallY1));
-    put("stucco", box(g.x1, g.sill, wallY0 - 0.6, g.x1 + 0.02, g.head, wallY1));
+    // The openings lead into the modelled basements (src/parkingScene.ts): ramp, rolling door
+    // (open) and the level behind; the former dark void boxes are gone.
+    put("stucco", box(g.x0 - 0.02, zLow, wallY0, g.x0, g.head, wallY1));
+    put("stucco", box(g.x1, zLow, wallY0, g.x1 + 0.02, g.head, wallY1));
     put("concrete", box(g.x0 - 0.12, g.head, wallY0 - 0.02, g.x1 + 0.12, g.head + 0.16, wallY1 + 0.04));
     cursor = g.x1;
   }
@@ -2120,13 +2142,13 @@ function rampSurface(put: Put) {
   g.computeVertexNormals();
   g.computeBoundingSphere();
   put(RAMP_MATERIAL, g);
-  // Solid fill under the whole ramp, closed down to the parking ceiling: no line of sight into
-  // the basement through the arch from any point of the andén.
+  // Solid fill under the whole ramp, down to RAMP_FILL_BOTTOM; under it the S1 ceiling has a
+  // drop (parkingScene.ts) so the fill does not hang into the basement.
   put("concrete", box(RAMP.x0 - 0.02, RAMP_FILL_BOTTOM, RAMP.y0, RAMP.x1 + 0.02, rampZ(RAMP.x0, RAMP.y0) - 0.012, RAMP.y1));
 }
 
 /** Bottom of the solid fill under the entrance ramp (parking ceiling side). */
-export const RAMP_FILL_BOTTOM = -1.6;
+export const RAMP_FILL_BOTTOM = -0.62;
 
 /** Andén, two steps, street, plinth, ramp and curbs of the park front. */
 function buildSidewalk(put: Put) {
@@ -2442,20 +2464,6 @@ function buildStair(put: Put) {
   put("stucco", box(xTop, footZ - 0.2, y0 - 0.06, xFoot + 0.2, 0.0, y0));
   put("stucco", box(xFoot, streetZ(xFoot) - 0.3, y0 - 0.06, xFoot + 0.22, 0.0, yOut));
   put("stone", box(xFoot, -0.04, y0 - 0.06, xFoot + 0.22, 0.0, yOut));
-}
-
-/** Dark sloped quad across an opening: from z = zFace(x) at plan y = yFace to z = zIn at y = yIn. */
-function rampQuad(x0: number, x1: number, yFace: number, zFace: (x: number) => number, yIn: number, zIn: number) {
-  const g = new THREE.BufferGeometry();
-  const v = [x0, zFace(x0), yFace, x1, zFace(x1), yFace, x1, zIn, yIn, x0, zIn, yIn];
-  g.setAttribute("position", new THREE.Float32BufferAttribute(v, 3));
-  g.setAttribute("uv", new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2));
-  // upward-facing for yFace > yIn in the (x, z, plan y) frame
-  g.setIndex(yFace > yIn ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]);
-  g.computeVertexNormals();
-  if (g.attributes.normal.getY(0) < 0) g.setIndex([0, 2, 1, 0, 3, 2]), g.computeVertexNormals();
-  g.userData.uvDone = true;
-  return g;
 }
 
 /** Put wrapper that rotates geometry about Y (plan frame) and moves it to (x, z). */

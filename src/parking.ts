@@ -1,0 +1,385 @@
+/**
+ * Parking levels (sótanos S1, S2, S3) from the DWG, as extracted by scripts/extract-sotanos.py
+ * into src/data/sotanos.geometry.json. Pure data and functions (no three.js), so the scene, the
+ * walk collider, main.ts and scripts/verify.ts share the same numbers.
+ *
+ * Same plan frame as nivel1.geometry.json (+x toward the high end of the rear street, +y toward
+ * that street; the rear face is y = D = 44.389). Levels N−3.00 / N−6.00 / N−9.00 (AR_07),
+ * 3.00 m floor to floor, slabs 0.22 m (measured on the AR_07 section).
+ *
+ * Each level is entered from the rear street through its rolling door (PS-ARQ-PUERTAS, 0.15 m,
+ * at y = 39.889) and the ramp of the X-253 block between that door and the street face (4.50 m).
+ * The street heights at the jambs are Andrea's (t33/t41): S1 1.15 m below its floor (the ramp
+ * goes down to the street), S2 1.00 m below, S3 1.06 m above (the ramp goes up to the street).
+ * The ramp is a ruled surface: level floor at the door, street profile (rear.ts streetZ) at the face.
+ */
+import data from "./data/sotanos.geometry.json" with { type: "json" };
+import geom from "./data/nivel1.geometry.json" with { type: "json" };
+import { streetZ } from "./rear.ts";
+import type { DoorDef, DoorLeaf } from "./doors.ts";
+import type { CollisionGeom } from "./collision.ts";
+
+export type LevelId = "S1" | "S2" | "S3";
+export type Rect4 = [number, number, number, number];
+
+export const D = geom.footprint.depth;
+export const W = geom.footprint.width;
+export const SLAB_T = data.slabThickness;
+export const FLOOR_TO_FLOOR = data.floorToFloor;
+export const LEVEL_IDS: LevelId[] = ["S1", "S2", "S3"];
+
+type RawLevel = (typeof data.levels)[number];
+
+export interface Stall {
+  n: number;
+  rect: Rect4;
+  /** End with the wheel stops (against the wall); the number is painted near the other end. */
+  back: "x0" | "x1" | "y0" | "y1";
+  numberAt: [number, number];
+  stops: Rect4[];
+}
+
+export interface Ramp {
+  /** Corridor in plan: x0..x1 between the ramp walls, from the door line y0 to the street face y1 = D. */
+  x0: number;
+  x1: number;
+  y0: number;
+  y1: number;
+  /** Opening in the street face (DWG door / X-253 block width). */
+  gx0: number;
+  gx1: number;
+  /** Floor of the level at the door. */
+  z: number;
+  /** Street height at the two jambs (rear.ts). */
+  zJamb0: number;
+  zJamb1: number;
+  run: number;
+  /** Signed slopes (rise from the street to the floor over the run) at the jambs and on the axis. */
+  slope0: number;
+  slope1: number;
+  slopeMid: number;
+  /** Seen from the street: "sube" (the floor is above the street) or "baja". */
+  dir: "sube" | "baja";
+}
+
+export interface Level {
+  id: LevelId;
+  label: string;
+  z: number;
+  /** Underside of the slab above (clear height = ceiling - z). */
+  ceiling: number;
+  raw: RawLevel;
+  walls: number[][][];
+  outline: number[][];
+  columns: Rect4[];
+  stalls: Stall[];
+  motos: [number, number][];
+  arrows: number[][][];
+  ramp: Ramp;
+  lifts: Rect4[];
+  /** Holes through the floor slab of this level (stair and lift shafts, the S2 vacío). */
+  slabHoles: Rect4[];
+  /** Stair flights and the upper landing (not walkable from this level). */
+  stairBlocks: Rect4[];
+  /** Shut containers of the S1 container room (0.58 x 1.08 A-MUROS rectangles, not walls). */
+  containers: Rect4[];
+  spawn: { x: number; y: number; yaw: number };
+  street: { x: number; y: number; yaw: number };
+}
+
+const dedupe = (ring: number[][]) => ring.filter((p, i) => i === 0 || p[0] !== ring[i - 1][0] || p[1] !== ring[i - 1][1]).filter((p, i, a) => i < a.length - 1 || p[0] !== a[0][0] || p[1] !== a[0][1]);
+const rectOf = (ring: number[][]): Rect4 => [Math.min(...ring.map((p) => p[0])), Math.min(...ring.map((p) => p[1])), Math.max(...ring.map((p) => p[0])), Math.max(...ring.map((p) => p[1]))];
+
+/** Core shafts (DWG: stair blocks E_piso1a2 / E_tipica and the lift box of PS-ARQ-MUROS), inner faces. */
+export const CORE = {
+  stair: [11.651, 27.729, 15.801, 30.129] as Rect4,
+  lifts: [15.951, 27.729, 20.261, 30.279] as Rect4,
+  east: [21.156, 21.459, 25.256, 23.859] as Rect4,
+};
+/** S2 "vacio" over the S3 ramp (between MUROS 1.31–1.46 / 5.026–5.176 and A-MUROS y 40.689–40.839). */
+export const VACIO_S2: Rect4 = [1.46, 40.839, 5.026, D];
+
+function rampOf(raw: RawLevel, z: number): Ramp {
+  const r = raw.ramp as number[];
+  const gx0 = r[0];
+  const gx1 = r[2];
+  // Corridor walls of the DWG (MUROS 0.15 m) on each side of the opening: the nearest thin wall
+  // running along the ramp. The S2 corridor is wider than its door (wall at x 5.176, pier
+  // 5.026–6.329 on the street face).
+  let x0 = -Infinity;
+  let x1 = Infinity;
+  for (const w of raw.walls) {
+    const [a, b, c, d] = rectOf(w.ring);
+    if (c - a > 0.3 || d - b < 2 || d < r[1] + 0.5 || b > D - 0.5) continue;
+    if (c <= gx0 + 0.01) x0 = Math.max(x0, c);
+    if (a >= gx1 - 0.01) x1 = Math.min(x1, a);
+  }
+  if (!Number.isFinite(x0)) x0 = gx0;
+  if (!Number.isFinite(x1)) x1 = gx1;
+  const run = r[3] - r[1];
+  const zJamb0 = streetZ(gx0);
+  const zJamb1 = streetZ(gx1);
+  const zMid = streetZ((gx0 + gx1) / 2);
+  return {
+    x0,
+    x1,
+    y0: r[1],
+    y1: r[3],
+    gx0,
+    gx1,
+    z,
+    zJamb0,
+    zJamb1,
+    run,
+    slope0: (z - zJamb0) / run,
+    slope1: (z - zJamb1) / run,
+    slopeMid: (z - zMid) / run,
+    dir: zMid < z ? "sube" : "baja",
+  };
+}
+
+function build(): Level[] {
+  return data.levels.map((raw) => {
+    const id = raw.id as LevelId;
+    const z = raw.z;
+    const ceiling = z + FLOOR_TO_FLOOR - SLAB_T;
+    const containers: Rect4[] = [];
+    const walls: number[][][] = [];
+    for (const w of raw.walls) {
+      const r = rectOf(w.ring);
+      const ww = r[2] - r[0];
+      const hh = r[3] - r[1];
+      // S1 container room: three 0.58 x 1.08 boxes drawn in A-MUROS are the shut containers
+      if (Math.abs(ww - 0.58) < 0.02 && Math.abs(hh - 1.08) < 0.02) containers.push(r);
+      else walls.push(dedupe(w.ring));
+    }
+    const ramp = rampOf(raw, z);
+    const holes: Rect4[] = [CORE.stair, CORE.lifts, CORE.east];
+    if (id === "S2") holes.push(VACIO_S2);
+    const stairBlocks: Rect4[] = [
+      [12.701, 27.729, 15.801, 30.129],
+      [11.651, 28.929, 12.701, 30.129],
+      [22.156, 21.459, 25.256, 23.859],
+      [21.156, 22.659, 22.156, 23.859],
+    ];
+    const mx = (ramp.gx0 + ramp.gx1) / 2;
+    return {
+      id,
+      label: { S1: "Sótano 1", S2: "Sótano 2", S3: "Sótano 3" }[id],
+      z,
+      ceiling,
+      raw,
+      walls,
+      outline: dedupe(raw.outline as number[][]),
+      columns: raw.columns as Rect4[],
+      stalls: raw.stalls.map((s) => ({ n: s.n, rect: s.rect as Rect4, back: s.back as Stall["back"], numberAt: s.numberAt as [number, number], stops: s.stops as Rect4[] })),
+      motos: raw.motos as [number, number][],
+      arrows: raw.arrows as number[][][],
+      ramp,
+      lifts: raw.lifts as Rect4[],
+      slabHoles: holes,
+      stairBlocks,
+      containers,
+      // inside, just past the rolling door, looking into the level (toward -y)
+      spawn: { x: mx, y: ramp.y0 - 1.6, yaw: Math.PI },
+      // on the rear street in front of the opening, looking in (toward -y)
+      street: { x: mx, y: D + 4.2, yaw: Math.PI },
+    };
+  });
+}
+
+export const LEVELS: Level[] = build();
+export const LEVEL_BY_ID: Record<LevelId, Level> = Object.fromEntries(LEVELS.map((l) => [l.id, l])) as Record<LevelId, Level>;
+
+/** Height of the ramp surface of a level at (x, y), or null outside its corridor. */
+export function rampZ(l: Level, x: number, y: number): number | null {
+  const r = l.ramp;
+  if (x < r.x0 - 0.01 || x > r.x1 + 0.01 || y < r.y0 || y > r.y1 + 0.3) return null;
+  const zs = streetZ(Math.min(r.gx1, Math.max(r.gx0, x)));
+  if (y >= r.y1) return zs;
+  const t = (y - r.y0) / (r.y1 - r.y0);
+  return l.z + (zs - l.z) * t;
+}
+
+/** Floor height of a level at (x, y) (its slab, or its ramp). */
+export function levelGround(l: Level, x: number, y: number): number {
+  const rz = rampZ(l, x, y);
+  if (rz !== null) return rz;
+  if (y > D + 0.05) return streetZ(Math.min(W, Math.max(0, x)));
+  return l.z;
+}
+
+/** True if (x, y) is in the street opening of the level's ramp (the walk enters / leaves there). */
+export function inOpening(l: Level, x: number, margin = 0.25) {
+  return x > l.ramp.gx0 + margin && x < l.ramp.gx1 - margin;
+}
+
+/** Level whose rear opening contains x (the walk switches to it when it crosses the face line). */
+export function openingAt(x: number): Level | null {
+  return LEVELS.find((l) => inOpening(l, x)) ?? null;
+}
+
+const ringOf = (r: Rect4) => [
+  [r[0], r[1]],
+  [r[2], r[1]],
+  [r[2], r[3]],
+  [r[0], r[3]],
+];
+
+/**
+ * Collision barriers of a level: its DWG walls, the 40 columns, the outline (open at the
+ * ramp opening), the containers and the stair flights (the walk stays on its level).
+ */
+export function levelBarriers(l: Level): number[][][] {
+  // lift landing doors (closed) on the open north face of the shafts, y 30.129–30.279
+  const liftFront: Rect4 = [CORE.lifts[0], 30.129, CORE.lifts[2], 30.279];
+  const out: number[][][] = [...l.walls, ...l.containers.map(ringOf), ...l.stairBlocks.map(ringOf), ringOf(liftFront), ...lowHeadroom(l).map(ringOf)];
+  // outline as open segments, cut at the opening on the rear face
+  const o = l.outline;
+  for (let i = 0; i < o.length; i++) {
+    const a = o[i];
+    const b = o[(i + 1) % o.length];
+    if (Math.abs(a[1] - D) < 0.02 && Math.abs(b[1] - D) < 0.02) {
+      const xa = Math.min(a[0], b[0]);
+      const xb = Math.max(a[0], b[0]);
+      if (xa < l.ramp.x0) out.push([[xa, D], [l.ramp.x0, D], [xa, D]]);
+      if (xb > l.ramp.x1) out.push([[l.ramp.x1, D], [xb, D], [l.ramp.x1, D]]);
+      continue;
+    }
+    out.push([a, b, a]);
+  }
+  return out;
+}
+
+/**
+ * Walk level after a step: from the rear street (N1 frame, `onStreet` = the ground in front of
+ * the face is the street) into the basement whose opening contains x when the walker crosses
+ * the street face, and back to N1 once past the face again (0.15 m hysteresis).
+ */
+export function nextWalkLevel(level: "N1" | LevelId, x: number, y: number, onStreet: boolean): "N1" | LevelId {
+  if (level === "N1") {
+    if (onStreet && y < D + 0.05 && y > D - 1) return openingAt(x)?.id ?? "N1";
+    return "N1";
+  }
+  return y > D + 0.1 ? "N1" : level;
+}
+
+/** Clear height a person needs under the ramp slab of the level above (walk barrier below it). */
+export const MIN_HEADROOM = 2.0;
+
+/**
+ * Part of a level under the ramp of the level above where the ramp underside comes lower than
+ * MIN_HEADROOM over the floor (the S1 ramp hangs into S2, the S2 ramp into S3).
+ */
+export function lowHeadroom(l: Level): Rect4[] {
+  const i = LEVEL_IDS.indexOf(l.id);
+  if (i <= 0) return [];
+  const up = LEVELS[i - 1];
+  const r = up.ramp;
+  if (r.dir !== "sube") return [];
+  // underside at the lowest jamb: up.z + (zs - up.z) t - SLAB_T < l.z + MIN_HEADROOM
+  const zs = Math.min(r.zJamb0, r.zJamb1);
+  const t = (l.z + MIN_HEADROOM + SLAB_T - up.z) / (zs - up.z);
+  if (t >= 1) return [];
+  const y = r.y0 + Math.max(0, t) * (r.y1 - r.y0);
+  return [[r.x0, y, r.x1, D]];
+}
+
+/** Lowest clear height under the ramp of the level above (metres), or null if none. */
+export function minHeadroom(l: Level): number | null {
+  const i = LEVEL_IDS.indexOf(l.id);
+  if (i <= 0) return null;
+  const up = LEVELS[i - 1];
+  if (up.ramp.dir !== "sube") return null;
+  return Math.min(up.ramp.zJamb0, up.ramp.zJamb1) - SLAB_T - l.z;
+}
+
+/** Walk collider input of a level (collision.ts): its own barriers, columns, gate and doors. */
+export function levelCollision(l: Level): CollisionGeom {
+  return {
+    footprint: { width: W, depth: D },
+    walls: levelBarriers(l),
+    fronts: [],
+    partitions: [],
+    columns: l.columns,
+    gates: [{ x0: l.ramp.gx0, x1: l.ramp.gx1, sill: l.z, head: GATE_HEAD[l.id] }],
+    solidZone: { x0: -6, y0: -6, x1: W + 6, y1: D + 0.3 },
+    doorLeaves: PARKING_DOORS.filter((d) => d.id.startsWith(l.id)).flatMap((d) => d.leaves.map((q) => ({ id: d.id, ...q.rect }))),
+  };
+}
+
+/** Head of the three street openings (nivel1.geometry.json gates). */
+export const GATE_HEAD: Record<LevelId, number> = Object.fromEntries(geom.gates.map((g) => [g.id, g.head])) as Record<LevelId, number>;
+
+/** Stall under (x, y) on a level, if any. */
+export function stallAt(l: Level, x: number, y: number): Stall | null {
+  return l.stalls.find((s) => x >= s.rect[0] && x <= s.rect[2] && y >= s.rect[1] && y <= s.rect[3]) ?? null;
+}
+
+/** Stall counts per level as drawn (24 numbered 5.00 x 2.50 stalls each) and the MOTOS areas. */
+export const STALL_COUNTS: Record<LevelId, number> = Object.fromEntries(LEVELS.map((l) => [l.id, l.stalls.length])) as Record<LevelId, number>;
+
+// ------------------------------------------------------------------ doors of the basements
+/**
+ * Hinged doors of the sótanos, from the DWG door blocks (PS-ARQ-PUERTAS): the closed leaf
+ * rectangle and the swing quadrant of each insert. Same door system as Nivel 1 (doors.ts):
+ * closed at load, E opens/closes, 90° in 0.6 s, a barrier while closed.
+ *  - *U833 (1.00 m): the doors of both stairs on every level (steel, "SALIDA DE EMERGENCIA");
+ *  - *U832 + *U831 (2 x 0.85 m, S1): container room of the waste chutes ("CONTENEDORES SHUT");
+ *  - *U830 (0.90 m, S1): cuarto técnico.
+ */
+function parkingDoors(): DoorDef[] {
+  const out: DoorDef[] = [];
+  for (const l of LEVELS) {
+    const leaves: Array<{ leaf: DoorLeaf; block: string }> = [];
+    for (const d of l.raw.doors) {
+      if (!d.leafRect) continue;
+      const sw = d.swing as Rect4;
+      const lr = d.leafRect as Rect4;
+      const h = d.hinge as [number, number];
+      const vertical = lr[3] - lr[1] > lr[2] - lr[0];
+      const len = vertical ? sw[3] - sw[1] : sw[2] - sw[0];
+      const scx = (sw[0] + sw[2]) / 2;
+      const scy = (sw[1] + sw[3]) / 2;
+      const c: [number, number] = vertical ? [0, Math.sign(scy - h[1])] : [Math.sign(scx - h[0]), 0];
+      const o: [number, number] = vertical ? [Math.sign(scx - h[0]), 0] : [0, Math.sign(scy - h[1])];
+      const pivot: [number, number] = vertical ? [(lr[0] + lr[2]) / 2, h[1]] : [h[0], (lr[1] + lr[3]) / 2];
+      const sign = c[0] * o[1] - c[1] * o[0] > 0 ? 1 : -1;
+      const q: [number, number] = [pivot[0] + c[0] * len, pivot[1] + c[1] * len];
+      const t = 0.03;
+      const rect = {
+        x0: Math.min(pivot[0], q[0]) - (c[0] === 0 ? t : 0),
+        x1: Math.max(pivot[0], q[0]) + (c[0] === 0 ? t : 0),
+        y0: Math.min(pivot[1], q[1]) - (c[1] === 0 ? t : 0),
+        y1: Math.max(pivot[1], q[1]) + (c[1] === 0 ? t : 0),
+      };
+      leaves.push({ block: d.block, leaf: { id: "", pivot, baseYaw: -Math.atan2(c[1], c[0]), sign, len, rect, height: 2.1 } });
+    }
+    let fire = 0;
+    const stair = leaves.filter((q) => q.block === "*U833").sort((a, b) => a.leaf.pivot[0] - b.leaf.pivot[0]);
+    for (const q of stair) {
+      const id = `${l.id}-fire-${++fire}`;
+      q.leaf.id = id;
+      out.push({ id, kind: "fire", label: `Escalera · salida de emergencia (${l.id})`, leaves: [q.leaf], center: [(q.leaf.rect.x0 + q.leaf.rect.x1) / 2, (q.leaf.rect.y0 + q.leaf.rect.y1) / 2] });
+    }
+    const dbl = leaves.filter((q) => q.block === "*U832" || q.block === "*U831").sort((a, b) => a.leaf.pivot[1] - b.leaf.pivot[1]);
+    if (dbl.length === 2) {
+      const id = `${l.id}-shuts`;
+      dbl.forEach((q, i) => (q.leaf.id = `${id}-${"ab"[i]}`));
+      const cx = dbl.reduce((s, q) => s + (q.leaf.rect.x0 + q.leaf.rect.x1) / 2, 0) / 2;
+      const cy = dbl.reduce((s, q) => s + (q.leaf.rect.y0 + q.leaf.rect.y1) / 2, 0) / 2;
+      out.push({ id, kind: "tech", label: `Cuarto de contenedores de los shuts (${l.id})`, leaves: dbl.map((q) => q.leaf), center: [cx, cy] });
+    }
+    for (const q of leaves.filter((q) => q.block === "*U830")) {
+      const id = `${l.id}-tech`;
+      q.leaf.id = id;
+      out.push({ id, kind: "tech", label: `Cuarto técnico (${l.id})`, leaves: [q.leaf], center: [(q.leaf.rect.x0 + q.leaf.rect.x1) / 2, (q.leaf.rect.y0 + q.leaf.rect.y1) / 2] });
+    }
+  }
+  return out;
+}
+
+export const PARKING_DOORS: DoorDef[] = parkingDoors();
+/** Level of each basement door id. */
+export const DOOR_LEVEL: Record<string, LevelId> = Object.fromEntries(PARKING_DOORS.map((d) => [d.id, d.id.slice(0, 2) as LevelId]));
+export const PARKING_LEAF_TO_DOOR: Record<string, string> = Object.fromEntries(PARKING_DOORS.flatMap((d) => d.leaves.map((l) => [l.id, d.id])));

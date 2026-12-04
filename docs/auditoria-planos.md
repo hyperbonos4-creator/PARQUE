@@ -317,6 +317,102 @@ Pendientes resultantes: **27,5 %** (extremo → S1), **26,1 %** (S1 → S2), **1
 
 **Escalera.** Corre de lado, pegada a la cara del muro de contención (no hacia la calle): pie en la calle a N−1,70 en el extremo oriental, sube hacia −x, 10 contrahuellas de 0,17 m (1,70 m) y 9 huellas de 0,28 m (2,52 m), 1,00 m de ancho, descanso de 1,00 m a N+0.00 que abre a la terraza (la baranda de la terraza se abre solo ahí). Baranda negra por fuera. El número de escalones es el que se cuenta en las capturas (≈10); contrahuella = 1,70 / 10.
 
-**Vanos.** S1, S2, S3 quedan como vanos oscuros en su sitio y ancho del DWG (sin cortinas ni interiores; fase parqueaderos). Muro cerrado bajo el antepecho.
+**Vanos.** S1, S2, S3 quedan como vanos oscuros en su sitio y ancho del DWG (sin cortinas ni interiores; fase parqueaderos). Muro cerrado bajo el antepecho. *(Superado por §14: los vanos llevan ahora la rampa y el sótano modelados.)*
 
 **Preguntas a PLANEX/Andrea:** número exacto de escalones y huella; si la calle sigue más allá de S3 con la misma pendiente; si S1 (1,15 m sobre la calle) lleva rampa vehicular interior.
+
+## 14. Sótanos S1, S2 y S3: parqueaderos y rampas de la calle posterior (pt41u, 3-dic-2026)
+
+**Fuentes.** DWG `ARQ_EDIFICIO PARQUE TORRE PLANEX.dwg` (21-oct-2026), plantas S1/S2/S3 de model space
+(capas A-MUROS, MUROS, PS-ARQ-MUROS, 30_COLUMNA, bloque «Parqueaderos» en X-LINEA 7 con su número
+MTEXT, PS-ARQ-PISO01 flechas, X-253 rampa, PS-ARQ-PUERTAS puertas y cortina, X-AREAS contorno,
+bloques de escalera E_piso1a2 / E_tipica y ascensores A$C67B314FF). Láminas AR_01 (S2, S3) y AR_02
+(S1) para el registro; corte AR_07 (Layout7) para los niveles; cotas de la calle de §13 (SketchUp de
+Andrea, video t40). Extracción reproducible: `scripts/extract-sotanos.py` →
+`src/data/sotanos.geometry.json` (modelo) y `src/data/sotanos.audit.json` (coordenadas DWG crudas
+para la verificación).
+
+**Marco.** Cada planta S está desplazada en x en el DWG (S3 −142,33 m, S2 −98,06, S1 −46,44 respecto
+a N1) con la misma y; el origen de cada nivel es la esquina mínima de sus A-MUROS, igual que N1. El
+bloque «columnas» (40 columnas) está insertado con el mismo desfase en los tres sótanos y en N1, y
+coincide con las 40 columnas de la lámina AR_02 a ≤ 0,2 cm. El registro de cada planta con su lámina
+(32 números de huella de las dos escaleras) deja un residual de 0,7 cm.
+
+| Nivel | Piso | Altura libre | Parqueaderos | Motos | Puerta (ancho) | Calle en las jambas | Rampa (4,50 m) |
+|---|---|---|---|---|---|---|---|
+| S1 | N−3.00 | 2,78 m | 24 (1–24) | 2 zonas | 4,00 m (x 17,256–21,256) | N−4,15 / N−3,05 | **sube** desde la calle: 25,6 % / 1,1 % en las jambas, 13,3 % en el eje |
+| S2 | N−6.00 | 2,78 m | 24 (1–24) | 2 zonas | 4,00 m (x 6,329–10,329) | N−7,00 / N−5,96 | **sube** desde la calle: 22,2 % / −1,0 %, 10,6 % en el eje |
+| S3 | N−9.00 | 2,78 m | 24 (1–24) | 2 zonas | 3,57 m (x 1,459–5,029) | N−7,94 / N−7,25 | **baja** desde la calle: 23,6 % / 38,9 %, 31,2 % en el eje |
+
+Total 72 cajones de 5,00 × 2,50 m (bloque «Parqueaderos», algunos en espejo) más 6 zonas de motos.
+Entrepiso 3,00 m (16 contrahuellas de 0,1875 en las escaleras), losa 0,22 m (medida en AR_07).
+
+**Qué se modeló (todo en `src/parking.ts` / `src/parkingScene.ts`).**
+- Losas con huecos de escaleras y ascensores (más el vacío de S2 sobre la rampa de S3), muros del DWG a
+  altura completa (bajo la losa superior), las 40 columnas con franja amarilla/negra de 1,00 m,
+  núcleos: escaleras en U de 16 contrahuellas según los bloques, puertas de ascensor en la cara norte
+  (abierta en el DWG, igual que N1), puertas de acero con «SALIDA DE EMERGENCIA», cuarto de
+  contenedores de los shuts (S1, puerta doble *U832/*U831) y cuarto técnico (S1, *U830), paño de acero
+  del cuarto técnico de S2.
+- Pintura: líneas blancas de 10 cm de cada cajón, número en el sitio exacto del texto del DWG, topellantas
+  del bloque, flechas PS-ARQ-PISO01, «MOTOS» en el sitio del texto. Piso de concreto pulido, muros
+  pintados, luminarias LED lineales en una retícula sobre los pasillos (emisivas, sin luces extra).
+- Rampa de cada puerta: de la línea de la cortina (y 39,889, 4,50 m dentro del paramento) al perfil real
+  de la calle en el paramento (rear.ts), superficie alabeada porque la calle está en pendiente a lo
+  ancho de la puerta. S1 y S2 descuelgan como losa de 0,22 m; S3 es relleno macizo. Muros de la rampa
+  bajados hasta su fondo. Cortinas enrollables abiertas (caja arriba, guías en las jambas).
+- Fachada posterior: se quitaron las cajas oscuras de los vanos; las jambas bajan a la calle y los
+  dinteles (S3 −3,50, S2 −3,35, S1 −0,45) quedan igual. Bajo la rampa del ingreso del parque el relleno
+  baja ahora a N−0,62 y la losa de S1 tiene un descolgado debajo (antes colgaba hasta N−1,60, dentro
+  de S1).
+- Visor: grupo «Sótanos» del menú (vista de cada nivel sin lo de arriba y «Entrar a S1/S2/S3 a pie»
+  desde la calle), recorrido con colisiones por nivel (muros, columnas, núcleos, puertas), cambio de
+  nivel al cruzar el paramento por la puerta, indicador de nivel, cajón, motos y pendiente de la rampa,
+  minimapa del nivel.
+
+**Verificación (`npm run verify`).** Niveles −3/−6/−9, losa 0,22, altura libre 2,78; cada columna y
+cada muro del DWG contra el modelo (≤ 2 cm; hoy ≤ 0,1 cm) y las columnas contra la lámina AR_02
+(≤ 0,2 cm); 24 cajones por nivel de 5,00 × 2,50, numerados 1–24 con el número dentro, sin traslapes ni
+columnas dentro; rampa del DWG (4,50 m) continua con la calle y el piso; calle a 1,15 / 1,00 / 1,06 m
+del piso; sentido sube/sube/baja; recorrido calle → rampa → nivel y regreso sin saltos (máx. 4,7 cm por
+paso de 15 cm); muro cerrado entre puertas; no se sale de un nivel por la puerta de otro; columnas y
+ascensores bloquean; 8 puertas de sótano con el sistema de N1 (cerradas bloquean, abiertas dejan pasar).
+
+**Diferencias entre fuentes.**
+1. **AR_07 vs cotas de Andrea:** el corte acota 1,15 m bajo S1 (igual) y **1,02 m** bajo S2 (Andrea: 1,00).
+   Se usó 1,00 (perfil de la calle de §13); diferencia 2 cm.
+2. **Anotaciones del DWG** «rampa de bajada» (S1), «baja» (S2), «sube» (S3): describen la salida desde el
+   sótano y concuerdan con las cotas (desde la calle: S1 y S2 suben, S3 baja).
+3. **Calle alabeada en las puertas:** con la pendiente de la calle (27,5 % / 26,1 % / 19,3 %) la rampa no
+   tiene una sola pendiente. S1 va de 25,6 % (jamba baja) a 1,1 %; S2 de 22,2 % a −1,0 % (la calle queda
+   4 cm **sobre** el piso en la jamba alta); **S3 llega a 38,9 %** en la jamba alta (31,2 % en el eje).
+   Son pendientes muy fuertes para una rampa vehicular de 4,50 m.
+4. **Altura libre bajo las rampas:** la rampa de S1 (que baja hasta N−4,15 en la calle) cuelga dentro de
+   S2: 1,63 m libres sobre el piso de S2 junto al paramento; la de S2 cuelga dentro de S3 sobre el fondo de
+   los **cajones 23 y 24 de S3** (1,78 m libres). En el recorrido esas franjas (< 2,00 m) están cerradas.
+5. **Escalera lateral (S1, X-PROYECCION 2):** el DWG proyecta 8 huellas de 0,30 m en x 22,556–24,956 y un
+   descanso al pie de 1,22 m; el modelo de §13 (video t40) tiene las mismas 8 huellas de 0,30 pero en
+   x 22,697–25,097 (14 cm más al oriente) y descanso de 1,08 m. No se cambió (fachada posterior fuera
+   del alcance).
+6. **S2 cuartos técnicos:** el frente (3,115 m, PS-ARQ-PUERTAS) no tiene bloque de puerta; se modeló un
+   paño fijo de acero.
+7. **S1 contenedores de los shuts:** tres rectángulos de 0,58 × 1,08 m en A-MUROS; son contenedores, no
+   muros (se modelaron como canecas verdes).
+8. **Láminas:** los números de los cajones en el PDF son trama (no texto); el registro se hizo con los
+   números de huella de las escaleras. Láminas y DWG coinciden (≤ 0,7 cm).
+9. **Video / SketchUp:** el SketchUp entregado no trae sótanos; el video t40 muestra rampas cortas
+   oscuras en los vanos con el mismo sentido que el DWG. El «ingreso nuevo a otro parqueadero» del
+   video sigue sin aparecer en el DWG.
+
+**Preguntas abiertas (PLANEX / Andrea).**
+- ¿Rampas de 4,50 m con 25–39 % (S3) son las definitivas? ¿Hay cota de la calle en cada jamba?
+- ¿1,00 o 1,02 m bajo S2 (AR_07)?
+- Altura libre bajo las rampas de S1 y S2 (1,63 y 1,78 m): ¿se acepta o se mueven los cajones 23–24 de S3?
+- Puerta del cuarto técnico de S2, acabados reales (piso, pintura, demarcación) y luminarias.
+- Escalera lateral: ¿vale la proyección del DWG (tramo desde x 22,556, descanso 1,22 m) o el video t40 (desde 22,697, descanso 1,08 m)?
+
+**Capturas** (`/workspace/parque-shots/`, fuera del repo): `parq-S*-aereo.png` (cada nivel desde
+arriba), `parq-S*-calle.png` / `parq-S*-rampa.png` / `parq-S*-interior.png` (recorrido desde la calle
+por cada puerta), `parq-S*-planta.png` (vista superior ortogonal, 40 px/m),
+`parq-S*-lado-a-lado.png` y `parq-S*-overlay.png` (lámina contra modelo). Se generan con
+`scripts/shots-sotanos.mjs` y `scripts/overlay-sotanos.py`.

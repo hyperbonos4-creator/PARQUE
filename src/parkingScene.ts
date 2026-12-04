@@ -1,0 +1,529 @@
+/**
+ * Geometry of the three basements (S1 N-3.00, S2 N-6.00, S3 N-9.00) from src/parking.ts, i.e.
+ * the DWG S1/S2/S3 windows (scripts/extract-sotanos.py): slabs, walls and retaining walls,
+ * the 40 columns, the stair and lift cores, the ramps from the rear street, the 24 numbered
+ * stalls per level with their wheel stops, the floor arrows and the MOTOS areas, the rolling
+ * doors (open), the basement doors (doors.ts system) and the LED fixtures.
+ *
+ * Every part is put as `<level>@<part>:<material>` (or `S1c@...` for the N1 underside), so
+ * createScene can route the meshes into one group per level (cutaway views, visibility).
+ */
+import * as THREE from "three";
+import { CORE, D, FLOOR_TO_FLOOR, LEVELS, PARKING_DOORS, SLAB_T, type Level, type Rect4 } from "./parking.ts";
+import { REAR_STREET_PTS, streetZ } from "./rear.ts";
+import type { DoorLeaf } from "./doors.ts";
+
+type Put = (n: string, g: THREE.BufferGeometry) => void;
+type Box = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number) => THREE.BufferGeometry;
+
+export interface ParkingHelpers {
+  box: Box;
+  fireLeaf: (put: Put, leaf: DoorLeaf) => void;
+  techLeaf: (put: Put, leaf: DoorLeaf) => void;
+  exitSign: (x: number, y: number, z: number, nx: number, ny: number, w?: number, h?: number) => THREE.Object3D;
+  techSign: (x: number, y: number, z: number, nx: number, ny: number, w?: number, h?: number) => THREE.Object3D;
+}
+
+/** Front entrance ramp area of N1 (front.ts ENTRY / RAMP): the S1 ceiling has a drop there. */
+export interface FrontRampCut {
+  x0: number;
+  x1: number;
+  y1: number;
+  bottom: number;
+}
+
+/** Material names of the basements (created in parkingMaterials). */
+export const PARK_TILE: Record<string, number | [number, number]> = {
+  parkFloor: 3.0,
+  parkSlab: 2.4,
+  parkWall: 2.4,
+  parkRamp: 1.2,
+  hazard: 0.42,
+};
+export const PARK_SHADOWLESS = ["parkLine", "parkNum", "parkLed", "parkYellowPaint"];
+
+/** Hinge of every basement door leaf: plan x, plan y, sign, length, base yaw, floor height. */
+export const PARK_HINGES: Record<string, [number, number, number, number, number, number]> = Object.fromEntries(
+  PARKING_DOORS.flatMap((d) => {
+    const z = LEVELS.find((l) => d.id.startsWith(l.id))!.z;
+    return d.leaves.map((l) => [l.id, [l.pivot[0], l.pivot[1], l.sign, l.len, l.baseYaw, z]]);
+  }),
+);
+
+export function parkingMaterials(concrete: { map: THREE.Texture; normalMap: THREE.Texture }): Record<string, THREE.Material> {
+  const std = (color: string, roughness: number, extra: Partial<THREE.MeshStandardMaterialParameters> = {}) =>
+    new THREE.MeshStandardMaterial({ color, roughness, metalness: 0, ...extra });
+  const conc = (color: string, roughness: number, normal: number) =>
+    std(color, roughness, { map: concrete.map, normalMap: concrete.normalMap, normalScale: new THREE.Vector2(normal, normal) });
+  const lift = (m: THREE.MeshStandardMaterial, r: number, g: number, b: number) => {
+    m.color.setRGB(r, g, b);
+    return m;
+  };
+  return {
+    // Polished (troweled + sealed) concrete floor: the concrete set, lighter and satin.
+    parkFloor: lift(conc("#ffffff", 0.36, 0.25), 1.18, 1.17, 1.15),
+    // Raw cast concrete: slab undersides, ramp sides, retaining walls below the paint.
+    parkSlab: lift(conc("#ffffff", 0.9, 0.6), 1.12, 1.12, 1.1),
+    // Broom-finished concrete of the ramps (rougher, darker).
+    parkRamp: lift(conc("#ffffff", 0.95, 1.2), 0.9, 0.9, 0.88),
+    // Painted walls and columns (white vinyl over concrete).
+    parkWall: lift(conc("#ffffff", 0.8, 0.25), 1.45, 1.45, 1.43),
+    parkCol: std("#f1f0ec", 0.75),
+    parkCap: std("#3b3d40", 0.9),
+    hazard: std("#ffffff", 0.6, { map: hazardTex() }),
+    parkLine: std("#f7f7f2", 0.55, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
+    parkYellowPaint: std("#f2c200", 0.55, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
+    parkYellow: std("#f2c200", 0.6),
+    parkNum: std("#ffffff", 0.55, { map: numberAtlas(), transparent: true, alphaTest: 0.35, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }),
+    parkLed: std("#ffffff", 0.4, { emissive: "#f4f7ff", emissiveIntensity: 2.2 }),
+    parkHousing: std("#7b8086", 0.45, { metalness: 0.6 }),
+    binGreen: std("#2f6b3a", 0.55),
+    stainlessP: std("#c9ccd0", 0.28, { metalness: 0.8 }),
+  };
+}
+
+function canvas(w: number, h: number) {
+  const c = document.createElement("canvas");
+  c.width = w;
+  c.height = h;
+  const g = c.getContext("2d");
+  if (!g) throw new Error("2d");
+  return { c, g };
+}
+
+/** Yellow / black 45° safety stripes (one 0.42 m tile). */
+function hazardTex() {
+  const { c, g } = canvas(256, 256);
+  g.fillStyle = "#f2c200";
+  g.fillRect(0, 0, 256, 256);
+  g.fillStyle = "#1b1b1b";
+  for (let k = -2; k < 4; k++) {
+    g.beginPath();
+    g.moveTo(k * 128, 0);
+    g.lineTo(k * 128 + 64, 0);
+    g.lineTo(k * 128 + 64 + 256, 256);
+    g.lineTo(k * 128 + 256, 256);
+    g.closePath();
+    g.fill();
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.anisotropy = 8;
+  return t;
+}
+
+/** Cells of the floor-paint atlas: 8 x 4 cells of 128 px; numbers 1–24, then "MOTOS" (4 cells wide). */
+const ATLAS_COLS = 8;
+const ATLAS_ROWS = 4;
+function numberAtlas() {
+  const cell = 128;
+  const { c, g } = canvas(cell * ATLAS_COLS, cell * ATLAS_ROWS);
+  g.clearRect(0, 0, c.width, c.height);
+  g.fillStyle = "#ffffff";
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  g.font = "700 96px Arial, Helvetica, sans-serif";
+  for (let n = 1; n <= 24; n++) {
+    const i = n - 1;
+    g.fillText(String(n), (i % ATLAS_COLS) * cell + cell / 2, Math.floor(i / ATLAS_COLS) * cell + cell / 2 + 4);
+  }
+  g.font = "700 100px Arial, Helvetica, sans-serif";
+  g.fillText("MOTOS", 2 * cell, 3 * cell + cell / 2 + 4);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
+  t.flipY = true;
+  return t;
+}
+/** UV rect [u0, v0, u1, v1] of an atlas cell run (row 0 at the top of the canvas). */
+function atlasUV(index: number, span = 1): [number, number, number, number] {
+  const col = index % ATLAS_COLS;
+  const row = Math.floor(index / ATLAS_COLS);
+  const u0 = col / ATLAS_COLS;
+  const u1 = (col + span) / ATLAS_COLS;
+  const v1 = 1 - row / ATLAS_ROWS;
+  const v0 = 1 - (row + 1) / ATLAS_ROWS;
+  return [u0, v0, u1, v1];
+}
+
+/** Flat upward quad (plan corners in order a b c d around) at height h with optional UVs. */
+function flatPoly(pts: number[][], h: number, uv?: number[][]) {
+  const contour = pts.map((p) => new THREE.Vector2(p[0], p[1]));
+  const tris = THREE.ShapeUtils.triangulateShape(contour, []);
+  const pos: number[] = [];
+  const uvs: number[] = [];
+  for (const t of tris) {
+    let [i0, i1, i2] = t;
+    // normal (b-a) x (c-a) in the (x, h, plan y) frame: y component = (c.x-a.x)(b.y-a.y) - (b.x-a.x)(c.y-a.y)
+    const a = pts[i0];
+    const b = pts[i1];
+    const c = pts[i2];
+    const ny = (c[0] - a[0]) * (b[1] - a[1]) - (b[0] - a[0]) * (c[1] - a[1]);
+    if (ny < 0) [i1, i2] = [i2, i1];
+    for (const i of [i0, i1, i2]) {
+      pos.push(pts[i][0], h, pts[i][1]);
+      if (uv) uvs.push(uv[i][0], uv[i][1]);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  if (uv) {
+    g.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+    g.userData.uvDone = true;
+  }
+  g.computeVertexNormals();
+  return g;
+}
+
+/** Plan quad centred at c, `up` = reading direction (unit), size w x h, textured with an atlas rect. */
+function paintText(c: [number, number], up: [number, number], w: number, h: number, z: number, r: [number, number, number, number]) {
+  const right: [number, number] = [up[1], -up[0]];
+  const p = (sx: number, sy: number) => [c[0] + right[0] * sx * (w / 2) + up[0] * sy * (h / 2), c[1] + right[1] * sx * (w / 2) + up[1] * sy * (h / 2)];
+  return flatPoly([p(-1, -1), p(1, -1), p(1, 1), p(-1, 1)], z, [
+    [r[0], r[1]],
+    [r[2], r[1]],
+    [r[2], r[3]],
+    [r[0], r[3]],
+  ]);
+}
+
+/** Insert a rectangular notch into a ring along a horizontal edge at yEdge (notch depth to yIn). */
+function notch(ring: number[][], yEdge: number, x0: number, x1: number, yIn: number) {
+  const out: number[][] = [];
+  for (let i = 0; i < ring.length; i++) {
+    const a = ring[i];
+    const b = ring[(i + 1) % ring.length];
+    out.push(a);
+    if (Math.abs(a[1] - yEdge) < 0.02 && Math.abs(b[1] - yEdge) < 0.02 && Math.min(a[0], b[0]) < x0 && Math.max(a[0], b[0]) > x1) {
+      const fw = b[0] > a[0];
+      const pts = [
+        [x0, yEdge],
+        [x0, yIn],
+        [x1, yIn],
+        [x1, yEdge],
+      ];
+      out.push(...(fw ? pts : pts.reverse()));
+    }
+  }
+  return out;
+}
+
+const ringPath = (r: Rect4, P: typeof THREE.Path | typeof THREE.Shape) => {
+  const p = new P();
+  p.moveTo(r[0], -r[1]);
+  p.lineTo(r[2], -r[1]);
+  p.lineTo(r[2], -r[3]);
+  p.lineTo(r[0], -r[3]);
+  p.closePath();
+  return p;
+};
+
+/** Horizontal slab: plan ring with rectangular holes, from h0 to h1. */
+function slab(ring: number[][], holes: Rect4[], h0: number, h1: number) {
+  const s = new THREE.Shape();
+  ring.forEach((p, i) => (i ? s.lineTo(p[0], -p[1]) : s.moveTo(p[0], -p[1])));
+  s.closePath();
+  for (const h of holes) s.holes.push(ringPath(h, THREE.Path));
+  const g = new THREE.ExtrudeGeometry(s, { depth: h1 - h0, bevelEnabled: false });
+  g.translate(0, 0, h0);
+  g.rotateX(-Math.PI / 2);
+  return g;
+}
+
+/** Closed solid between two height fields over a plan rectangle (top and bottom surfaces). */
+function warpedSolid(xs: number[], ys: number[], top: (x: number, y: number) => number, bottom: (x: number, y: number) => number) {
+  const pos: number[] = [];
+  const tri = (a: number[], b: number[], c: number[], up: boolean) => {
+    // ensure orientation: normal y sign for horizontal-ish faces, else outward via `up` flag reused
+    const ny = (c[0] - a[0]) * (b[2] - a[2]) - (b[0] - a[0]) * (c[2] - a[2]);
+    const flip = up ? ny < 0 : ny > 0;
+    for (const p of flip ? [a, c, b] : [a, b, c]) pos.push(p[0], p[1], p[2]);
+  };
+  const quad = (a: number[], b: number[], c: number[], d: number[], up: boolean) => {
+    tri(a, b, c, up);
+    tri(a, c, d, up);
+  };
+  for (let i = 0; i + 1 < xs.length; i++)
+    for (let j = 0; j + 1 < ys.length; j++) {
+      const [x0, x1, y0, y1] = [xs[i], xs[i + 1], ys[j], ys[j + 1]];
+      quad([x0, top(x0, y0), y0], [x1, top(x1, y0), y0], [x1, top(x1, y1), y1], [x0, top(x0, y1), y1], true);
+      quad([x0, bottom(x0, y0), y0], [x1, bottom(x1, y0), y0], [x1, bottom(x1, y1), y1], [x0, bottom(x0, y1), y1], false);
+    }
+  // side faces (vertical): explicit outward winding
+  const side = (a: number[], b: number[], out: [number, number]) => {
+    // a, b plan points along the edge; quad (a bottom, b bottom, b top, a top)
+    const A0 = [a[0], bottom(a[0], a[1]), a[1]];
+    const B0 = [b[0], bottom(b[0], b[1]), b[1]];
+    const B1 = [b[0], top(b[0], b[1]), b[1]];
+    const A1 = [a[0], top(a[0], a[1]), a[1]];
+    const e = [B0[0] - A0[0], 0, B0[2] - A0[2]];
+    // n = e x v = (e.y*v.z - e.z*v.y, ., e.x*v.y - e.y*v.x) = (-e.z, 0, e.x)
+    const n: [number, number] = [-e[2], e[0]];
+    const ok = n[0] * out[0] + n[1] * out[1] > 0;
+    const t = ok ? [A0, B0, B1, A1] : [B0, A0, A1, B1];
+    for (const p of [t[0], t[1], t[2], t[0], t[2], t[3]]) pos.push(p[0], p[1], p[2]);
+  };
+  const X0 = xs[0];
+  const X1 = xs[xs.length - 1];
+  const Y0 = ys[0];
+  const Y1 = ys[ys.length - 1];
+  for (let i = 0; i + 1 < xs.length; i++) {
+    side([xs[i], Y0], [xs[i + 1], Y0], [0, -1]);
+    side([xs[i], Y1], [xs[i + 1], Y1], [0, 1]);
+  }
+  for (let j = 0; j + 1 < ys.length; j++) {
+    side([X0, ys[j]], [X0, ys[j + 1]], [-1, 0]);
+    side([X1, ys[j]], [X1, ys[j + 1]], [1, 0]);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.computeVertexNormals();
+  return g;
+}
+
+function prismRing(box: Box, ring: number[][], h0: number, h1: number) {
+  // walls are rectangles or open polylines of thin rects: use the bbox of each 4-point ring,
+  // otherwise extrude the polygon
+  const xs = ring.map((p) => p[0]);
+  const ys = ring.map((p) => p[1]);
+  const r: Rect4 = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+  const area = Math.abs(ring.reduce((s, p, i) => {
+    const q = ring[(i + 1) % ring.length];
+    return s + p[0] * q[1] - q[0] * p[1];
+  }, 0)) / 2;
+  if (Math.abs(area - (r[2] - r[0]) * (r[3] - r[1])) < 1e-3) return box(r[0], h0, r[1], r[2], h1, r[3]);
+  const s = new THREE.Shape();
+  ring.forEach((p, i) => (i ? s.lineTo(p[0], -p[1]) : s.moveTo(p[0], -p[1])));
+  s.closePath();
+  const g = new THREE.ExtrudeGeometry(s, { depth: h1 - h0, bevelEnabled: false });
+  g.translate(0, 0, h0);
+  g.rotateX(-Math.PI / 2);
+  return g;
+}
+
+const inRect = (r: Rect4, x: number, y: number, m = 0) => x > r[0] - m && x < r[2] + m && y > r[1] - m && y < r[3] + m;
+function inRing(ring: number[][], x: number, y: number) {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, yi] = ring[i];
+    const [xj, yj] = ring[j];
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+/** Ramp surface height of a level (as parking.rampZ, without the corridor test). */
+function rampTop(l: Level, x: number, y: number) {
+  const r = l.ramp;
+  const zs = streetZ(Math.min(r.gx1, Math.max(r.gx0, x)));
+  if (y >= r.y1) return zs;
+  const t = Math.max(0, (y - r.y0) / (r.y1 - r.y0));
+  return l.z + (zs - l.z) * t;
+}
+
+export function buildParking(put0: Put, H: ParkingHelpers, front: FrontRampCut, pending: Array<[string, THREE.Object3D]>) {
+  const { box } = H;
+  for (const l of LEVELS) {
+    const put: Put = (n, g) => put0(`${l.id}@${n}`, g);
+    const z = l.z;
+    const top = l.ceiling;
+    const r = l.ramp;
+
+    // ---------------------------------------------------------------- floor slab (+ finish)
+    let ring = l.outline.map((p) => [...p]);
+    ring = notch(ring, D, r.x0, r.x1, r.y0);
+    if (l.id === "S2") ring = notch(ring, D, 1.46, 5.026, 40.839);
+    const holes: Rect4[] = [CORE.stair, CORE.lifts, CORE.east];
+    put("floor:parkFloor", slab(ring, holes, z - 0.02, z));
+    put("slab:parkSlab", slab(ring, holes, z - SLAB_T, z - 0.02));
+
+    // ---------------------------------------------------------------- walls (DWG), full height
+    for (const w of l.walls) {
+      put("walls:parkWall", prismRing(box, w, z - SLAB_T, top));
+      // dark cut face on top (hidden under the slab above; reads as a plan in the cutaways)
+      put("caps:parkCap", prismRing(box, w, top, top + 0.002));
+    }
+
+    // ---------------------------------------------------------------- columns + safety band
+    for (const c of l.columns) {
+      put("cols:parkCol", box(c[0], z, c[1], c[2], top, c[3]));
+      put("caps:parkCap", box(c[0], top, c[1], c[2], top + 0.002, c[3]));
+      put("cols:hazard", box(c[0] - 0.006, z, c[1] - 0.006, c[2] + 0.006, z + 1.0, c[3] + 0.006));
+    }
+
+    // ---------------------------------------------------------------- stalls: lines, stops, numbers
+    const LW = 0.1;
+    const hp = z + 0.004;
+    for (const s of l.stalls) {
+      const [x0, y0, x1, y1] = s.rect;
+      const alongY = s.back === "y0" || s.back === "y1";
+      if (alongY) {
+        put("paint:parkLine", flatPoly([[x0 - LW / 2, y0], [x0 + LW / 2, y0], [x0 + LW / 2, y1], [x0 - LW / 2, y1]], hp));
+        put("paint:parkLine", flatPoly([[x1 - LW / 2, y0], [x1 + LW / 2, y0], [x1 + LW / 2, y1], [x1 - LW / 2, y1]], hp));
+        const yb = s.back === "y1" ? y1 - LW : y0;
+        put("paint:parkLine", flatPoly([[x0, yb], [x1, yb], [x1, yb + LW], [x0, yb + LW]], hp));
+      } else {
+        put("paint:parkLine", flatPoly([[x0, y0 - LW / 2], [x1, y0 - LW / 2], [x1, y0 + LW / 2], [x0, y0 + LW / 2]], hp));
+        put("paint:parkLine", flatPoly([[x0, y1 - LW / 2], [x1, y1 - LW / 2], [x1, y1 + LW / 2], [x0, y1 + LW / 2]], hp));
+        const xb = s.back === "x1" ? x1 - LW : x0;
+        put("paint:parkLine", flatPoly([[xb, y0], [xb + LW, y0], [xb + LW, y1], [xb, y1]], hp));
+      }
+      for (const st of s.stops) put("stops:parkYellow", box(st[0], z, st[1], st[2], z + 0.12, st[3]));
+      const up: [number, number] = { x0: [-1, 0], x1: [1, 0], y0: [0, -1], y1: [0, 1] }[s.back] as [number, number];
+      put("nums:parkNum", paintText(s.numberAt, up, 1.0, 1.0, z + 0.006, atlasUV(s.n - 1)));
+    }
+    for (const m of l.motos) put("nums:parkNum", paintText(m, [0, 1], 2.0, 0.5, z + 0.006, atlasUV(24, 4)));
+    for (const a of l.arrows) put("paint:parkLine", flatPoly(a, z + 0.005));
+
+    // ---------------------------------------------------------------- ramp to the rear street
+    const bx = [...new Set([r.x0, r.gx0, ...REAR_STREET_PTS.map((p) => p[0]).filter((x) => x > r.gx0 && x < r.gx1), r.gx1, r.x1])].sort((a, b) => a - b);
+    const ys = Array.from({ length: 9 }, (_, i) => r.y0 + ((r.y1 - r.y0) * i) / 8);
+    const up = r.dir === "baja"; // street above the floor (S3): solid fill under the ramp
+    put(
+      "ramp:parkRamp",
+      warpedSolid(bx, ys, (x, y) => rampTop(l, x, y), up ? () => z - SLAB_T : (x, y) => rampTop(l, x, y) - SLAB_T),
+    );
+    // apron in the thickness of the street face, at street height
+    // (rises the 3 cm of the rear paver strip, which starts at D + 0.25, so there is no slot)
+    const zs = (x: number) => streetZ(Math.min(r.gx1, Math.max(r.gx0, x)));
+    put("ramp:parkRamp", warpedSolid(bx, [r.y1, D + 0.25, D + 0.27], (x, y) => zs(x) + 0.03 * Math.min(1, (y - r.y1) / 0.25), (x) => zs(x) - SLAB_T));
+    // yellow curb stripes along both ramp walls
+    for (const xe of [r.x0, r.x1 - 0.12]) {
+      const g = warpedSolid([xe, xe + 0.12], ys, (x, y) => rampTop(l, x, y) + 0.004, (x, y) => rampTop(l, x, y) - 0.01);
+      put("ramp:parkYellowPaint", g);
+    }
+    // corridor walls carried down to the ramp underside (the DWG walls stop at the floor)
+    for (const w of l.walls) {
+      const xs = w.map((p) => p[0]);
+      const yy = w.map((p) => p[1]);
+      const wx0 = Math.min(...xs);
+      const wx1 = Math.max(...xs);
+      const wy0 = Math.min(...yy);
+      const wy1 = Math.max(...yy);
+      const touches = (Math.abs(wx1 - r.x0) < 0.02 || Math.abs(wx0 - r.x1) < 0.02) && wy1 > r.y0 + 0.5;
+      if (!touches) continue;
+      const lo = Math.min(r.zJamb0, r.zJamb1, z) - SLAB_T - 0.05;
+      if (lo < z - SLAB_T) put("walls:parkSlab", box(wx0, lo, wy0, wx1, z - SLAB_T, wy1));
+    }
+
+    // ---------------------------------------------------------------- rolling door, rolled up
+    const rd = l.raw.rollingDoor as Rect4;
+    const hx0 = r.gx0 - 0.05;
+    const hx1 = r.gx1 + 0.05;
+    put("door:parkHousing", box(hx0, top - 0.42, rd[1] - 0.42, hx1, top, rd[1]));
+    put("door:parkHousing", box(r.gx0, top - 0.5, rd[1], r.gx1, top - 0.42, rd[3])); // bottom bar
+    for (const xg of [r.gx0, r.gx1 - 0.09]) put("door:parkHousing", box(xg, z, rd[1], xg + 0.09, top - 0.42, rd[3]));
+    put("door:hazard", box(r.gx0, top - 0.42 - 0.12, rd[1] - 0.43, r.gx1, top - 0.42, rd[1] - 0.41));
+
+    // ---------------------------------------------------------------- stairs (dog-leg, 16 x 0.1875)
+    const R = FLOOR_TO_FLOOR / 16;
+    const flights: Array<{ x0: number; x1: number; yA: [number, number]; yB: [number, number]; land: Rect4; upper: Rect4 }> = [
+      { x0: 12.701, x1: 14.801, yA: [27.729, 28.929], yB: [28.929, 30.129], land: [14.801, 27.729, 15.801, 30.129], upper: [11.651, 28.929, 12.701, 30.129] },
+      { x0: 22.156, x1: 24.256, yA: [21.459, 22.659], yB: [22.659, 23.859], land: [24.256, 21.459, 25.256, 23.859], upper: [21.156, 22.659, 22.156, 23.859] },
+    ];
+    for (const f of flights) {
+      const T = (f.x1 - f.x0) / 7;
+      for (let i = 1; i <= 7; i++) {
+        const xa = f.x0 + (i - 1) * T;
+        put("stair:parkSlab", box(xa, z + (i - 1) * R - 0.25, f.yA[0], xa + T, z + i * R, f.yA[1]));
+      }
+      put("stair:parkSlab", box(f.land[0], z + 8 * R - 0.25, f.land[1], f.land[2], z + 8 * R, f.land[3]));
+      for (let j = 9; j <= 15; j++) {
+        const xb = f.x1 - (j - 8) * T;
+        put("stair:parkSlab", box(xb, z + j * R - 0.3, f.yB[0], xb + T, z + j * R, f.yB[1]));
+      }
+      // lower landing at the floor of the level (inside the slab hole of the core)
+      const low: Rect4 = f.x0 < 20 ? [11.651, 27.729, 12.701, 28.929] : [21.156, 21.459, 22.156, 22.659];
+      put("stair:parkFloor", box(low[0], z - SLAB_T, low[1], low[2], z, low[3]));
+      // landing of the upper floor (S1: the N1 plate covers it)
+      if (l.id !== "S1") put("stair:parkFloor", box(f.upper[0], z + 16 * R - SLAB_T, f.upper[1], f.upper[2], z + 16 * R, f.upper[3]));
+      // middle wall between the flights + steel handrail on it
+      const ym = f.yA[1];
+      put("stair:parkWall", box(f.x0, z, ym - 0.05, f.x1, z + 16 * R - 0.25, ym + 0.05));
+      put("stair:metal", box(f.x0, z + 16 * R - 0.25, ym - 0.02, f.x1, z + 16 * R - 0.2, ym + 0.02));
+    }
+
+    // ---------------------------------------------------------------- lift landing doors (north face)
+    for (const lf of l.lifts) {
+      const cx = (lf[0] + lf[2]) / 2;
+      const y1 = 30.279;
+      put("lifts:stainlessP", box(cx - 0.48, z + 0.03, y1 - 0.06, cx - 0.005, z + 2.1, y1 - 0.02));
+      put("lifts:stainlessP", box(cx + 0.005, z + 0.03, y1 - 0.06, cx + 0.48, z + 2.1, y1 - 0.02));
+      put("lifts:metal", box(cx - 0.56, z, y1 - 0.01, cx - 0.48, z + 2.2, y1 + 0.03));
+      put("lifts:metal", box(cx + 0.48, z, y1 - 0.01, cx + 0.56, z + 2.2, y1 + 0.03));
+      put("lifts:metal", box(cx - 0.56, z + 2.1, y1 - 0.01, cx + 0.56, z + 2.2, y1 + 0.03));
+      put("lifts:parkWall", box(cx - 0.56, z + 2.2, y1 - 0.15, cx + 0.56, top, y1));
+    }
+    // lift pit at the bottom level (closes the shafts seen from above)
+    if (l.id === "S3") put("lifts:metal", box(CORE.lifts[0], z - 1.4, CORE.lifts[1], CORE.lifts[2], z - 1.38, CORE.lifts[3]));
+    // wall pieces of the shaft front either side of the two landing doors
+    const cxs = l.lifts.map((lf) => (lf[0] + lf[2]) / 2).sort((a, b) => a - b);
+    const pieces: Array<[number, number]> = [[CORE.lifts[0], cxs[0] - 0.56], [cxs[0] + 0.56, cxs[1] - 0.56], [cxs[1] + 0.56, CORE.lifts[2]]];
+    for (const [a, b] of pieces) if (b - a > 0.02) put("lifts:parkWall", box(a, z, 30.129, b, top, 30.279));
+
+    // ---------------------------------------------------------------- S1 shut containers, S2 panel
+    for (const c of l.containers) {
+      put("bins:binGreen", box(c[0] + 0.02, z, c[1] + 0.02, c[2] - 0.02, z + 1.05, c[3] - 0.02));
+      put("bins:metal", box(c[0], z + 1.05, c[1], c[2], z + 1.1, c[3]));
+    }
+    for (const p of l.raw.panels as Rect4[]) {
+      put("panel:steelFire", box(p[0], z, p[1], p[2], z + 2.4, p[3]));
+      put("panel:parkWall", box(p[0], z + 2.4, p[1], p[2], top, p[3]));
+    }
+
+    // ---------------------------------------------------------------- doors (doors.ts system)
+    for (const d of PARKING_DOORS.filter((q) => q.id.startsWith(l.id))) {
+      for (const leaf of d.leaves) {
+        const lput: Put = (n, g) => put0(`${l.id}@${leaf.id}:${n}`, g);
+        if (d.kind === "fire") H.fireLeaf(lput, leaf);
+        else H.techLeaf(lput, leaf);
+      }
+      // steel frame + wall over the head
+      const x0 = Math.min(...d.leaves.map((q) => q.rect.x0)) - 0.045;
+      const x1 = Math.max(...d.leaves.map((q) => q.rect.x1)) + 0.045;
+      const y0 = Math.min(...d.leaves.map((q) => q.rect.y0));
+      const y1 = Math.max(...d.leaves.map((q) => q.rect.y1));
+      put("doors:steelFire", box(x0, z, y0 - 0.05, x1, z + 2.16, y0));
+      put("doors:steelFire", box(x0, z, y1, x1, z + 2.16, y1 + 0.05));
+      put("doors:steelFire", box(x0, z + 2.1, y0, x1, z + 2.16, y1));
+      put("doors:parkWall", box(x0 + 0.01, z + 2.16, y0 - 0.05, x1 - 0.01, top, y1 + 0.05));
+      const cy = (y0 + y1) / 2;
+      if (d.kind === "fire") pending.push([l.id, H.exitSign(x0 - 0.03, z + 2.4, cy, -1, 0, 0.46, 0.2)]);
+      else pending.push([l.id, H.techSign(x0 - 0.016, z + 2.4, cy, -1, 0, 0.54, 0.2)]);
+    }
+
+    // ---------------------------------------------------------------- LED battens on the ceiling
+    for (let x = 1.9; x < 27.5; x += 3.6) {
+      for (let y = 1.6; y < 44; y += 3.4) {
+        if (!inRing(l.outline, x, y)) continue;
+        if ([CORE.stair, CORE.lifts, CORE.east].some((h) => inRect(h, x, y, 0.8))) continue;
+        if (l.columns.some((c) => inRect(c, x, y, 0.9))) continue;
+        if (l.walls.some((w) => {
+          const xs = w.map((p) => p[0]);
+          const yy = w.map((p) => p[1]);
+          return inRect([Math.min(...xs), Math.min(...yy), Math.max(...xs), Math.max(...yy)], x, y, 0.75);
+        })) continue;
+        if (l.id === "S2" && inRect([1.46, 40.839, 5.026, D], x, y, 0.3)) continue;
+        put("led:parkHousing", box(x - 0.62, top - 0.05, y - 0.06, x + 0.62, top, y + 0.06));
+        put("led:parkLed", box(x - 0.6, top - 0.075, y - 0.04, x + 0.6, top - 0.05, y + 0.04));
+      }
+    }
+  }
+
+  // ------------------------------------------------------------------ S1 ceiling = N1 underside
+  {
+    const l = LEVELS[0];
+    let ring = l.outline.map((p) => [...p]);
+    ring = notch(ring, 0, front.x0, front.x1, front.y1);
+    // rear side stair of N1 (video-t40): cut below N+0.00 at x 21.858.. east, y 43.239..D
+    const i = ring.findIndex((p) => p[0] === 26.18 && p[1] === D);
+    if (i >= 0) ring.splice(i, 1, [21.858, D], [21.858, 43.239], [26.147, 43.239]);
+    const g = slab(ring, [CORE.stair, CORE.lifts, CORE.east], -SLAB_T, -0.005);
+    put0("S1c@ceil:parkSlab", g);
+    // drop under the front entrance ramp (the ramp fill stops at front.bottom)
+    put0("S1c@ceil:parkSlab", box(front.x0 - 0.15, front.bottom - SLAB_T, 0, front.x1 + 0.15, front.bottom, front.y1 + 0.15));
+  }
+}
+
+export const PARK_LEVEL_GROUPS = ["S1", "S1c", "S2", "S3"] as const;

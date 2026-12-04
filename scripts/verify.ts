@@ -7,6 +7,7 @@ import { barrierRings, makeCollider, pointInRing, type CollisionGeom } from "../
 import { ANDEN_Y, ENTRY, FACADE_X0, FACADE_X1, FRONT_BARRIERS, FRONT_SOLID_ZONE, P0, P1, RAMP, DOOR_SHIFT, DWG_DOOR_Y, FLOOR_MATERIAL, RAMP_MATERIAL, RAMP_MID_X, RAMP_SLOPE_LABELLED, RECESS_WALL_INTO, frontGround, rampCorners, rampSlopeAt, rampVertices, rampVisualZ, rampZ, recessWallBottom, SIDEWALK_RUN, STEPS, STEP_RISER, STREET_DROP, sidewalkSlope, sidewalkZ } from "../src/front.ts";
 import { ARRIVAL, REAR_CLEARANCES, STAIR_SETBACK, REAR_END_X, REAR_FACE_Y, REAR_STREET_PTS, STAIR_RISER, STAIR_STEPS, STAIR_TREAD, rearGrades, sideStair, sideStairZ, streetZ } from "../src/rear.ts";
 import { SHOP_DOORS, SHOP_DOOR_WIDTH, VITRINA_GLASS_BOTTOM, VITRINA_BOTTOM_RAIL, gappedFronts } from "../src/shopDoors.ts";
+import { CORE, D as PD, W as PW, FLOOR_TO_FLOOR, GATE_HEAD, LEVELS, MIN_HEADROOM, PARKING_DOORS, SLAB_T, STALL_COUNTS, levelBarriers, levelCollision, levelGround, lowHeadroom, minHeadroom, nextWalkLevel, rampZ as parkRampZ, type Rect4 } from "../src/parking.ts";
 import { BENCHES, CHAIRS, COURT, DECK, FIELD, FOUNTAIN, INLAY, PASSAGE, PLANTERS, STAIRS, TABLES, TABLE_STYLES, UMBRELLAS, VOID, TECH_ROOM, TECH_RACKS, plazaObstacles, walkablePartitions } from "../src/plaza.ts";
 
 const geom = JSON.parse(
@@ -680,7 +681,8 @@ console.log(`SKP pilares fachada parque (DWG → SKP): ${skpPierDeltas.join("; "
     }
     // line of sight from the andén (eye 1.60 m) into the arch: every ray reaching the recess is
     // stopped by the ramp or by its solid fill before it gets below N−0.60
-    const FILL_BOTTOM = -1.6;
+    // fill down to N−0.62, then the S1 ceiling drop under it (parkingScene.ts) down to N−0.84
+    const FILL_BOTTOM = -0.62;
     let leaks = 0;
     for (const ex of [14, 16, 17.7, 19.5, 22]) {
       for (const dist of [0.5, 2, 5, 10, 20]) {
@@ -704,7 +706,10 @@ console.log(`SKP pilares fachada parque (DWG → SKP): ${skpPierDeltas.join("; "
     if (leaks) fail(`frente: ${leaks} visuales desde el andén llegan bajo la rampa (hueco al sótano)`);
     const src = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../src/scene.ts"), "utf8");
     checks++;
-    if (!/RAMP_FILL_BOTTOM = -1\.6/.test(src) || !/put\("concrete", box\(RAMP\.x0 - 0\.02, RAMP_FILL_BOTTOM/.test(src)) fail("frente: falta el relleno macizo bajo la rampa");
+    if (!/RAMP_FILL_BOTTOM = -0\.62/.test(src) || !/put\("concrete", box\(RAMP\.x0 - 0\.02, RAMP_FILL_BOTTOM/.test(src)) fail("frente: falta el relleno macizo bajo la rampa");
+    const psrc = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../src/parkingScene.ts"), "utf8");
+    checks++;
+    if (!/front\.bottom - SLAB_T/.test(psrc)) fail("frente: falta el descolgado de la losa de S1 bajo la rampa del ingreso");
     checks++;
     if (!/g\.computeBoundingSphere\(\);\s*put\(RAMP_MATERIAL/.test(src)) fail("frente: la rampa no recalcula su bounding sphere");
   }
@@ -825,7 +830,7 @@ console.log(`SKP pilares fachada parque (DWG → SKP): ${skpPierDeltas.join("; "
   checks++;
   if (sideStairZ(sideStair.xTop + 1, D + 0.5) !== null) fail("posterior: la escalera sale al andén/calle (debe ir detrás del paramento)");
   const scn = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../src/scene.ts"), "utf8");
-  const stairSrc = scn.slice(scn.indexOf("function buildStair("), scn.indexOf("function rampQuad"));
+  const stairSrc = scn.slice(scn.indexOf("function buildStair("), scn.indexOf("\nfunction ", scn.indexOf("function buildStair(") + 10));
   checks++;
   if (/"lamp"/.test(stairSrc)) fail("posterior: la escalera no lleva baranda metálica (video-t40)");
   // walk: street → foot landing → up the flight → terrace → along the terrace (−x)
@@ -868,6 +873,273 @@ console.log(`SKP pilares fachada parque (DWG → SKP): ${skpPierDeltas.join("; "
   if (/put\("shutter"/.test(src) || /landY1 \+ STAIR_STEPS/.test(src)) fail("posterior: quedaron cortinas o la escalera perpendicular");
   const gr = rearGrades().map((v) => (v * 100).toFixed(1));
   console.log(`posterior: calle ${REAR_STREET_PTS.map(([x, z]) => `${x.toFixed(2)}→${z.toFixed(2)}`).join(", ")} (pendientes ${gr.join(" / ")} %), escalera lateral ${STAIR_STEPS} × ${STAIR_RISER.toFixed(3)} m, huella ${STAIR_TREAD}, descanso al pie 1,08 m, retrasada 1,00 m, llegada N+0.00 libre, salto máx ${maxJump.toFixed(2)} m (entrada ${entry.toFixed(2)} m)`);
+}
+
+// ---------------------------------------------------------------- sótanos S1–S3 (DWG plantas S1/S2/S3, AR_07)
+{
+  const audS = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../src/data/sotanos.audit.json"), "utf8"));
+  const dataS = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../src/data/sotanos.geometry.json"), "utf8"));
+  const TOL = 0.02;
+  const lines: string[] = [];
+  // elevations (AR_07: N−3.00 / N−6.00 / N−9.00, 3.00 floor to floor, slab 0.22)
+  const wantZ: Record<string, number> = { S1: -3, S2: -6, S3: -9 };
+  checks++;
+  if (FLOOR_TO_FLOOR !== 3 || Math.abs(SLAB_T - 0.22) > 1e-9) fail(`sótanos: entrepiso ${FLOOR_TO_FLOOR} / losa ${SLAB_T} (AR_07: 3.00 / 0.22)`);
+  for (const l of LEVELS) {
+    checks++;
+    if (l.z !== wantZ[l.id]) fail(`${l.id}: nivel ${l.z}, AR_07 ${wantZ[l.id]}`);
+    checks++;
+    if (Math.abs(l.ceiling - (l.z + 2.78)) > 1e-9) fail(`${l.id}: altura libre ${(l.ceiling - l.z).toFixed(2)} ≠ 2.78`);
+    const gate = geom.gates.find((g: { id: string }) => g.id === l.id);
+    checks++;
+    if (!gate || gate.sill !== l.z) fail(`${l.id}: umbral de la puerta ${gate?.sill} ≠ piso ${l.z}`);
+  }
+  for (const a of audS.levels) {
+    const l = LEVELS.find((q) => q.id === a.id)!;
+    const [ox, oy] = a.origin;
+    const loc = (p: number[]) => [p[0] - ox, p[1] - oy];
+    // columns: model (scene) vs the DWG block, and vs the 40 columns of the AR_02 sheet (independent)
+    let colWorst = 0;
+    checks++;
+    if (l.columns.length !== 40 || a.columns.length !== 40) fail(`${l.id}: ${l.columns.length} columnas (DWG ${a.columns.length}), esperadas 40`);
+    for (const c of a.columns) {
+      const [x0, y0] = loc([c[0], c[1]]);
+      const [x1, y1] = loc([c[2], c[3]]);
+      const d = Math.min(...l.columns.map((m) => Math.max(Math.abs(m[0] - x0), Math.abs(m[1] - y0), Math.abs(m[2] - x1), Math.abs(m[3] - y1))));
+      colWorst = Math.max(colWorst, d);
+      checks++;
+      if (d > TOL) fail(`${l.id}: columna DWG ${x0.toFixed(3)},${y0.toFixed(3)} desplazada ${(d * 100).toFixed(1)} cm en el modelo`);
+    }
+    let sheetWorst = 0;
+    for (const c of geom.columns as number[][]) {
+      const d = Math.min(...l.columns.map((m) => Math.hypot((m[0] + m[2]) / 2 - (c[0] + c[2]) / 2, (m[1] + m[3]) / 2 - (c[1] + c[3]) / 2)));
+      sheetWorst = Math.max(sheetWorst, d);
+      checks++;
+      if (d > TOL) fail(`${l.id}: columna de la lámina AR_02 sin par en el sótano (${(d * 100).toFixed(1)} cm)`);
+    }
+    // walls: every DWG wall ring (A-MUROS, MUROS, PS-ARQ-MUROS) is in the model, vertex by vertex
+    const modelRings = [...l.walls, ...l.containers.map((r) => [[r[0], r[1]], [r[2], r[1]], [r[2], r[3]], [r[0], r[3]]])];
+    let wallWorstS = 0;
+    let wallsOk = 0;
+    for (const w of a.walls) {
+      const pts = (w.pts as number[][]).map(loc);
+      let best = Infinity;
+      for (const m of modelRings) {
+        const d = Math.max(...pts.map((p) => Math.min(...m.map((q) => Math.hypot(q[0] - p[0], q[1] - p[1])))));
+        best = Math.min(best, d);
+      }
+      checks++;
+      if (best > TOL) fail(`${l.id}: muro ${w.layer} del DWG (${pts[0].map((v: number) => v.toFixed(2)).join(",")}) a ${(best * 100).toFixed(1)} cm del modelo`);
+      else wallsOk++;
+      wallWorstS = Math.max(wallWorstS, best);
+    }
+    // stalls: 24, 5.00 x 2.50, the DWG rectangles and numbers 1–24 inside them
+    checks++;
+    if (l.stalls.length !== 24 || STALL_COUNTS[l.id] !== 24 || a.stalls.length !== 24) fail(`${l.id}: ${l.stalls.length} parqueaderos (DWG ${a.stalls.length}), esperados 24`);
+    const ns = l.stalls.map((q) => q.n).sort((p, q) => p - q);
+    checks++;
+    if (ns.join(",") !== Array.from({ length: 24 }, (_, i) => i + 1).join(",")) fail(`${l.id}: numeración ${ns.join(",")}`);
+    let stallWorst = 0;
+    for (const st of l.stalls) {
+      const [x0, y0, x1, y1] = st.rect;
+      const dims = [x1 - x0, y1 - y0].sort((p, q) => p - q);
+      checks++;
+      if (Math.abs(dims[0] - 2.5) > 0.01 || Math.abs(dims[1] - 5.0) > 0.01) fail(`${l.id}-${st.n}: ${dims[1].toFixed(2)} x ${dims[0].toFixed(2)} ≠ 5.00 x 2.50`);
+      const d = Math.min(...a.stalls.map((r: number[]) => Math.max(Math.abs(r[0] - ox - x0), Math.abs(r[1] - oy - y0), Math.abs(r[2] - ox - x1), Math.abs(r[3] - oy - y1))));
+      stallWorst = Math.max(stallWorst, d);
+      checks++;
+      if (d > TOL) fail(`${l.id}-${st.n}: rectángulo a ${(d * 100).toFixed(1)} cm del DWG`);
+      const num = a.numbers.find((q: { n: number; at: number[] }) => q.n === st.n && Math.hypot(q.at[0] - ox - st.numberAt[0], q.at[1] - oy - st.numberAt[1]) < TOL);
+      checks++;
+      if (!num) fail(`${l.id}-${st.n}: el número pintado no está donde el texto del DWG`);
+      checks++;
+      if (!(st.numberAt[0] > x0 && st.numberAt[0] < x1 && st.numberAt[1] > y0 && st.numberAt[1] < y1)) fail(`${l.id}-${st.n}: número fuera del cajón`);
+      // a stall must not be crossed by a column or a wall (2 cm tolerance)
+      for (const c of l.columns) {
+        const ix = Math.min(x1, c[2]) - Math.max(x0, c[0]);
+        const iy = Math.min(y1, c[3]) - Math.max(y0, c[1]);
+        checks++;
+        if (ix > TOL && iy > TOL) fail(`${l.id}-${st.n}: una columna invade el cajón (${(ix * 100).toFixed(0)} x ${(iy * 100).toFixed(0)} cm)`);
+      }
+    }
+    for (let i = 0; i < l.stalls.length; i++)
+      for (let j = i + 1; j < l.stalls.length; j++) {
+        const p = l.stalls[i].rect;
+        const q = l.stalls[j].rect;
+        checks++;
+        if (Math.min(p[2], q[2]) - Math.max(p[0], q[0]) > TOL && Math.min(p[3], q[3]) - Math.max(p[1], q[1]) > TOL) fail(`${l.id}: cajones ${l.stalls[i].n} y ${l.stalls[j].n} se traslapan`);
+      }
+    checks++;
+    if (l.motos.length !== 2) fail(`${l.id}: ${l.motos.length} zonas MOTOS (DWG 2)`);
+    // ramp: DWG X-253 rectangle (4.50 m from the rolling door to the street face)
+    const r = l.ramp;
+    const ar = a.ramp as number[];
+    const rd = Math.max(Math.abs(ar[0] - ox - r.gx0), Math.abs(ar[1] - oy - r.y0), Math.abs(ar[2] - ox - r.gx1), Math.abs(ar[3] - oy - r.y1));
+    checks++;
+    if (rd > TOL) fail(`${l.id}: rampa a ${(rd * 100).toFixed(1)} cm del DWG`);
+    checks++;
+    if (Math.abs(r.run - 4.5) > 0.011) fail(`${l.id}: rampa de ${r.run.toFixed(3)} m (DWG 4.50)`);
+    // sheet registration (AR_01 / AR_02 tread numbers): ≤ 2 cm
+    const sh = dataS.levels.find((q: { id: string }) => q.id === l.id).sheet;
+    checks++;
+    if (!sh || sh.points < 20 || sh.residualCm > 2) fail(`${l.id}: registro con la lámina ${JSON.stringify(sh)}`);
+    lines.push(`${l.id} ${l.z.toFixed(2)}: columnas 40 (DWG ≤ ${(colWorst * 100).toFixed(1)} cm, lámina AR_02 ≤ ${(sheetWorst * 100).toFixed(1)} cm), muros ${wallsOk}/${a.walls.length} (≤ ${(wallWorstS * 100).toFixed(1)} cm), cajones 24 (≤ ${(stallWorst * 100).toFixed(1)} cm), registro lámina AR_0${sh.layout} ${sh.residualCm} cm`);
+  }
+  // ramp profiles: street (rear.ts) → floor over the 4.50 m of the DWG, continuous both ends
+  const wantStreet: Record<string, [number, string]> = { S1: [-1.15, "sube"], S2: [-1.0, "sube"], S3: [1.06, "baja"] };
+  for (const l of LEVELS) {
+    const r = l.ramp;
+    const [rel, dir] = wantStreet[l.id];
+    const zLow = l.id === "S3" ? r.zJamb0 : Math.min(r.zJamb0, r.zJamb1);
+    checks++;
+    if (Math.abs(zLow - l.z - rel) > 0.011) fail(`${l.id}: calle en la jamba ${(zLow - l.z).toFixed(2)} m respecto al piso (esperado ${rel})`);
+    checks++;
+    if (r.dir !== dir) fail(`${l.id}: la rampa ${r.dir} desde la calle (esperado ${dir})`);
+    let maxSlope = 0;
+    for (let x = r.x0 + 0.01; x < r.x1; x += 0.1) {
+      checks++;
+      const z0 = parkRampZ(l, x, r.y0);
+      const z1 = parkRampZ(l, x, r.y1);
+      if (z0 === null || z1 === null || Math.abs(z0 - l.z) > 1e-9 || Math.abs(z1 - streetZ(Math.min(r.gx1, Math.max(r.gx0, x)))) > 1e-9) fail(`${l.id}: rampa discontinua en x ${x.toFixed(2)}`);
+      else maxSlope = Math.max(maxSlope, Math.abs(z1 - z0) / r.run);
+    }
+    lines.push(`${l.id} rampa ${r.dir} desde la calle, ${r.run.toFixed(2)} m, ancho puerta ${(r.gx1 - r.gx0).toFixed(2)} m: calle ${r.zJamb0.toFixed(2)} / ${r.zJamb1.toFixed(2)} en las jambas → piso ${l.z.toFixed(2)}; pendiente ${(r.slope0 * 100).toFixed(1)} % / ${(r.slope1 * 100).toFixed(1)} % (jambas), ${(r.slopeMid * 100).toFixed(1)} % en el eje, máx ${(maxSlope * 100).toFixed(1)} %`);
+  }
+  // headroom under the ramp of the level above: walk barrier where it is below MIN_HEADROOM
+  for (const l of LEVELS) {
+    const h = minHeadroom(l);
+    if (h === null) continue;
+    const lo = lowHeadroom(l);
+    checks++;
+    if (h < MIN_HEADROOM && !lo.length) fail(`${l.id}: altura libre ${h.toFixed(2)} m bajo la rampa de arriba sin barrera`);
+    lines.push(`${l.id}: altura libre mínima bajo la rampa del nivel de arriba ${h.toFixed(2)} m (zona < ${MIN_HEADROOM} m cerrada al recorrido: ${lo.map((q) => q.map((v) => v.toFixed(2)).join(" ")).join("; ") || "—"})`);
+  }
+  // walk: from the rear street through each opening, along its ramp, into the level and back
+  const N1ground = (x: number, y: number) => (y >= PD - 0.02 ? streetZ(Math.min(PW, Math.max(0, x))) : 0);
+  const cols = Object.fromEntries(LEVELS.map((l) => [l.id, makeCollider(levelCollision(l))]));
+  const walkSim = (x0: number, y0: number, dy: number, steps: number) => {
+    let x = x0;
+    let y = y0;
+    let level: string = "N1";
+    let maxJump = 0;
+    let prev = N1ground(x, y);
+    const seen = new Set<string>();
+    for (let i = 0; i < steps; i++) {
+      const lv = LEVELS.find((q) => q.id === level);
+      const ground = (px: number, py: number) => (lv ? levelGround(lv, px, py) : N1ground(px, py));
+      const c = lv ? cols[lv.id] : collider;
+      const n = c.move(x, y, 0, dy, (px, py) => ground(px, py) + 0.4);
+      x = n.x;
+      y = n.y;
+      level = nextWalkLevel(level as "N1", x, y, N1ground(x, PD + 0.1) < -0.3);
+      const lv2 = LEVELS.find((q) => q.id === level);
+      const g = lv2 ? levelGround(lv2, x, y) : N1ground(x, y);
+      maxJump = Math.max(maxJump, Math.abs(g - prev));
+      prev = g;
+      seen.add(level);
+    }
+    return { x, y, level, ground: prev, maxJump, seen };
+  };
+  for (const l of LEVELS) {
+    const mx = (l.ramp.gx0 + l.ramp.gx1) / 2;
+    const inn = walkSim(mx, PD + 4, -0.15, 70);
+    checks++;
+    if (inn.level !== l.id || inn.y > l.ramp.y0 - 1 || Math.abs(inn.ground - l.z) > 1e-9) fail(`${l.id}: el recorrido desde la calle no llega al nivel (${inn.level} y=${inn.y.toFixed(2)} piso ${inn.ground.toFixed(2)})`);
+    checks++;
+    if (inn.maxJump > 0.07) fail(`${l.id}: salto de ${inn.maxJump.toFixed(3)} m en la rampa`);
+    // and back out to the street
+    let x = inn.x;
+    let y = inn.y;
+    let level: string = l.id;
+    for (let i = 0; i < 70; i++) {
+      const lv = LEVELS.find((q) => q.id === level);
+      const c = lv ? cols[lv.id] : collider;
+      const n = c.move(x, y, 0, 0.15, (px, py) => (lv ? levelGround(lv, px, py) : N1ground(px, py)) + 0.4);
+      x = n.x;
+      y = n.y;
+      level = nextWalkLevel(level as "N1", x, y, N1ground(x, PD + 0.1) < -0.3);
+    }
+    checks++;
+    if (level !== "N1" || y < PD + 1) fail(`${l.id}: no se puede salir a la calle (${level} y=${y.toFixed(2)})`);
+    lines.push(`${l.id}: recorrido calle → rampa → ${l.label} ${l.z.toFixed(2)} y regreso, salto máx ${inn.maxJump.toFixed(3)} m por paso de 0,15 m`);
+    // inside the level the walker cannot leave through the face except by its own opening
+    for (const other of LEVELS) {
+      if (other.id === l.id) continue;
+      const ox = (other.ramp.gx0 + other.ramp.gx1) / 2;
+      let px = ox;
+      let py = 37;
+      for (let i = 0; i < 70; i++) {
+        const n = cols[l.id].move(px, py, 0, 0.15, (qx, qy) => levelGround(l, qx, qy) + 0.4);
+        px = n.x;
+        py = n.y;
+      }
+      checks++;
+      if (py > PD - 0.1) fail(`${l.id}: el muro posterior deja salir por la puerta de ${other.id}`);
+    }
+  }
+  // street walls between the openings stay closed from the street
+  for (const x of [13, 24]) {
+    const out = walkSim(x, PD + 3, -0.15, 50);
+    checks++;
+    if (out.y < PD) fail(`posterior: desde la calle se entra por el muro en x ${x}`);
+  }
+  // columns, walls, the lift fronts and the stair flights block the walk on every level
+  for (const l of LEVELS) {
+    const c = cols[l.id];
+    const g = (x: number, y: number) => levelGround(l, x, y) + 0.4;
+    for (const col of l.columns.filter((q) => q[1] > 1 && q[3] < PD - 1).slice(0, 12)) {
+      const cy = (col[1] + col[3]) / 2;
+      const n = c.move(col[0] - 0.6, cy, 1.4, 0, g);
+      checks++;
+      if (n.x > col[0] - 0.2) fail(`${l.id}: se atraviesa la columna en ${col[0].toFixed(2)},${cy.toFixed(2)}`);
+    }
+    const n = c.move(18, 31.5, 0, -2.5, g);
+    checks++;
+    if (n.y < 30.279) fail(`${l.id}: se entra al foso de los ascensores`);
+    checks++;
+    if (!levelBarriers(l).length) fail(`${l.id}: sin barreras`);
+  }
+  // basement doors: same system (E, 0.6 s), closed at load, block closed and pass open
+  const want: Record<string, number> = { "S1:fire": 2, "S1:tech": 2, "S2:fire": 2, "S3:fire": 2 };
+  const got: Record<string, number> = {};
+  for (const d of PARKING_DOORS) got[`${d.id.slice(0, 2)}:${d.kind}`] = (got[`${d.id.slice(0, 2)}:${d.kind}`] ?? 0) + 1;
+  checks++;
+  if (JSON.stringify(Object.entries(got).sort()) !== JSON.stringify(Object.entries(want).sort())) fail(`puertas de sótano ${JSON.stringify(got)}, esperadas ${JSON.stringify(want)}`);
+  const stP = new DoorState(PARKING_DOORS);
+  checks++;
+  if (stP.openIds().length) fail("una puerta de sótano no arranca cerrada");
+  for (const d of PARKING_DOORS) {
+    const l = LEVELS.find((q) => d.id.startsWith(q.id))!;
+    const c = cols[l.id];
+    const g = () => l.z + 0.4;
+    for (const leaf of d.leaves) {
+      const cx = (leaf.rect.x0 + leaf.rect.x1) / 2;
+      const cy = (leaf.rect.y0 + leaf.rect.y1) / 2;
+      const [dx, dy] = leaf.rect.x1 - leaf.rect.x0 < leaf.rect.y1 - leaf.rect.y0 ? [1, 0] : [0, 1];
+      // from the public (west) side into the room / stair
+      c.setOpen([]);
+      const a = c.move(cx - dx * 0.7, cy - dy * 0.7, dx * 1.4, dy * 1.4, g);
+      checks++;
+      if ((a.x - cx) * dx + (a.y - cy) * dy > 0.1) fail(`puerta ${d.id}/${leaf.id} cerrada no bloquea`);
+      c.setOpen([d.id]);
+      const b = c.move(cx - dx * 0.7, cy - dy * 0.7, dx * 1.4, dy * 1.4, g);
+      checks++;
+      if ((b.x - cx) * dx + (b.y - cy) * dy < 0.1) fail(`puerta ${d.id}/${leaf.id} abierta no deja pasar`);
+      c.setOpen([]);
+    }
+    checks++;
+    if (pickDoor(d.center[0] - 1.0, d.center[1], null, () => true, PARKING_DOORS.filter((q) => q.id.startsWith(l.id))) !== d.id) fail(`E no encuentra la puerta ${d.id} a 1 m`);
+  }
+  // scene: the openings lead into the levels (no dark void boxes), basements built and routed
+  const scnS = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../src/scene.ts"), "utf8");
+  checks++;
+  if (/put\("dark", box\(g\.x0/.test(scnS) || !/buildParking\(put/.test(scnS)) fail("posterior: los vanos siguen tapados con cajas oscuras o no se construyen los sótanos");
+  checks++;
+  if (GATE_HEAD.S1 !== -0.45 || GATE_HEAD.S2 !== -3.35 || GATE_HEAD.S3 !== -3.5) fail(`dinteles de las puertas ${JSON.stringify(GATE_HEAD)}`);
+  void CORE;
+  for (const s of lines) console.log(`sótanos: ${s}`);
+  console.log(`sótanos: parqueaderos S1 ${STALL_COUNTS.S1} · S2 ${STALL_COUNTS.S2} · S3 ${STALL_COUNTS.S3} = ${STALL_COUNTS.S1 + STALL_COUNTS.S2 + STALL_COUNTS.S3} (+ 2 zonas de motos por nivel); puertas ${PARKING_DOORS.length} con el mismo sistema`);
+  void (null as unknown as Rect4);
 }
 
 console.log(`plan audit: ${checks} checks, DWG walls ${audit.walls.length} (worst ${(wallWorst * 1000).toFixed(1)} mm), doors ${doors.length}, WCs ${fx.wc.length}, tables ${TABLES.length}, chairs ${CHAIRS.length}`);
