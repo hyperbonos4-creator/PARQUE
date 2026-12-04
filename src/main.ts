@@ -28,6 +28,7 @@ import { Quality, TIERS, type QualityMode } from "./app/quality.ts";
 import { createSafeMode } from "./app/safeMode.ts";
 import { installTestHooks } from "./app/testHooks.ts";
 import { whereAmI } from "./app/whereAmI.ts";
+import { createUi } from "./app/ui.ts";
 
 const canvas = $<HTMLCanvasElement>("#view");
 if (!canvas) throw new Error("canvas");
@@ -74,10 +75,9 @@ const ALL_DOORS = [...DOORS, ...PARKING_DOORS];
 const DOOR_LABEL: Record<string, string> = Object.fromEntries(ALL_DOORS.map((d) => [d.id, d.label]));
 const doorsOf = (level: "N1" | LevelId) => (level === "N1" ? DOORS : PARKING_DOORS.filter((d) => d.id.startsWith(level)));
 
-const nav = $<HTMLElement>("#presets");
 const hint = $<HTMLElement>("#hint");
 const orbitBtn = $<HTMLButtonElement>("#orbit");
-const walkBtns = [$<HTMLButtonElement>("#walk"), $<HTMLButtonElement>("#walk2")].filter(Boolean) as HTMLButtonElement[];
+const walkBtns = [$<HTMLButtonElement>("#walk")].filter(Boolean) as HTMLButtonElement[];
 const levelsChk = $<HTMLInputElement>("#levels");
 const tagsChk = $<HTMLInputElement>("#tTags");
 const roofChk = $<HTMLInputElement>("#tRoof");
@@ -95,8 +95,8 @@ const toWorld = (p: [number, number, number]) => new THREE.Vector3(p[0], p[1], -
 
 let mode: "orbit" | "walk" = "orbit";
 let active = "parque";
-/** Eye height over the floor in walk mode. */
-const EYE = 1.6;
+/** Eye height over the floor in walk mode (adult standing eye level). */
+const EYE = 1.65;
 const walk = { x: 13.2, y: 13.2, yaw: 0.15, pitch: -0.04, vx: 0, vy: 0, eye: Number.NaN, h: Number.NaN, level: "N1" as "N1" | LevelId };
 
 // ------------------------------------------------------------------ lifts + walker (src/vertical.ts)
@@ -245,13 +245,11 @@ function setMode(next: "orbit" | "walk") {
   for (const b of walkBtns) setPressed(b, next === "walk");
   document.body.classList.toggle("walking", next === "walk");
   if (fpEl) fpEl.hidden = next !== "walk";
-  if (hint) {
-    hint.textContent =
-      next === "walk"
-        ? "W A S D o flechas para caminar · arrastra para mirar · Shift corre · E abre/cierra la puerta · Esc vuelve a la órbita."
-        : "Arrastra para girar · rueda o pellizco para acercar · clic derecho o dos dedos para desplazar · teclas 1–7 cambian la vista.";
-  }
+  if (hint) hint.textContent = next === "walk" ? "WASD · Moverse · Ratón · Mirar · E · Puertas" : "WASD · Moverse · Ratón · Mirar";
+  if (next !== "walk" && document.pointerLockElement === canvas) document.exitPointerLock();
+  syncLockHint();
   if (next === "walk") {
+    tween = null;
     closePanel();
     canvas!.focus({ preventScroll: true });
   }
@@ -284,9 +282,10 @@ function setRoofVisible(on: boolean) {
 
 function applyPreset(p: Preset, opts: { caption?: boolean } = {}) {
   active = p.id;
+  tween = null;
   restoreTop();
   setCut(p.cut ?? null);
-  for (const n of [nav, $<HTMLElement>("#presetsSotanos")]) n?.querySelectorAll<HTMLButtonElement>("button").forEach((b) => setPressed(b, b.dataset.id === p.id));
+  document.querySelectorAll<HTMLButtonElement>("#side button[data-id]").forEach((b) => setPressed(b, b.dataset.id === p.id));
   guides.visible = Boolean(p.levels);
   if (levelsChk) levelsChk.checked = guides.visible;
   setRoofVisible(!p.plan && (roofChk?.checked ?? true));
@@ -333,36 +332,54 @@ function applyPreset(p: Preset, opts: { caption?: boolean } = {}) {
   }
 }
 
-const navSot = $<HTMLElement>("#presetsSotanos");
-presets.forEach((p, i) => {
-  if (p.hidden) return;
-  if (p.group === "sotanos") {
-    const b = document.createElement("button");
-    b.type = "button";
-    b.className = "btn";
-    b.textContent = p.label;
-    b.dataset.id = p.id;
-    b.setAttribute("aria-pressed", "false");
-    b.addEventListener("click", () => {
-      applyPreset(p);
-      document.body.classList.remove("menu-open");
-    });
-    (navSot ?? nav)?.appendChild(b);
-    return;
-  }
-  const b = document.createElement("button");
-  b.type = "button";
-  b.className = "btn";
-  b.innerHTML = `${p.label}<span class="k" aria-hidden="true">${i + 1}</span>`;
-  b.dataset.id = p.id;
-  b.setAttribute("aria-pressed", "false");
-  b.setAttribute("aria-keyshortcuts", String(i + 1));
-  b.addEventListener("click", () => {
-    applyPreset(p);
-    document.body.classList.remove("menu-open");
-  });
-  nav?.appendChild(b);
-});
+// ------------------------------------------------------------------ transitions
+// Menu choices glide the orbit camera (same level, perspective) or cross a short fade (mode,
+// cutaway or plan changes). The test hooks keep calling applyPreset directly (instant).
+const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+type Tween = { p0: THREE.Vector3; t0: THREE.Vector3; p1: THREE.Vector3; t1: THREE.Vector3; f0: number; f1: number; t: number; dur: number };
+let tween: Tween | null = null;
+const fadeEl = $<HTMLElement>("#fade");
+function fadeThen(fn: () => void) {
+  if (!fadeEl || reduceMotion) return fn();
+  fadeEl.classList.add("on");
+  window.setTimeout(() => {
+    fn();
+    requestAnimationFrame(() => requestAnimationFrame(() => fadeEl.classList.remove("on")));
+  }, 260);
+}
+/** Glide the orbit camera to (pos, target) in world coordinates. */
+function glide(pos: THREE.Vector3, target: THREE.Vector3, fov = persp.fov) {
+  const p0 = persp.position.clone();
+  const t0 = orbit.target.clone();
+  const dist = p0.distanceTo(pos) + t0.distanceTo(target) * 0.5;
+  tween = { p0, t0, p1: pos.clone(), t1: target.clone(), f0: persp.fov, f1: fov, t: 0, dur: reduceMotion ? 0.01 : Math.min(2.4, Math.max(0.9, dist / 22)) };
+}
+function stepTween(dt: number) {
+  if (!tween) return;
+  tween.t = Math.min(1, tween.t + dt / tween.dur);
+  const k = tween.t < 0.5 ? 4 * tween.t ** 3 : 1 - (-2 * tween.t + 2) ** 3 / 2;
+  persp.position.lerpVectors(tween.p0, tween.p1, k);
+  orbit.target.lerpVectors(tween.t0, tween.t1, k);
+  persp.fov = tween.f0 + (tween.f1 - tween.f0) * k;
+  persp.updateProjectionMatrix();
+  if (tween.t >= 1) tween = null;
+}
+orbit.addEventListener("start", () => (tween = null));
+function goTo(p: Preset) {
+  const smooth = !p.walk && !p.plan && p.pos && p.target && mode === "orbit" && camera === persp && (p.cut ?? null) === cut && !topActive;
+  if (!smooth) return fadeThen(() => applyPreset(p));
+  const p0 = persp.position.clone();
+  const t0 = orbit.target.clone();
+  const f0 = persp.fov;
+  applyPreset(p);
+  const p1 = persp.position.clone();
+  const t1 = orbit.target.clone();
+  const f1 = persp.fov;
+  persp.position.copy(p0);
+  orbit.target.copy(t0);
+  persp.fov = f0;
+  glide(p1, t1, f1);
+}
 
 function enterWalk() {
   if (active === "planta" || camera !== persp) {
@@ -393,20 +410,15 @@ orbitBtn?.addEventListener("click", () => {
   if (active === "planta") applyPreset(presets[0]);
   setMode("orbit");
 });
-for (const b of walkBtns) b.addEventListener("click", () => (mode === "walk" ? setMode("orbit") : enterWalk()));
+for (const b of walkBtns) b.addEventListener("click", () => (mode === "walk" ? undefined : fadeThen(enterWalk)));
 $<HTMLButtonElement>("#fpExit")?.addEventListener("click", () => setMode("orbit"));
+// Back outside: the park facade, in Visualizar
+$<HTMLButtonElement>("#fpOut")?.addEventListener("click", () => fadeThen(() => applyPreset(presets.find((p) => p.id === "parque")!)));
 levelsChk?.addEventListener("change", () => (guides.visible = levelsChk.checked));
 roofChk?.addEventListener("change", () => setRoofVisible(roofChk.checked && active !== "planta"));
 tagsChk?.addEventListener("change", () => tagsEl?.classList.toggle("off", !tagsChk.checked));
 shadowChk?.addEventListener("change", applyQuality);
 qualitySel?.addEventListener("change", () => quality.setMode(qualitySel.value as QualityMode));
-
-const menuBtn = $<HTMLButtonElement>("#menuBtn");
-menuBtn?.addEventListener("click", () => {
-  const open = !document.body.classList.contains("menu-open");
-  document.body.classList.toggle("menu-open", open);
-  menuBtn.setAttribute("aria-expanded", String(open));
-});
 
 const approx = $<HTMLElement>("#approx");
 const infoBtn = $<HTMLButtonElement>("#infoBtn");
@@ -432,9 +444,12 @@ window.addEventListener("keydown", (e) => {
   const t = e.target as HTMLElement | null;
   if (t && (t instanceof HTMLInputElement || t instanceof HTMLSelectElement || t instanceof HTMLTextAreaElement)) return;
   if (e.key === "Escape") {
+    // the Esc that released the pointer lock does not also leave the walk
+    if (performance.now() - unlockAt < 250) return;
     if (approx && !approx.hidden) setApprox(false);
     else if (mode === "walk") setMode("orbit");
-    else closePanel();
+    else if (panel?.classList.contains("show")) closePanel();
+    else ui.setSide(false);
     return;
   }
   if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -456,7 +471,9 @@ window.addEventListener("keydown", (e) => {
     return;
   }
   if (e.repeat) return;
+  ui.wake();
   if (e.code === "KeyE") doorAction();
+  else if (e.code === "KeyM") ui.toggleMini();
   else if (e.code === "KeyF") enterWalk();
   else if (e.code === "KeyO") setMode("orbit");
   else if (e.code === "KeyN" && levelsChk) {
@@ -467,10 +484,39 @@ window.addEventListener("keydown", (e) => {
 window.addEventListener("keyup", (e) => keys.delete(e.code));
 window.addEventListener("blur", () => keys.clear());
 
-// Drag to look (mouse, pen and touch) while walking.
+// Mouse look while walking: pointer lock on desktop (click to capture, Esc releases), drag
+// to look with touch, pen, or when the lock is refused.
+const lockHint = $<HTMLElement>("#lockHint");
+const canLock = window.matchMedia("(pointer: fine)").matches && "requestPointerLock" in canvas;
+let unlockAt = 0;
+const isLocked = () => document.pointerLockElement === canvas;
+function syncLockHint() {
+  if (lockHint) lockHint.hidden = !(canLock && mode === "walk" && !isLocked());
+}
+document.addEventListener("pointerlockchange", () => {
+  if (!isLocked()) {
+    unlockAt = performance.now();
+    keys.clear();
+  }
+  syncLockHint();
+});
+document.addEventListener("mousemove", (e) => {
+  if (!isLocked() || mode !== "walk") return;
+  walk.yaw += e.movementX * 0.0022;
+  walk.pitch -= e.movementY * 0.0022;
+  walk.pitch = Math.max(-0.9, Math.min(0.7, walk.pitch));
+});
 let look: { id: number; x: number; y: number } | null = null;
 canvas.addEventListener("pointerdown", (e) => {
-  if (mode !== "walk" || look) return;
+  if (mode !== "walk" || look || isLocked()) return;
+  if (canLock && e.pointerType === "mouse" && e.button === 0) {
+    try {
+      const r = canvas.requestPointerLock() as unknown as Promise<void> | undefined;
+      r?.catch?.(() => undefined);
+    } catch {
+      /* drag look below */
+    }
+  }
   look = { id: e.pointerId, x: e.clientX, y: e.clientY };
   canvas.setPointerCapture(e.pointerId);
 });
@@ -490,9 +536,13 @@ canvas.addEventListener("pointerdown", (e) => {
 const liftRay = new THREE.Raycaster();
 /** A click (no drag) on a lift button: car panel or landing call. */
 function clickLift(e: PointerEvent) {
-  if (mode !== "walk" || !lookStart || Math.hypot(e.clientX - lookStart.x, e.clientY - lookStart.y) > 5) return;
-  const r = canvas!.getBoundingClientRect();
-  liftRay.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), persp);
+  if (mode !== "walk") return;
+  if (isLocked()) liftRay.setFromCamera(new THREE.Vector2(0, 0), persp);
+  else {
+    if (!lookStart || Math.hypot(e.clientX - lookStart.x, e.clientY - lookStart.y) > 5) return;
+    const r = canvas!.getBoundingClientRect();
+    liftRay.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), persp);
+  }
   liftRay.far = 2.6;
   const hit = liftRay.intersectObjects(liftView.targets, false)[0];
   if (hit) liftButton(hit.object.userData as { lift: number; floor?: FloorId; action?: string; disabled?: boolean });
@@ -579,6 +629,15 @@ doorHintEl?.addEventListener("click", doorAction);
 doorBtnEl?.addEventListener("click", doorAction);
 const fpsEl = $<HTMLElement>("#fps");
 
+const ui = createUi({
+  presets,
+  go: goTo,
+  mode: () => mode,
+  setMode,
+  enterWalk: () => fadeThen(enterWalk),
+  level: () => (mode === "walk" ? walk.level : cut ?? "N1"),
+});
+
 applyQuality();
 applyPreset(presets[0], { caption: false });
 
@@ -652,7 +711,7 @@ function tick() {
     f -= joy.y;
     s += joy.x;
     walkStep(dt, f, s, run);
-    // Eye at 1.60 m over the floor, eased over steps and curbs.
+    // Eye at 1.65 m over the floor, eased over steps and curbs.
     const target = groundAt(walk.x, walk.y) + EYE;
     walk.eye = Number.isFinite(walk.eye) && !liftOf(walk.x, walk.y) ? walk.eye + (target - walk.eye) * (1 - Math.exp(-dt * 10)) : target;
     const eye = walk.eye;
@@ -664,9 +723,11 @@ function tick() {
     if (fpSub && fpSub.textContent !== sub) fpSub.textContent = sub;
     drawMini(walk);
   } else if (camera === persp) {
+    stepTween(dt);
     orbit.update();
   }
   updateTags();
+  ui.update();
   // Polished-porcelain reflection: perspective views only, off in fast quality and safe modes.
   // (not from the basements or in the cutaways: the plazuela floor is not in view there)
   reflector.visible = camera === persp && quality.reflectorOn && safe.level < 2 && !noReflection && !cut && !(mode === "walk" && walk.level !== "N1");

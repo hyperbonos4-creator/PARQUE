@@ -18,8 +18,12 @@ export type Preset = {
   fov?: number;
   /** Vertical lens shift as a share of the frame height (architectural shift lens: straight verticals). */
   shift?: number;
-  /** Menu group ("sotanos" go under their own heading, without number keys). */
-  group?: string;
+  /**
+   * Panel section: "vistas" (default, Vistas predefinidas), "plantas" (Plantas y niveles: plan,
+   * section and basement cutaways), "circulacion" (Escaleras y ascensores) or "nivel" (only the
+   * level navigator uses it: walking into a basement from the rear street).
+   */
+  group?: "vistas" | "plantas" | "circulacion" | "nivel";
   /** Basement cutaway: hide Nivel 1 and the levels above this one. */
   cut?: LevelId;
   /** Walk mode starts on this basement level. */
@@ -44,8 +48,8 @@ export const presets: Preset[] = [
   {
     id: "plazoleta",
     label: "Plazuela",
-    caption: "Recorrido por la plazuela: piso de porcelanato pulido con reflejo, fuente, bancas-jardinera, jardineras, mesas bistró, sombrillas, galería cubierta y las vitrinas de los locales. Esc vuelve a la órbita.",
-    pos: [18.3, 1.6, 18.7],
+    caption: "Recorrido por la plazuela: piso de porcelanato pulido con reflejo, fuente, bancas-jardinera, jardineras, mesas bistró, sombrillas, galería cubierta y las vitrinas de los locales. Esc vuelve a Visualizar.",
+    pos: [18.3, 1.65, 18.7],
     target: [15.2, 1.45, 24.6],
     walk: true,
   },
@@ -53,7 +57,7 @@ export const presets: Preset[] = [
     id: "banos",
     label: "Baños",
     caption: "Baños del Nivel 1 según AR_02 y el DWG: dos cabinas con sanitario (puertas de 0,80 m abiertas como en el plano) y el mesón de lavamanos junto a los shuts de basura.",
-    pos: [22.33, 1.6, 25.3],
+    pos: [22.33, 1.65, 25.3],
     target: [22.33, 1.2, 27.5],
     walk: true,
   },
@@ -62,6 +66,7 @@ export const presets: Preset[] = [
     label: "Planta nivel 1",
     caption: "Planta del Nivel 1 sin losa: 72 muros, 31 vitrinas y 40 columnas, registrados sobre la lámina AR_02.",
     plan: true,
+    group: "plantas",
   },
   {
     id: "corte",
@@ -70,6 +75,7 @@ export const presets: Preset[] = [
     pos: [-8, 1.5, D + 16],
     target: [16, -4, D - 1],
     levels: true,
+    group: "plantas",
   },
   {
     id: "general",
@@ -82,7 +88,7 @@ export const presets: Preset[] = [
     id: "acceso",
     label: "Ingreso parque",
     caption: "Recorrido desde el ingreso del parque: el zaguán, el pasaje cubierto y al fondo la plazuela.",
-    pos: [17.7, 1.6, -1.3],
+    pos: [17.7, 1.65, -1.3],
     target: [17.7, 1.5, 12],
     walk: true,
   },
@@ -120,16 +126,16 @@ export const presets: Preset[] = [
     pos: [W * 0.5 - 13, l.z + 26, -12],
     target: [W * 0.5, l.z, D * 0.5],
     cut: l.id,
-    group: "sotanos",
+    group: "plantas",
   })),
   {
     id: "escalera-comun",
-    label: "Escalera común a los sótanos",
+    label: "Escalera común",
     caption: "Escalera común junto a los ascensores (AR_02): de la plazoleta baja por el mismo núcleo a S1, S2 y S3, 16 contrahuellas de 0,1875 por piso. E abre la puerta.",
     pos: [10.75, 0, 28.23],
     target: [14, 0, 28.23],
     walk: true,
-    group: "sotanos",
+    group: "circulacion",
   },
   {
     id: "escalera-emergencia",
@@ -138,25 +144,25 @@ export const presets: Preset[] = [
     pos: [20.3, 0, 21.96],
     target: [24, 0, 21.96],
     walk: true,
-    group: "sotanos",
+    group: "circulacion",
   },
   {
     id: "ascensor",
-    label: "Ascensores (1 · S1 · S2 · S3)",
+    label: "Ascensores · 1 · S1 · S2 · S3",
     caption: "Ascensores: E llama la cabina, adentro el panel (clic o teclas 1 = Nivel 1, 2 = S1, 3 = S2, 4 = S3) lleva al piso. Pisos 2–7 fuera del alcance (botones desactivados).",
     pos: [17.21, 0, 31.5],
     target: [17.21, 0, 28.5],
     walk: true,
-    group: "sotanos",
+    group: "circulacion",
   },
   ...LEVELS.map((l): Preset => ({
     id: `rampa-${l.id}`,
     label: `Entrar a ${l.id} a pie`,
-    caption: `Desde la calle posterior por la puerta de ${l.label}: la rampa ${l.ramp.dir} ${pct(Math.abs(l.ramp.grade))} hasta ${fmtN(l.z)}. W para avanzar, Esc vuelve a la órbita.`,
+    caption: `Desde la calle posterior por la puerta de ${l.label}: la rampa ${l.ramp.dir} ${pct(Math.abs(l.ramp.grade))} hasta ${fmtN(l.z)}. W para avanzar, Esc vuelve a Visualizar.`,
     pos: [l.street.x, 0, l.street.y],
     target: [l.street.x, 0, l.street.y - 5],
     walk: true,
-    group: "sotanos",
+    group: "nivel",
   })),
 ];
 
