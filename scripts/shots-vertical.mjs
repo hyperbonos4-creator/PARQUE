@@ -30,7 +30,7 @@ page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
 await page.goto(pageUrl, { waitUntil: "load" });
 await page.waitForFunction(() => window.__PARQUE_READY === true, null, { timeout: 240000 });
 await page.waitForTimeout(1500);
-await page.addStyleTag({ content: "header,#side,#panel,#caption,footer,#perf,#approx,#tags,#menuBtn,#doorHint{display:none!important}" });
+await page.addStyleTag({ content: "#brand,#rail,#side,#tools,#levelBadge,#legend,#tour,#lockHint,#panel,#caption,#perf,#approx,#tags,#menuBtn,#doorHint{display:none!important}" });
 const only = process.env.ONLY ? new RegExp(process.env.ONLY) : null;
 const shot = async (name, wait = 2500) => {
   if (only && !only.test(name)) return;

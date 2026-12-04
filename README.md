@@ -39,21 +39,28 @@ node scripts/shots-vertical.mjs http://127.0.0.1:4178/ /tmp/vertical # escaleras
 
 Qué captura sale de qué script: `docs/verificacion/README.md`.
 
-### Controles
+### Interfaz y controles
 
-- **Vistas** (teclas 1–7): fachada parque, calle posterior, plazoleta, planta, corte calles, vista general e ingreso.
-- **Sótanos** (menú propio): vista en corte de S1, S2 y S3 y «Entrar a pie» por la puerta de cada uno desde la calle posterior.
-- **Órbita**: arrastrar gira, rueda o pellizco acerca, clic derecho o dos dedos desplaza.
-- **Recorrido** (F): W A S D o flechas, arrastrar para mirar, Shift corre, **Esc** vuelve a la órbita. En el celular hay joystick y se arrastra para mirar. Los muros, vitrinas y columnas no se atraviesan; las puertas abiertas sí.
-- **Capas**: etiquetas de locales, niveles S1–S3, losa N+4.20, sombras. **Calidad**: automática (ajusta resolución, sombras y reflejo según los fps), alta, rápida. También por URL: `?calidad=alta`, `?calidad=rapida`, `?seguro=1` (modo seguro para GPU problemáticas), `?sinreflejo`.
-- Clic en una etiqueta abre la ficha del local. **Qué es aproximado** explica qué sale del plano y qué no.
+El edificio ocupa toda la pantalla; las herramientas aparecen cuando se piden.
+
+- **Arriba**: marca compacta (PLANEX · Edificio Parque · Cocorná, Antioquia) con el modo activo, indicador de nivel («Nivel 1 · N +0.00») y, a la derecha, *Información del proyecto* (alcance, controles y qué sale del plano) y pantalla completa.
+- **Riel de iconos** (izquierda): abre el panel completo en la sección elegida. En el celular el riel se cambia por el botón ☰ y el panel sale desde abajo.
+- **Panel** (bajo demanda, Esc lo recoge):
+  - selector **Visualizar / Recorrer**;
+  - **Navegación**: *Vistas predefinidas* (teclas 1–9), *Plantas y niveles* (navegador vertical N1 · S1 · S2 · S3 con corte del edificio; pisos 2–7 como próxima fase, más planta y corte), *Escaleras y ascensores*, *Ir a…* (ingreso, plazuela, baños, escaleras, ascensores, calle posterior y cualquier local) y *Recorrido guiado*;
+  - **Visualización**: *Capas y elementos* (etiquetas, niveles S1–S3, losa N+4.20, sombras, minimapa, leyenda de materiales —apagada por defecto—, inspector) y *Ajustes* (calidad gráfica; fps de depuración, también con `?debug=1`).
+- **Visualizar** (órbita): arrastrar gira, rueda o pellizco acerca, clic derecho o dos dedos desplaza. Las vistas del menú se deslizan; los cambios de modo o de corte pasan por un fundido corto. Clic en un elemento (inspector): local (también a través de la vitrina) → su ficha; puerta → id y estado; otro elemento → material, nivel, altura y posición.
+- **Recorrer** (F o el botón): ojo a 1,65 m, W A S D o flechas, en escritorio clic para capturar el ratón (pointer lock; **Esc** lo suelta y otro **Esc** vuelve a Visualizar), Shift corre, **E** abre puertas y portones y llama los ascensores (adentro, teclas 1–4 o clic en la botonera), **M** minimapa. Arriba queda *Volver al exterior*; la interfaz se atenúa sola mientras se camina. En el celular: joystick, arrastrar para mirar y botón E.
+- **Navegador de niveles**: en Recorrer lleva al vestíbulo de ascensores del nivel; en Visualizar, al corte del sótano (o a la vista general para N1). Para activar los pisos 2–7, darles id en `NAV_LEVELS` (`src/app/ui.ts`).
+- **Recorrido guiado**: fachada → ingreso → plazuela → locales → circulación → calle posterior → sótanos, con anterior / pausa / siguiente / terminar.
+- Calidad por URL: `?calidad=alta`, `?calidad=rapida`, `?calidad=auto`, `?seguro=1` (modo seguro para GPU problemáticas), `?sinreflejo`.
 
 ## Qué está modelado
 
 - 72 muros de Nivel 1 (55 de `A-MUROS`, 4 de `MUROS`, 7 de `PS-ARQ-MUROS`, 6 de la lámina), 31 vitrinas, 40 columnas y los 18 locales 101–118, con el polígono de área de cada uno.
 - Plazoleta, fuente, núcleo (escalera y dos ascensores), baños y los dos accesos peatonales.
 - Fachada al parque en N+0.00, detalle por detalle según los renders del Nivel 1 (checklist en `docs/checklist-render.md`): estuco rosa palo muy claro, anillos de ladrillo a sardinel en arcos y jambas, vitrinas de un solo vidrio con un parante sobre antepecho de ladrillo y dos escalones, ventanas en arco con retícula delgada, ingreso en arco con zaguán y puerta de madera, zócalo de piedra laja, faroles cochero, sofito con luces empotradas, faja de ladrillo bajo la losa, balcones de madera del piso 2 como indicación de volumen, jardineras bajas y materas crema con palmas, andén con plinto de ladrillo y calle en asfalto con línea de ladrillo y línea blanca. Los sótanos quedan enterrados. Sin puertas de garaje.
-- Fachada posterior: muro de ladrillo con cinco vanos en N+0 (cuatro arcos con carpintería negra y la puerta recta), terraza con baranda y jardinera, y el muro de contención con las puertas de S1, S2 y S3.
+- Fachada posterior: muro de ladrillo con cinco vanos en N+0 (cuatro arcos con carpintería negra y la puerta recta), terraza libre con baranda de hierro negro y jardineras colgadas hacia la calle (cajas claras con borde de ladrillo entre pilastras, plantas de hoja grande e hiedra), y el muro de contención con las puertas de S1, S2 y S3.
 - Sótanos S1 (N−3.00), S2 (N−6.00) y S3 (N−9.00) del DWG: losas, muros y columnas, 72 parqueaderos numerados (24 por nivel) y zonas de motos, rampa de 4,50 m desde la calle posterior en cada puerta (S1 y S2 suben, S3 baja), portones enrollables que se abren con **E**, puertas de acero, iluminación LED. Detalle en `docs/auditoria-planos.md` §14.
 - Circulación vertical: escalera común y de emergencia continuas de N1 a S3 y dos ascensores con botonera, llamada y puertas animadas (pisos 2–7 deshabilitados). Ver §15.
 - **Pendiente:** pisos 2 a 7 y cubierta (la losa N+4.20 cierra el Nivel 1).
@@ -66,7 +73,10 @@ src/
   app/                    interfaz y servicios del visor
     quality.ts            calidad por niveles (auto/alta/rápida), sombras bajo demanda
     renderer.ts           renderer WebGL, capas de profundidad (Z_LAYERS), cielo
-    presets.ts            vistas predefinidas
+    presets.ts            vistas predefinidas (grupos del panel)
+    ui.ts                 riel, panel, navegador de niveles, Ir a…, indicadores, pantalla completa
+    tour.ts               recorrido guiado
+    inspector.ts          clic en un elemento → ficha
     locales.ts            etiquetas y ficha de los locales
     minimap.ts, whereAmI.ts, liftPanel.ts, joystick.ts, safeMode.ts, zscan.ts
     testHooks.ts          window.__parque (capturas, perf, zscan)
@@ -90,7 +100,7 @@ Los pisos 2–7 y la cubierta van como módulos nuevos en `src/scene/torre/` (ve
 
 Cada constructor entrega sus piezas por material y `scene/index.ts` las fusiona en una malla por material (y por sótano), así toda la vegetación, las sillas o las luminarias de un material son una sola llamada de dibujo. Además:
 
-- **Calidad automática por niveles** (`src/app/quality.ts`): alta → media-alta → media → baja → mínima. Cada nivel baja pixel ratio, resolución y filtro del mapa de sombras y resolución del reflejo del porcelanato; los últimos apagan el reflejo y luego las sombras. Empieza en media-alta (en celular/tablet en media), baja con < 26 fps sostenidos y sube con > 55 fps. El nivel activo se ve junto a los fps.
+- **Calidad automática por niveles** (`src/app/quality.ts`): alta → media-alta → media → baja → mínima. Cada nivel baja pixel ratio, resolución y filtro del mapa de sombras y resolución del reflejo del porcelanato; los últimos apagan el reflejo y luego las sombras. Empieza en media-alta (en celular/tablet en media), baja con < 26 fps sostenidos y sube con > 55 fps. El nivel activo se ve junto a los fps (Ajustes → fps, o `?debug=1`).
 - **Sombras bajo demanda**: el sol es fijo, así que el mapa de sombras solo se redibuja cuando se mueve una puerta o un portón o cambia lo que está visible.
 - **Niveles ocultos**: los sótanos solo se dibujan cuando se pueden ver (corte, recorrido en ellos, cámara sobre la calle posterior o bajo N+0.00); el reflejo omite lo que queda bajo el piso.
 
@@ -196,3 +206,4 @@ El marco del plano es x a la derecha y y hacia la calle posterior, como en la l�
 - `docs/verificacion/09-ficha-local.png`
 - `docs/verificacion/10-movil-recorrido.png`
 - `docs/verificacion/11-movil-fachada.png`
+- Interfaz: `22-ui-panel-recogido.png`, `23-ui-panel-abierto.png`, `24-ui-navegador-niveles.png`, `25-ui-recorrer.png`, `26-ui-recorrido-guiado.png`, `27-ui-inspector.png`, `28-ui-movil-panel.png` (en `docs/verificacion/`)
