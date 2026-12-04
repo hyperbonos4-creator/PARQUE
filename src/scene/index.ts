@@ -7,6 +7,7 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { Reflector } from "three/examples/jsm/objects/Reflector.js";
 import { LEAF_TO_DOOR } from "../doors.ts";
+import { APT_LEAF_TO_DOOR, aptDoorHinges } from "../apartmentDoors.ts";
 import { TOWER_LEAF_TO_DOOR, towerFireHinges } from "../towerDoors.ts";
 import { floorZ } from "../torre.ts";
 import { ENTRY, RAMP } from "../front.ts";
@@ -83,7 +84,7 @@ export function createScene(): ParqueScene {
   const leaves: THREE.Mesh[] = [];
   const gates: THREE.Mesh[] = [];
   const casters: THREE.Mesh[] = [];
-  const towerHinges = towerFireHinges(floorZ);
+  const towerHinges = { ...towerFireHinges(floorZ), ...aptDoorHinges(floorZ) };
   for (const [name, geos] of bucket) {
     const [part0, mat0] = name.includes(":") ? name.split(":") : [name, null];
     const at = part0.indexOf("@");
@@ -101,7 +102,7 @@ export function createScene(): ParqueScene {
       mesh.position.set(hinge[0], hinge[5] ?? 0, hinge[1]);
       mesh.userData.leafSign = hinge[2];
       mesh.userData.baseYaw = hinge[4] ?? 0;
-      mesh.userData.doorId = PARKING_LEAF_TO_DOOR[part] ?? TOWER_LEAF_TO_DOOR[part] ?? LEAF_TO_DOOR[part];
+      mesh.userData.doorId = PARKING_LEAF_TO_DOOR[part] ?? TOWER_LEAF_TO_DOOR[part] ?? APT_LEAF_TO_DOOR()[part] ?? LEAF_TO_DOOR[part];
       leaves.push(mesh);
     }
     const gate = level ? PARK_GATES[part] : undefined;

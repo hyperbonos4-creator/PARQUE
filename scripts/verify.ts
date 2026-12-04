@@ -13,6 +13,7 @@ import { CORE, D as PD, W as PW, FLOOR_TO_FLOOR, GATE_HEAD, LEVELS, MIN_HEADROOM
 import { CORE_STAIR_WALLS } from "../src/parking.ts";
 import { FLOORS, FLOOR_Z, GUARD_H, HEADROOM_MIN, LIFT_ACCEL, LIFT_BUTTONS, LIFT_CARS, LIFT_DOOR_HALF, LIFT_FRONT_Y0, LIFT_FRONT_Y1, LIFT_SPEED, n1p2Start, n1p2Top, stairHeadroom, LiftSim, RISER, ROOF_Z, STAIR_CORES, TOWER_IDS, coreAt, groundOf, isTower, levelOfHeight, levelPlate, riserOf, stairSurfaces, walkFrame, walkMove, type FloorId, type WalkerEnv, type WalkerState } from "../src/vertical.ts";
 import { TOWER_FIRE_DOORS } from "../src/towerDoors.ts";
+import { APT_DOORS, aptBuilt, aptDoorsOf, aptSwingHits } from "../src/apartmentDoors.ts";
 import { PARK_BALCONY_FLOORS, ROOF_GUTTER_RECT, TERRACE_DIVIDERS, TERRACE_DIVIDER_H, VENTILADEROS, exteriorGrilles, ventWallRect, isStairArrivalDoor, isStairDoorWall, roofFacets, roofTileZ, TERRACE_PARAPET_H, TERRACE_Y, VOID_NORTH, floorZ as floorZOf, terraceParapet, TOWER_LOBBY, TOWER_SLAB, TOWER_VOID, apartmentAt, apartments, furnitureOf, parkBalconies, parkWindows, plan as towerPlan, slabHoles, towerCollision } from "../src/torre.ts";
 import { BENCHES, CHAIRS, COURT, DECK, FIELD, FOUNTAIN, INLAY, PASSAGE, PLANTERS, STAIRS, TABLES, TABLE_STYLES, UMBRELLAS, VOID, TECH_ROOM, TECH_RACKS, plazaObstacles, walkablePartitions } from "../src/plaza.ts";
 
@@ -1765,6 +1766,7 @@ console.log(`SKP pilares fachada parque (DWG → SKP): ${skpPierDeltas.join("; "
       if (apartmentAt(id, TOWER_LOBBY.x, TOWER_LOBBY.y)) fail(`torre ${id}: el vestíbulo cae dentro de un apartamento`);
       const col = cols[id];
       const pz = FLOOR_Z[id];
+      col.setOpen([...GATES_OPEN, ...aptDoorsOf(id).map((d) => d.id)]);
       const q = col.pushOut(TOWER_LOBBY.x, TOWER_LOBBY.y, pz);
       checks++;
       if (Math.hypot(q.x - TOWER_LOBBY.x, q.y - TOWER_LOBBY.y) > 1e-6) fail(`torre ${id}: el vestíbulo choca con un muro`);
@@ -1822,6 +1824,7 @@ console.log(`SKP pilares fachada parque (DWG → SKP): ${skpPierDeltas.join("; "
       checks++;
       if (reached.size !== apts.length || inVoid) fail(`torre ${id}: desde el vestíbulo se llega a ${reached.size}/${apts.length} apartamentos (${[...reached].sort().join(",")}), ${inVoid} puntos en el vacío`);
     }
+    col.setOpen(GATES_OPEN);
     const furn = furnitureOf(id);
     const nOf = (k: string) => furn.filter((f) => f.kind === k).length;
     checks++;
@@ -1899,6 +1902,7 @@ console.log(`SKP pilares fachada parque (DWG → SKP): ${skpPierDeltas.join("; "
       const tf = readFileSync(join(root, "src/scene/fachadas/torreFachada.ts"), "utf8");
       const bal = readFileSync(join(root, "src/scene/fachadas/balcones.ts"), "utf8");
       const mainSrc = readFileSync(join(root, "src/main.ts"), "utf8");
+      const scn2 = readFileSync(join(root, "src/scene/index.ts"), "utf8");
       checks++;
       if (!/tileTop/.test(tf) || !/putD\("pot", g\)/.test(tf)) fail("torre: falta la cornisa de teja");
       checks++;
@@ -2047,6 +2051,72 @@ console.log(`SKP pilares fachada parque (DWG → SKP): ${skpPierDeltas.join("; "
       env.doorOpen = (q) => open.has(q);
       setDoors();
     }
+
+    // Luisa 4-dic-2026 (PAR-6): every apartment door is interactive, starts closed,
+    // and furniture stays out of the swing / the walk path through the opening.
+    {
+      const aptSrc = readFileSync(join(root, "src/scene/core/doorLeaves.ts"), "utf8");
+      const intSrc = readFileSync(join(root, "src/scene/torre/interiores.ts"), "utf8");
+      const mainSrc = readFileSync(join(root, "src/main.ts"), "utf8");
+      const scn2 = readFileSync(join(root, "src/scene/index.ts"), "utf8");
+      checks++;
+      if (!/function aptLeaf/.test(aptSrc) || !/aptLeaf\(lput/.test(intSrc)) fail("torre: las puertas de apartamento no tienen hoja de paneles / manija (aptLeaf)");
+      checks++;
+      if (!/APT_DOORS/.test(mainSrc) || !/aptDoorHinges/.test(scn2)) fail("torre: las puertas de apartamento no están en el sistema E / DoorState");
+      const all = APT_DOORS();
+      for (const id of TOWER_IDS) {
+        const expected = towerPlan(id).doors.filter((d) => !STAIR_CORES.some((c) => isStairArrivalDoor(d, c))).length;
+        const got = aptDoorsOf(id);
+        checks++;
+        if (got.length !== expected || got.length < 60) fail(`torre: ${id} puertas de apartamento ${got.length} (esperadas ${expected})`);
+        checks++;
+        if (got.some((d) => d.kind !== "aptEntry" && d.kind !== "aptInner")) fail(`torre: ${id} una puerta de apto no es aptEntry/aptInner`);
+        const entries = got.filter((d) => d.kind === "aptEntry");
+        checks++;
+        if (entries.length !== 10) fail(`torre: ${id} ${entries.length} puertas de acceso (10 aptos)`);
+        const d0 = entries[0];
+        const l0 = d0.leaves[0];
+        const built = aptBuilt().find((b) => b.def.id === d0.id)!;
+        const hx = l0.pivot[0];
+        const hy = l0.pivot[1];
+        const midX = hx + built.ux * (l0.len * 0.5);
+        const midY = hy + built.uy * (l0.len * 0.5);
+        const aIn = apartmentAt(id, midX + built.nx * 0.4, midY + built.ny * 0.4);
+        const signN = aIn ? 1 : -1;
+        const outX = midX - built.nx * 0.9 * signN;
+        const outY = midY - built.ny * 0.9 * signN;
+        const inX = midX + built.nx * 0.55 * signN;
+        const inY = midY + built.ny * 0.55 * signN;
+        const z = FLOOR_Z[id];
+        const closed = new Set<string>();
+        env.doorOpen = (q) => closed.has(q);
+        for (const col of Object.values(cols)) col.setOpen(closed);
+        const st: WalkerState = { x: outX, y: outY, h: z, level: id };
+        goTo(st, inX, inY, []);
+        checks++;
+        if (Math.hypot(st.x - inX, st.y - inY) < 0.35) fail(`torre: ${id} la puerta de acceso ${d0.id} cerrada no bloquea el vano`);
+        const opened = new Set([d0.id]);
+        env.doorOpen = (q) => opened.has(q);
+        for (const col of Object.values(cols)) col.setOpen(opened);
+        const st2: WalkerState = { x: outX, y: outY, h: z, level: id };
+        const ok = goTo(st2, inX, inY, []);
+        checks++;
+        if (!ok || Math.hypot(st2.x - inX, st2.y - inY) > 0.4) fail(`torre: ${id} la puerta de acceso ${d0.id} abierta no deja pasar`);
+        const furn = furnitureOf(id);
+        const BLOCKING = new Set(["wc", "bed", "sofa", "fridge", "washer", "counter", "vanity", "closet", "showerScreen", "basin"]);
+        for (const b of aptBuilt().filter((q) => q.floor === id)) {
+          for (const f of furn) {
+            if (!BLOCKING.has(f.kind)) continue;
+            checks++;
+            if (aptSwingHits(b, f.x0, f.y0, f.x1, f.y1)) fail(`torre: ${id} ${f.kind} en ${f.room} invade el giro de ${b.def.id}`);
+          }
+        }
+      }
+      env.doorOpen = (q) => open.has(q);
+      setDoors();
+      console.log(`puertas de apartamento: ${all.length} (P2–P7), cerradas al cargar, E, bloquean cerradas; muebles fuera del giro`);
+    }
+
     // Luisa 4-dic-2026 (ajustes): terrace dividers, ventiladero grilles, tile roof, no lámina, rear plate
     {
       const inObs = (id: TowerId, x: number, y: number) => towerCollision(id).obstacles.some((r) => pointInRing(x, y, r));

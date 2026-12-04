@@ -12,6 +12,7 @@ import data from "./data/torre.geometry.json" with { type: "json" };
 import { D, W } from "./parking.ts";
 import { FLOOR_Z, ROOF_Z, STAIR_CORES, TOWER_IDS, type TowerId } from "./vertical.ts";
 import { TOWER_FIRE_BY_FLOOR } from "./towerDoors.ts";
+import { aptLeavesOf } from "./apartmentDoors.ts";
 
 export interface TowerWall {
   ring: Ring;
@@ -466,8 +467,8 @@ const rectRing = (r: Rect): Ring => [
 /**
  * Walk barriers of a tower floor: every wall and railing ring of the plan, the parapet of the
  * void (three sides; the fourth is the core), the slab edge and the lift shaft front wall
- * pieces are vertical.ts landingSegs. Doors stand open (leaves against the wall), windows and
- * the furniture of the plan block.
+ * pieces are vertical.ts landingSegs. Apartment and fire doors start closed and block while closed; windows and
+ * the furniture of the plan also block.
  */
 export function towerCollision(id: TowerId): CollisionGeom {
   const p = plan(id);
@@ -494,7 +495,7 @@ export function towerCollision(id: TowerId): CollisionGeom {
   if (id === "P5") for (const d of TERRACE_DIVIDERS) obstacles.push(rectRing(d));
   for (const v of VENTILADEROS) walls.push(rectRing(ventWallRect(v)));
   const fire = TOWER_FIRE_BY_FLOOR[id];
-  const doorLeaves = fire.leaves.map((l) => ({ ...l.rect, id: fire.id }));
+  const doorLeaves = [...fire.leaves.map((l) => ({ ...l.rect, id: fire.id })), ...aptLeavesOf(id)];
   return {
     footprint: { width: W, depth: D },
     walls,

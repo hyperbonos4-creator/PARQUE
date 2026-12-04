@@ -32,6 +32,9 @@ const TILE: Record<string, number | [number, number]> = {
   concrete: 2.4,
   vado: 2.4,
   wood: 1.2,
+  woodFloor: [2.0, 0.22],
+  bathTile: 0.4,
+  oakDoor: 1.0,
   shutter: 2.2,
   grass: 5,
   ...PARK_TILE,
@@ -177,6 +180,11 @@ function materials(tex: TexSet, P: PBRSet): Record<string, THREE.Material> {
     panelGray: std("#8b9198", 0.38, { metalness: 0.55 }),
     lacquer: std("#f0ebe0", 0.34), // warm-white lacquer jambs
     oakDoor: std("#fdf6ea", 0.42, { map: oakTex() }), // light oak veneer door leaf
+    woodFloor: std("#ffffff", 0.48, { map: woodFloorTex() }),
+    bathTile: std("#ffffff", 0.28, { map: bathTileTex() }),
+    aptCeiling: std("#f4f1ea", 0.92),
+    cushionInk: std("#3d4a5c", 0.9),
+    cushionSage: std("#7d8a6a", 0.9),
     hpl: std("#e6dccb", 0.4), // HPL / phenolic panel, light oak tone
     ledRed: std("#7a3a34", 0.5, { emissive: "#3a0a08", emissiveIntensity: 0.25 }), // "ocupado" window, unlit while the cabin is free
     ledGreen: std("#3cff7a", 0.35, { emissive: "#22ff66", emissiveIntensity: 1.1 }),
@@ -334,6 +342,56 @@ function walnutTex() {
       g.moveTo(0, y);
       g.bezierCurveTo(W * 0.3, y + (rnd() - 0.5) * 8, W * 0.6, y + (rnd() - 0.5) * 8, W, y + (rnd() - 0.5) * 3);
       g.stroke();
+    }
+  }, 256, 256);
+}
+
+
+/** Apartment oak floor: long planks, slightly varied, after Almendra's wood floors. */
+function woodFloorTex() {
+  return canvasTex((g, W, H) => {
+    let s = 19;
+    const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+    const plank = H / 8;
+    for (let i = 0; i < 8; i++) {
+      const y = i * plank;
+      const c = 180 + rnd() * 28;
+      g.fillStyle = `rgb(${c|0},${(c * 0.78)|0},${(c * 0.48)|0})`;
+      g.fillRect(0, y, W, plank - 1);
+      g.fillStyle = "rgba(80,45,18,0.28)";
+      g.fillRect(0, y + plank - 1, W, 1);
+      for (let k = 0; k < 6; k++) {
+        g.strokeStyle = `rgba(90,50,20,${0.06 + 0.12 * rnd()})`;
+        g.lineWidth = 0.6;
+        const yy = y + 2 + rnd() * (plank - 4);
+        g.beginPath();
+        g.moveTo(0, yy);
+        g.bezierCurveTo(W * 0.3, yy + (rnd() - 0.5) * 3, W * 0.7, yy + (rnd() - 0.5) * 3, W, yy);
+        g.stroke();
+      }
+    }
+  }, 256, 256);
+}
+
+/** Glossy 20 cm bath/kitchen wall-and-floor tile, light ceramic with a grout grid. */
+function bathTileTex() {
+  return canvasTex((g, W, H) => {
+    g.fillStyle = "#ece8e1";
+    g.fillRect(0, 0, W, H);
+    g.strokeStyle = "rgba(170,164,154,0.85)";
+    g.lineWidth = 3;
+    const n = 8;
+    for (let i = 0; i <= n; i++) {
+      const t = (i / n) * W;
+      g.beginPath(); g.moveTo(t, 0); g.lineTo(t, H); g.stroke();
+      g.beginPath(); g.moveTo(0, t); g.lineTo(W, t); g.stroke();
+    }
+    let s = 3;
+    const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+      const v = 0.97 + 0.05 * rnd();
+      g.fillStyle = `rgba(255,252,247,${0.08 * (v - 0.97) * 20})`;
+      g.fillRect((i / n) * W + 2, (j / n) * H + 2, W / n - 4, H / n - 4);
     }
   }, 256, 256);
 }

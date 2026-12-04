@@ -208,3 +208,11 @@ x 25.45–26.96, y 9.79–11.35), basta cambiar `exteriorGrilles` en `src/torre.
 - **Puertas de la escalera de emergencia (P2–P7)**: cerradas al cargar, se abren y cierran
   con E como las demás; marco y dintel hasta el cielo de la losa, vano ajustado a la hoja.
   Cerrada, no se ve la escalera desde el corredor.
+
+
+- **Interiores y puertas de apartamento (Luisa 4-dic-2026, PAR-6)**: todas las puertas de
+  los apartamentos (acceso e interiores, baños incluidos) de P2–P7 nacen cerradas, se abren
+  y cierran con E como las del N1, con marco, jambas, hoja de paneles y manija (detalle
+  tomado de Edificio Almendra). Los recintos tienen suelo de roble o cerámica, zócalos,
+  mesones con salpicadero, sanitarios y luces de detalle (apagadas en calidad «baja»).
+  No se mueven los muros del plano.

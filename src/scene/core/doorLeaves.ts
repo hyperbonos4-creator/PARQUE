@@ -132,4 +132,58 @@ const DOOR_HINGES: Record<string, [number, number, number, number, number?]> = O
   DOORS.flatMap((d) => d.leaves.map((l) => [l.id, [l.pivot[0], l.pivot[1], l.sign, l.len, l.baseYaw] as [number, number, number, number, number]])),
 );
 
-export { isStairDoor, isChuteHatch, isTechDoor, fireLeaf, techLeaf, rearLeaf, bathLeaf, shopLeaf, DOOR_HINGES };
+
+/**
+ * Apartment leaf, after Edificio Almendra (leafGeo in interior.js): a 42 mm paneled
+ * wood (or lacquer) slab, three hinges on the pivot edge, and a lever on both faces.
+ * `entry` uses a warmer oak with two raised panels; interior doors are painted lacquer.
+ * Built in local +x from the hinge, same convention as every other leaf.
+ */
+function aptLeaf(put: Put, leaf: DoorLeaf, entry: boolean) {
+  const L = leaf.len;
+  const h = leaf.height;
+  const T = 0.021;
+  const mat = entry ? "oakDoor" : "lacquer";
+  const panel = entry ? "walnut" : "hpl";
+  const ST = 0.1;
+  const RB = 0.16;
+  const RT = 0.14;
+  const RM = 0.12;
+  const mid = 1.02;
+  const wood = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, seed: number) => {
+    if (entry) slat(put, mat, x0, y0, z0, x1, y1, z1, seed);
+    else put(mat, box(x0, y0, z0, x1, y1, z1));
+  };
+  // stile-and-rail slab (open panel cavities — panels are not buried in a solid leaf)
+  wood(0.01, 0.015, -T, ST, h - 0.008, T, 11);
+  wood(L - ST, 0.015, -T, L - 0.004, h - 0.008, T, 17);
+  wood(ST, 0.015, -T, L - ST, RB, T, 23);
+  wood(ST, mid - RM / 2, -T, L - ST, mid + RM / 2, T, 29);
+  wood(ST, h - 0.008 - RT, -T, L - ST, h - 0.008, T, 31);
+  const PT = 0.008;
+  put(panel, box(ST + 0.01, RB + 0.01, -PT, L - ST - 0.01, mid - RM / 2 - 0.01, PT));
+  put(panel, box(ST + 0.01, mid + RM / 2 + 0.01, -PT, L - ST - 0.01, h - 0.008 - RT - 0.01, PT));
+  // applied molding, 3 mm proud of each face
+  for (const face of [1, -1] as const) {
+    const za = face * T;
+    const zb = face * (T + 0.003);
+    const z0 = Math.min(za, zb);
+    const z1 = Math.max(za, zb);
+    const openings: Array<[number, number, number, number]> = [
+      [ST, RB, L - ST, mid - RM / 2],
+      [ST, mid + RM / 2, L - ST, h - 0.008 - RT],
+    ];
+    const m = 0.018;
+    for (const [x0, y0, x1, y1] of openings) {
+      put(panel, box(x0, y0, z0, x1, y0 + m, z1));
+      put(panel, box(x0, y1 - m, z0, x1, y1, z1));
+      put(panel, box(x0, y0, z0, x0 + m, y1, z1));
+      put(panel, box(x1 - m, y0, z0, x1, y1, z1));
+    }
+  }
+  for (const y of [0.2, 1.05, 1.86]) put("steelBrush", box(0.001, y, -T - 0.004, 0.018, y + 0.1, T + 0.004));
+  lever(put, L - 0.1, 1.0, T, 1);
+  lever(put, L - 0.1, 1.0, -T, -1);
+}
+
+export { isStairDoor, isChuteHatch, isTechDoor, fireLeaf, techLeaf, rearLeaf, bathLeaf, shopLeaf, aptLeaf, DOOR_HINGES };
