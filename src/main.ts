@@ -22,13 +22,15 @@ import { joy } from "./app/joystick.ts";
 import { createLiftPanel } from "./app/liftPanel.ts";
 import { createLocales } from "./app/locales.ts";
 import { drawMini, drawMiniBase } from "./app/minimap.ts";
-import { presets, type Preset } from "./app/presets.ts";
+import { fmtN, presets, type Preset } from "./app/presets.ts";
 import { applyZLayers, createRenderer, loadSky, makeInteriorEnv } from "./app/renderer.ts";
 import { Quality, TIERS, type QualityMode } from "./app/quality.ts";
 import { createSafeMode } from "./app/safeMode.ts";
 import { installTestHooks } from "./app/testHooks.ts";
 import { whereAmI } from "./app/whereAmI.ts";
 import { createUi } from "./app/ui.ts";
+import { createTour } from "./app/tour.ts";
+import { createInspector } from "./app/inspector.ts";
 
 const canvas = $<HTMLCanvasElement>("#view");
 if (!canvas) throw new Error("canvas");
@@ -135,7 +137,7 @@ const { openPanel, closePanel, updateTags, tagEls } = createLocales({
   panel,
   tagsEl,
   tagsChk,
-  canShow: () => mode === "orbit" && camera === persp,
+  canShow: () => mode === "orbit" && camera === persp && !cut,
   goPlan: () => applyPreset(presets.find((p) => p.id === "planta")!),
 });
 
@@ -307,7 +309,7 @@ function applyPreset(p: Preset, opts: { caption?: boolean } = {}) {
     scene.fog = null;
     return;
   }
-  scene.fog = new THREE.Fog("#e2cfc4", 90, 230);
+  scene.fog = new THREE.Fog("#ded2ca", 90, 230);
   // Leave walk mode first, so its "orbit around where you stood" does not override the preset.
   if (!p.walk && mode === "walk") setMode("orbit");
   camera = persp;
@@ -451,6 +453,7 @@ window.addEventListener("keydown", (e) => {
     // the Esc that released the pointer lock does not also leave the walk
     if (performance.now() - unlockAt < 250) return;
     if (approx && !approx.hidden) setApprox(false);
+    else if (tour.isActive()) tour.stop();
     else if (mode === "walk") setMode("orbit");
     else if (panel?.classList.contains("show")) closePanel();
     else ui.setSide(false);
@@ -640,6 +643,50 @@ doorHintEl?.addEventListener("click", doorAction);
 doorBtnEl?.addEventListener("click", doorAction);
 const fpsEl = $<HTMLElement>("#fps");
 
+// ------------------------------------------------------------------ level navigator / Ir a…
+/** Lift lobby of every level (the same plan point on N1 and S1–S3), looking away from the cars. */
+const LOBBY = { x: 17.21, y: 31.3, yaw: 0 };
+function goLevel(l: "N1" | LevelId) {
+  const name = l === "N1" ? "Nivel 1 · N +0.00" : `${LEVEL_BY_ID[l].label} · ${fmtN(LEVEL_BY_ID[l].z)}`;
+  if (mode === "walk") {
+    fadeThen(() => {
+      resetView();
+      walk.level = l;
+      walk.x = LOBBY.x;
+      walk.y = LOBBY.y;
+      walk.vx = walk.vy = 0;
+      walk.eye = Number.NaN;
+      walk.h = Number.NaN;
+      walk.yaw = LOBBY.yaw;
+      walk.pitch = -0.05;
+      setMode("walk");
+      showCaption({ id: "lv", label: name, caption: "Vestíbulo de ascensores, punto de llegada del nivel: E llama la cabina; la escalera común está junto a los ascensores." });
+    });
+    return;
+  }
+  goTo(presets.find((p) => p.id === (l === "N1" ? "general" : `sotano-${l}`))!);
+}
+function goLocal(id: string) {
+  const r = geom.rooms.find((q) => q.id === id);
+  if (!r) return;
+  const [cx, cy] = r.label as [number, number];
+  const show = () => {
+    // the N+4.20 slab would hide the shop: off (the Losa toggle shows it again)
+    if (roofChk) roofChk.checked = false;
+    setRoofVisible(false);
+    const sx = cx < W / 2 ? -1 : 1;
+    const sy = cy < D / 2 ? -1 : 1;
+    glide(toWorld([cx + sx * 6, 10, cy + sy * 7]), toWorld([cx, 0.5, cy]), 48);
+    openPanel(r);
+  };
+  if (mode === "walk" || camera !== persp || cut || topActive) {
+    fadeThen(() => {
+      applyPreset(presets.find((p) => p.id === "general")!, { caption: false });
+      show();
+    });
+  } else show();
+}
+
 const ui = createUi({
   presets,
   go: goTo,
@@ -647,6 +694,27 @@ const ui = createUi({
   setMode,
   enterWalk: () => fadeThen(enterWalk),
   level: () => (mode === "walk" ? walk.level : cut ?? "N1"),
+  goLevel,
+  goLocal,
+  locales: geom.rooms.map((r) => ({ id: r.id, label: `Local ${r.id}${r.agro ? " · agropecuaria" : ""} · ${r.area.toFixed(1).replace(".", ",")} m²` })),
+});
+
+const inspectChk = $<HTMLInputElement>("#tInspect");
+createInspector({
+  canvas,
+  scene,
+  camera: () => camera,
+  enabled: () => mode === "orbit" && (inspectChk?.checked ?? true) && !tour.isActive(),
+  panel,
+  openRoom: openPanel,
+  closePanel,
+  doorLabel: (id) => DOOR_LABEL[id],
+  doorOpen: (id) => doorState.isOpen(id),
+});
+const tour = createTour({ presets, go: goTo, canvas, onEnd: () => undefined });
+for (const b of [$<HTMLButtonElement>("#tourBtn"), $<HTMLButtonElement>("#railTour")]) b?.addEventListener("click", () => {
+  ui.setSide(false, false);
+  tour.start();
 });
 
 applyQuality();
@@ -739,6 +807,7 @@ function tick() {
   }
   updateTags();
   ui.update();
+  tour.update();
   // Polished-porcelain reflection: perspective views only, off in fast quality and safe modes.
   // (not from the basements or in the cutaways: the plazuela floor is not in view there)
   reflector.visible = camera === persp && quality.reflectorOn && safe.level < 2 && !noReflection && !cut && !(mode === "walk" && walk.level !== "N1");
@@ -788,7 +857,7 @@ function shadowKey(doors: Record<string, number>) {
 function resetView() {
   setCut(null);
   camera = persp;
-  scene.fog = new THREE.Fog("#e2cfc4", 90, 230);
+  scene.fog = new THREE.Fog("#ded2ca", 90, 230);
   restoreTop();
 }
 function restoreTop() {

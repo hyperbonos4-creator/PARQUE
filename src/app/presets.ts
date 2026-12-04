@@ -20,8 +20,8 @@ export type Preset = {
   shift?: number;
   /**
    * Panel section: "vistas" (default, Vistas predefinidas), "plantas" (Plantas y niveles: plan,
-   * section and basement cutaways), "circulacion" (Escaleras y ascensores) or "nivel" (only the
-   * level navigator uses it: walking into a basement from the rear street).
+   * section), "circulacion" (Escaleras y ascensores) or "nivel" (not listed: the level navigator
+   * uses the basement cutaways, and the walks in from the rear street stay for the hooks).
    */
   group?: "vistas" | "plantas" | "circulacion" | "nivel";
   /** Basement cutaway: hide Nivel 1 and the levels above this one. */
@@ -126,7 +126,7 @@ export const presets: Preset[] = [
     pos: [W * 0.5 - 13, l.z + 26, -12],
     target: [W * 0.5, l.z, D * 0.5],
     cut: l.id,
-    group: "plantas",
+    group: "nivel",
   })),
   {
     id: "escalera-comun",

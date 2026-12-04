@@ -20,7 +20,35 @@ export type UiApi = {
   enterWalk: () => void;
   /** Level the camera is on: the walker's level, the cutaway or Nivel 1. */
   level: () => Level;
+  /** Go to a level: its lift lobby when walking, its cutaway (or the general view) in Visualizar. */
+  goLevel: (l: Level) => void;
+  /** Glide over a shop and open its ficha. */
+  goLocal: (id: string) => void;
+  locales: Array<{ id: string; label: string }>;
 };
+
+/**
+ * Levels of the navigator, top to bottom. Pisos 2–7 are drawn (next phase) but not selectable
+ * yet: give them an id and a z here when they are modelled.
+ */
+export const NAV_LEVELS: Array<{ id: Level | null; name: string; z?: number; future?: boolean }> = [
+  ...[7, 6, 5, 4, 3, 2].map((n) => ({ id: null, name: `Piso ${n}`, future: true })),
+  { id: "N1", name: "Nivel 1", z: 0 },
+  { id: "S1", name: "Sótano 1", z: -3 },
+  { id: "S2", name: "Sótano 2", z: -6 },
+  { id: "S3", name: "Sótano 3", z: -9 },
+];
+
+/** Points of interest of "Ir a…" (preset ids). */
+const POI = [
+  ["acceso", "Ingreso por el parque"],
+  ["plazoleta", "Plazuela"],
+  ["banos", "Baños"],
+  ["escalera-comun", "Escalera común"],
+  ["escalera-emergencia", "Escalera de emergencia"],
+  ["ascensor", "Ascensores"],
+  ["posterior", "Calle posterior y accesos a sótanos"],
+] as const;
 
 const body = document.body;
 
@@ -94,6 +122,119 @@ export function createUi(api: UiApi) {
     list.appendChild(b);
   });
 
+  // ---------------------------------------------------------------- level navigator
+  const navEl = $<HTMLElement>("#levelNav");
+  const lvButtons = new Map<Level, HTMLButtonElement>();
+  const sectRects = new Map<Level, SVGRectElement>();
+  if (navEl) {
+    const list = document.createElement("div");
+    list.className = "lv";
+    list.setAttribute("role", "group");
+    list.setAttribute("aria-label", "Niveles");
+    const fut = document.createElement("button");
+    fut.type = "button";
+    fut.disabled = true;
+    fut.innerHTML = `Pisos 2–7 <span>próxima fase</span>`;
+    list.appendChild(fut);
+    for (const l of NAV_LEVELS) {
+      if (!l.id) continue;
+      const b = document.createElement("button");
+      b.type = "button";
+      b.dataset.level = l.id;
+      b.innerHTML = `${l.name} <span>${levelName(l.id).n}</span>`;
+      const id = l.id;
+      b.addEventListener("click", () => {
+        api.goLevel(id);
+        afterPick();
+      });
+      lvButtons.set(id, b);
+      list.appendChild(b);
+    }
+    // small building section: future floors dashed, ground line at N+0.00
+    const NS = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(NS, "svg");
+    svg.setAttribute("class", "sect");
+    svg.setAttribute("viewBox", "0 0 64 176");
+    svg.setAttribute("aria-hidden", "true");
+    let y = 4;
+    for (const l of NAV_LEVELS) {
+      const h = l.future ? 11 : l.id === "N1" ? 22 : 18;
+      const r = document.createElementNS(NS, "rect");
+      r.setAttribute("x", l.future ? "14" : "8");
+      r.setAttribute("width", l.future ? "36" : "48");
+      r.setAttribute("y", String(y));
+      r.setAttribute("height", String(h - 2));
+      r.setAttribute("rx", "1.5");
+      r.setAttribute("fill", l.future ? "none" : "rgba(255,255,255,0.10)");
+      r.setAttribute("stroke", l.future ? "rgba(255,255,255,0.22)" : "rgba(255,255,255,0.28)");
+      if (l.future) r.setAttribute("stroke-dasharray", "2 2");
+      svg.appendChild(r);
+      if (l.id) {
+        const id = l.id;
+        r.style.cursor = "pointer";
+        r.addEventListener("click", () => api.goLevel(id));
+        sectRects.set(id, r);
+      }
+      y += h;
+      if (l.id === "N1") {
+        const g = document.createElementNS(NS, "line");
+        g.setAttribute("x1", "0");
+        g.setAttribute("x2", "64");
+        g.setAttribute("y1", String(y - 1));
+        g.setAttribute("y2", String(y - 1));
+        g.setAttribute("stroke", "#8fc7a8");
+        g.setAttribute("stroke-width", "1.2");
+        svg.appendChild(g);
+        y += 2;
+      }
+    }
+    navEl.append(list, svg);
+  }
+  function markLevel(lv: Level) {
+    for (const [id, b] of lvButtons) {
+      b.classList.toggle("cur", id === lv);
+      b.setAttribute("aria-current", id === lv ? "true" : "false");
+    }
+    for (const [id, r] of sectRects) {
+      r.setAttribute("fill", id === lv ? "rgba(217,164,124,0.85)" : "rgba(255,255,255,0.10)");
+      r.setAttribute("stroke", id === lv ? "#ecd2b4" : "rgba(255,255,255,0.28)");
+    }
+  }
+
+  // ---------------------------------------------------------------- Ir a…
+  const poiEl = $<HTMLElement>("#poi");
+  if (poiEl) {
+    const list = document.createElement("div");
+    list.className = "list";
+    for (const [id, label] of POI) {
+      const p = api.presets.find((q) => q.id === id);
+      if (!p) continue;
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "btn";
+      b.textContent = label;
+      b.addEventListener("click", () => {
+        api.go(p);
+        afterPick();
+      });
+      list.appendChild(b);
+    }
+    const row = document.createElement("label");
+    row.className = "fld";
+    row.innerHTML = `<span>Local</span>`;
+    const sel = document.createElement("select");
+    sel.id = "poiLocal";
+    sel.innerHTML = `<option value="">Elegir un local…</option>` + api.locales.map((r) => `<option value="${r.id}">${r.label}</option>`).join("");
+    sel.addEventListener("change", () => {
+      if (!sel.value) return;
+      api.goLocal(sel.value);
+      sel.value = "";
+      afterPick();
+    });
+    row.appendChild(sel);
+    poiEl.append(list, row);
+  }
+
   // ---------------------------------------------------------------- floating tools
   const fsBtn = $<HTMLButtonElement>("#fsBtn");
   fsBtn?.addEventListener("click", () => {
@@ -152,6 +293,7 @@ export function createUi(api: UiApi) {
       if (badge) badge.innerHTML = `<b>${name}</b> · ${n}`;
       railWalk?.classList.toggle("on", mode === "walk");
       if (mode === "walk") setSide(false, false);
+      markLevel(lv);
     }
     const idle = mode === "walk" && (document.pointerLockElement !== null || performance.now() - lastActive > 3000);
     if (idle !== body.classList.contains("idle")) body.classList.toggle("idle", idle);
