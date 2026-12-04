@@ -68,40 +68,45 @@ type Dwg = "N2" | "N3" | "N4" | "N5" | "N6" | "N7" | "CUB";
 const LV = data.levels as unknown as Record<Dwg, TowerPlan>;
 export const DWG_OF: Record<TowerId, Dwg> = { P2: "N2", P3: "N3", P4: "N4", P5: "N5", P6: "N6", P7: "N7" };
 /**
- * Piso 2 (Luisa 4-dic-2026): the stair door of each core is mirrored to the lane A side of the
- * door wall (as the N1 door below it), so the N1 -> Piso 2 flight lands clear of the leaf; the
- * leaf, hinged on the north jamb, opens out and rests flat against the corridor face of the wall.
+ * Common stair, tower floors (Luisa 4-dic-2026, 3rd round): no door and no wall at the arrival
+ * of the escalera común — the landing opens directly into the corridor. The emergency stair
+ * keeps its fire door and enclosure (4th round): only its door-wall is extended so it meets
+ * the frame with no slot. Elevator shaft walls are untouched. Railing stays only where there
+ * is a drop (void parapet, stair well).
  */
-function mirroredP2(): TowerPlan {
-  const p = LV.N2;
-  const flip = (ym: number) => (q: number[]) => [q[0], 2 * ym - q[1]] as [number, number];
-  const walls = p.walls.map((w) => {
-    for (const c of STAIR_CORES) {
-      const xs = w.ring.map((q) => q[0]);
-      const ys = w.ring.map((q) => q[1]);
-      if (Math.min(...xs) > c.x0 - 0.15 && Math.max(...xs) < c.x0 + 0.02 && Math.min(...ys) > c.y0 - 0.01 && Math.max(...ys) < c.y1 + 0.01) {
-        return { ...w, ring: w.ring.map(flip((c.y0 + c.y1) / 2)) };
-      }
-    }
-    return w;
-  });
-  const doors = p.doors.map((d) => {
-    for (const c of STAIR_CORES) {
-      if (Math.abs(d.hinge[0] - c.x0) < 0.15 && d.hinge[1] > c.y0 - 0.1 && d.hinge[1] < c.y1 + 0.1) {
-        const f = flip((c.y0 + c.y1) / 2);
-        // hinge on the north jamb, outer face: the leaf opens out and folds back flat against the
-        // corridor face of the door wall; nothing of the door stands inside the well
-        const hy = c.gapP2[1] + 0.025;
-        const hx = c.x0 - 0.125;
-        return { ...d, hinge: [hx, hy] as [number, number], closed: [hx, c.gapP2[0]] as [number, number], open: [hx, hy + d.r] as [number, number], gap: d.gap?.map(f).reverse() };
-      }
-    }
-    return d;
-  });
-  return { ...p, walls, doors };
+export function isStairDoorWall(w: TowerWall, c: (typeof STAIR_CORES)[number]) {
+  const xs = w.ring.map((q) => q[0]);
+  const ys = w.ring.map((q) => q[1]);
+  return Math.min(...xs) > c.x0 - 0.15 && Math.max(...xs) < c.x0 + 0.02 && Math.min(...ys) > c.y0 - 0.01 && Math.max(...ys) < c.y1 + 0.01;
 }
-const P2_PLAN = mirroredP2();
-export const plan = (id: TowerId): TowerPlan => (id === "P2" ? P2_PLAN : LV[DWG_OF[id]]);
+export function isStairArrivalDoor(d: TowerDoor, c: (typeof STAIR_CORES)[number]) {
+  return Math.abs(d.hinge[0] - c.x0) < 0.2 && d.hinge[1] > c.y0 - 0.1 && d.hinge[1] < c.y1 + 0.15;
+}
+/** Extend the emergency-stair door wall so it meets the south jamb of the door gap (no 5 cm slot). */
+function closeEmergencyDoorWall(p: TowerPlan): TowerPlan {
+  const c = STAIR_CORES.find((q) => q.kind === "emergency")!;
+  const door = p.doors.find((d) => isStairArrivalDoor(d, c));
+  const yJamb = door?.gap && door.gap.length ? Math.min(...door.gap.map((q) => q[1])) : c.gapT[0];
+  const walls = p.walls.map((w) => {
+    if (!isStairDoorWall(w, c)) return w;
+    const yEnd = Math.max(...w.ring.map((q) => q[1]));
+    if (yEnd >= yJamb - 1e-4) return w;
+    return { ...w, ring: w.ring.map(([x, y]) => (Math.abs(y - yEnd) < 0.03 ? [x, yJamb] : [x, y])) };
+  });
+  return { ...p, walls };
+}
+function openCommonArrival(p: TowerPlan): TowerPlan {
+  const core = STAIR_CORES.filter((c) => c.kind === "normal");
+  return {
+    ...p,
+    walls: p.walls.filter((w) => !core.some((c) => isStairDoorWall(w, c))),
+    doors: p.doors.filter((d) => !core.some((c) => isStairArrivalDoor(d, c))),
+  };
+}
+const OPEN_PLANS: Record<TowerId, TowerPlan> = Object.fromEntries(
+  TOWER_IDS.map((id) => [id, closeEmergencyDoorWall(openCommonArrival(LV[DWG_OF[id]]))]),
+) as Record<TowerId, TowerPlan>;
+export const plan = (id: TowerId): TowerPlan => OPEN_PLANS[id];
 export const ROOF_PLAN: TowerPlan = LV.CUB;
 
 /** Slab of the tower floors (as the N+4.20 plate of Nivel 1: 0.32 m). */
@@ -442,7 +447,13 @@ export const TOWER_LOBBY = { x: 17.21, y: 31.15, yaw: Math.PI };
  * draws no wall there between the stair landing and the void; a 1.05 m parapet like the other
  * three sides is assumed (docs/torre.md).
  */
-export const VOID_NORTH: Rect = { x0: TOWER_VOID.x0 - 0.1, y0: TOWER_VOID.y1, x1: 15.801, y1: TOWER_VOID.y1 + 0.1 };
+/** North parapet of the void: fills the strip to the south face of the common stair (no slot under the flights). */
+export const VOID_NORTH: Rect = {
+  x0: TOWER_VOID.x0 - 0.1,
+  y0: TOWER_VOID.y1,
+  x1: 15.801,
+  y1: STAIR_CORES.find((c) => c.id === "core")!.y0,
+};
 
 const rectRing = (r: Rect): Ring => [
   [r.x0, r.y0],

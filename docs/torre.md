@@ -166,11 +166,21 @@ contrahuellas de 0.1826 de la arquitecta:
 - altura libre mínima medida sobre cada nariz y descanso: 2.98 m al caminar, 2.68 m en todo el
   edificio (sótanos); `scripts/verify.ts` lo comprueba con 2.10 como mínimo, la cámara no
   atraviesa losas (y en `main.ts` el ojo se limita 0.15 m bajo el techo del pozo).
-- **Puerta del piso 2**: la del plano N2 (carril B, abre hacia adentro) quedaba frente a la llegada;
-  en el piso 2 se reflejó al carril A (como la de N1 debajo), con la bisagra en la jamba norte: la
-  hoja (acero negro, como las puertas de escalera de N1 y sótanos) abre hacia el corredor y queda
-  plana contra la cara exterior del muro de la puerta (que pasa al carril B): ni la hoja ni el muro
-  quedan dentro del pozo ni en la llegada. Los pisos 3–7 siguen el DWG.
+- **Llegada de la escalera común (P2–P7)**: Luisa (3.ª ronda): no hay puerta después de subir
+  ("sales al pasillo directamente"). Se quitaron la hoja, el marco y el muro del vano en la
+  escalera común. La llegada queda abierta de piso a techo hacia el corredor.
+- **Escalera de emergencia**: conserva su recinto y la puerta cortafuego en todos los pisos
+  (4.ª ronda). El muro del vano se alargó hasta el marco (había una rendija de 5 cm a toda
+  altura por la que se veían los tramos).
+- **Barandas y vacío**: el antepecho norte del vacío llega hasta la cara sur de la escalera
+  común (se cerró la rendija de la losa bajo los tramos). En todo borde abierto de tramos y
+  descansos (lado del vacío, ojo de escalera) hay baranda continua de 1,05 m con balaustres
+  cada 0,10 m, unida al antepecho y a las barandas del ojo.
+- **Ascensores (P2–P7, también N1)**: el frente del foso (muro a ambos lados y entre las
+  dos puertas, y sobre el dintel de 2,10) estaba sin dibujar en la torre: se veían dos
+  paños de revoque al fondo del hueco, la botonera flotaba y una imposta cruzaba el vestíbulo.
+  Ahora cada rellano tiene muro, marco y dintel de acero, umbral, dos hojas correderas
+  (0,92 × 2,10), indicador sobre la puerta y botonera en caja sobre el muro, de N1 a P7.
 - **Poste negro**: era una bajante del canal de la cubierta en la esquina del vacío junto a la
   escalera, suelta a 3 cm del borde. Ahora hay dos bajantes, en las esquinas sur del vacío (lejos de
   las escaleras), pegadas al canto de las losas con abrazadera en cada piso.

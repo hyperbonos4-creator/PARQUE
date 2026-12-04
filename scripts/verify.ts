@@ -11,8 +11,8 @@ import { ARRIVAL, REAR_CLEARANCES, STAIR_SETBACK, REAR_END_X, REAR_FACE_Y, REAR_
 import { SHOP_DOORS, SHOP_DOOR_WIDTH, VITRINA_GLASS_BOTTOM, VITRINA_BOTTOM_RAIL, gappedFronts } from "../src/shopDoors.ts";
 import { CORE, D as PD, W as PW, FLOOR_TO_FLOOR, GATE_HEAD, LEVELS, MIN_HEADROOM, PARKING_DOORS, SLAB_T, STALL_COUNTS, levelBarriers, levelCollision, levelGround, lowHeadroom, minHeadroom, nextWalkLevel, rampZ as parkRampZ, type Rect4 } from "../src/parking.ts";
 import { CORE_STAIR_WALLS } from "../src/parking.ts";
-import { FLOORS, FLOOR_Z, HEADROOM_MIN, LIFT_ACCEL, n1p2Start, n1p2Top, stairHeadroom, LIFT_BUTTONS, LIFT_CARS, LIFT_SPEED, LiftSim, RISER, ROOF_Z, STAIR_CORES, TOWER_IDS, coreAt, groundOf, isTower, levelOfHeight, levelPlate, riserOf, stairSurfaces, walkFrame, walkMove, type FloorId, type WalkerEnv, type WalkerState } from "../src/vertical.ts";
-import { PARK_BALCONY_FLOORS, ROOF_GUTTER_RECT, TERRACE_DIVIDERS, TERRACE_DIVIDER_H, VENTILADEROS, exteriorGrilles, ventWallRect, roofFacets, roofTileZ, TERRACE_PARAPET_H, TERRACE_Y, floorZ as floorZOf, terraceParapet, TOWER_LOBBY, TOWER_SLAB, TOWER_VOID, apartmentAt, apartments, furnitureOf, parkBalconies, parkWindows, plan as towerPlan, slabHoles, towerCollision } from "../src/torre.ts";
+import { FLOORS, FLOOR_Z, GUARD_H, HEADROOM_MIN, LIFT_ACCEL, LIFT_BUTTONS, LIFT_CARS, LIFT_DOOR_HALF, LIFT_FRONT_Y0, LIFT_FRONT_Y1, LIFT_SPEED, n1p2Start, n1p2Top, stairHeadroom, LiftSim, RISER, ROOF_Z, STAIR_CORES, TOWER_IDS, coreAt, groundOf, isTower, levelOfHeight, levelPlate, riserOf, stairSurfaces, walkFrame, walkMove, type FloorId, type WalkerEnv, type WalkerState } from "../src/vertical.ts";
+import { PARK_BALCONY_FLOORS, ROOF_GUTTER_RECT, TERRACE_DIVIDERS, TERRACE_DIVIDER_H, VENTILADEROS, exteriorGrilles, ventWallRect, isStairArrivalDoor, isStairDoorWall, roofFacets, roofTileZ, TERRACE_PARAPET_H, TERRACE_Y, VOID_NORTH, floorZ as floorZOf, terraceParapet, TOWER_LOBBY, TOWER_SLAB, TOWER_VOID, apartmentAt, apartments, furnitureOf, parkBalconies, parkWindows, plan as towerPlan, slabHoles, towerCollision } from "../src/torre.ts";
 import { BENCHES, CHAIRS, COURT, DECK, FIELD, FOUNTAIN, INLAY, PASSAGE, PLANTERS, STAIRS, TABLES, TABLE_STYLES, UMBRELLAS, VOID, TECH_ROOM, TECH_RACKS, plazaObstacles, walkablePartitions } from "../src/plaza.ts";
 
 // Source-level checks: the scene builders (src/scene/**, formerly src/scene.ts) and the app
@@ -1404,14 +1404,14 @@ console.log(`SKP pilares fachada parque (DWG → SKP): ${skpPierDeltas.join("; "
     const xlT = c.n0 - 0.4; // Piso 2+ landings (lane A door side)
     const xN1 = n1p2Start(c) - 0.3; // N1 landing of lane A, before the first riser
     const xP2 = n1p2Top(c) - 0.08; // Piso 2 floor of lane B, past the top riser
-    const gP2 = (c.gapP2[0] + c.gapP2[1]) / 2;
+    const yExit = c.kind === "emergency" ? (c.gapT[0] + c.gapT[1]) / 2 : (c.y0 + c.yd) / 2;
     ok = go(xN1, yA) && go(xr, yA) && go(xr, yB) && go(xP2, yB) && go(xlT, yA);
     checks++;
     if (!ok || st.level !== "P2" || Math.abs(st.h - FLOOR_Z.P2) > 1e-9) fail(`${c.name}: no sube de N1 al piso 2 (${st.level} ${st.h.toFixed(2)})`);
-    ok = go(c.x0 + 0.35, gP2) && go(c.x0 - 0.9, gP2);
+    ok = go(c.x0 + 0.35, yExit) && go(c.x0 - 0.9, yExit);
     checks++;
-    if (!ok || st.level !== "P2" || Math.abs(st.h - FLOOR_Z.P2) > 1e-9) fail(`${c.name}: no sale al corredor del piso 2 por la puerta del carril A (${st.x.toFixed(2)}, ${st.level} ${st.h.toFixed(2)})`);
-    ok = go(c.x0 + 0.35, gP2) && go(xlT, yA);
+    if (!ok || st.level !== "P2" || Math.abs(st.h - FLOOR_Z.P2) > 1e-9) fail(`${c.name}: no sale al corredor del piso 2 (${st.x.toFixed(2)}, ${st.level} ${st.h.toFixed(2)})`);
+    ok = go(c.x0 + 0.35, yExit) && go(xlT, yA);
     for (let k = 0; k < TOWER_IDS.length - 1 && ok; k++) ok = go(xr, yA) && go(xr, yB) && go(xlT, yB) && go(xlT, yA);
     checks++;
     if (!ok || st.level !== "P7" || Math.abs(st.h - FLOOR_Z.P7) > 1e-9) fail(`${c.name}: no sube de N1 al piso 7 (${st.level} ${st.h.toFixed(2)})`);
@@ -1450,7 +1450,7 @@ console.log(`SKP pilares fachada parque (DWG → SKP): ${skpPierDeltas.join("; "
       checks++;
       if (s2.x > c.x0 - 0.1) fail(`${c.name}: la puerta cerrada de ${f.id} no bloquea`);
     }
-    lines.push(`${c.name} (${c.kind === "emergency" ? "a la entrada de los baños" : "junto a los ascensores"}): plazoleta → S1 → S2 → S3 y regreso a pie, 3 × 16 contrahuellas de ${RISER.toFixed(4)} m, huella ${((c.n7 - c.n0) / 7).toFixed(3)} m, salto máx ${maxJump.toFixed(4)} m; puertas cerradas bloquean; N1 → piso 7 y regreso (N1→P2 23 × ${riserOf(0).toFixed(4)} en una U: 10 + 11 huellas de 0,25 y descanso N+2.01, altura libre caminando ≥ ${walkHead.toFixed(2)} m; sale al corredor del P2 por la puerta del carril A; pisos 16 × ${riserOf(FLOOR_Z.P2).toFixed(4)} m), sale al corredor del P7, cadena arriba`);
+    lines.push(`${c.name} (${c.kind === "emergency" ? "a la entrada de los baños" : "junto a los ascensores"}): plazoleta → S1 → S2 → S3 y regreso a pie, 3 × 16 contrahuellas de ${RISER.toFixed(4)} m, huella ${((c.n7 - c.n0) / 7).toFixed(3)} m, salto máx ${maxJump.toFixed(4)} m; puertas cerradas bloquean; N1 → piso 7 y regreso (N1→P2 23 × ${riserOf(0).toFixed(4)} en una U: 10 + 11 huellas de 0,25 y descanso N+2.01, altura libre caminando ≥ ${walkHead.toFixed(2)} m; ${c.kind === "emergency" ? "sale al corredor del P2 por la puerta cortafuego" : "sale al corredor del P2 a campo abierto (sin puerta ni muro)"}; pisos 16 × ${riserOf(FLOOR_Z.P2).toFixed(4)} m), sale al corredor del P7, cadena arriba`);
     open.clear();
     setDoors();
   }
@@ -1905,6 +1905,98 @@ console.log(`SKP pilares fachada parque (DWG → SKP): ${skpPierDeltas.join("; "
       checks++;
       if (!/DETAIL_MAX_TIER/.test(mainSrc) || !/!detail \|\| quality\.tier <= DETAIL_MAX_TIER/.test(mainSrc)) fail("torre: el detalle fino no depende del nivel de calidad");
       lines.push(`fachada parque arriba: cornisa de teja N+14.10 (vuelo 0.45, 0.18 a cada lado), antepecho terraza P5 hasta N+${(floorZOf("P5") + TERRACE_PARAPET_H).toFixed(2)} (${par.length} tramos, retroceso y = ${TERRACE_Y}), ventanas del P3 en arco rebajado, 2 pilastras de ladrillo P5→cubierta; balaustres/tejas/materas/apliques fuera desde calidad "baja"`);
+    }
+    // Luisa 4-dic-2026 (3rd–5th): common stair open to the corridor; emergency stair enclosed
+    // with its door, no slot; void parapet meets the stair; lift landings have a front wall;
+    // drops of more than 0.50 m have a rail ≥ 1.00 m and block the walker
+    {
+      const idxSrc = readFileSync(join(root, "src/scene/torre/index.ts"), "utf8");
+      const liftSrc = readFileSync(join(root, "src/scene/circulacion/liftScene.ts"), "utf8");
+      const railSrc = readFileSync(join(root, "src/scene/sotanos/parkingScene.ts"), "utf8");
+      for (const id of TOWER_IDS) {
+        const p = towerPlan(id);
+        const tc = towerCollision(id);
+        const inWall = (x: number, y: number) => tc.walls.some((w) => pointInRing(x, y, w));
+        for (const c of STAIR_CORES) {
+          if (c.kind === "normal") {
+            checks++;
+            if (p.doors.some((d) => isStairArrivalDoor(d, c))) fail(`torre: ${id} ${c.name}: sigue la puerta en la llegada (debe abrir al corredor)`);
+            checks++;
+            if (p.walls.some((w) => isStairDoorWall(w, c))) fail(`torre: ${id} ${c.name}: sigue el muro de la puerta en la llegada`);
+            const y = (c.y0 + c.yd) / 2;
+            checks++;
+            if (inWall(c.x0 + 0.2, y) || inWall(c.x0, y) || inWall(c.x0 - 0.2, y))
+              fail(`torre: ${id} ${c.name}: muro entre la llegada de la escalera y el corredor`);
+          } else {
+            const door = p.doors.find((d) => isStairArrivalDoor(d, c));
+            const wall = p.walls.find((w) => isStairDoorWall(w, c));
+            checks++;
+            if (!door || !wall) fail(`torre: ${id} ${c.name}: falta la puerta o el recinto de la escalera de emergencia`);
+            if (door && wall) {
+              const yWall = Math.max(...wall.ring.map((q) => q[1]));
+              const yGap = Math.min(...(door.gap ?? [door.closed]).map((q) => q[1]));
+              checks++;
+              if (yGap - yWall > 0.015) fail(`torre: ${id} ${c.name}: rendija de ${((yGap - yWall) * 100).toFixed(0)} cm entre el muro y el marco de la puerta`);
+            }
+            const yDoor = (c.gapT[0] + c.gapT[1]) / 2;
+            checks++;
+            if (inWall(c.x0 - 0.25, yDoor)) fail(`torre: ${id} ${c.name}: el vano de la puerta de emergencia está tapado`);
+          }
+        }
+      }
+      // void parapet meets the south face of the common stair (no slot under the flights)
+      const core = STAIR_CORES.find((c) => c.id === "core")!;
+      checks++;
+      if (Math.abs(VOID_NORTH.y1 - core.y0) > 0.01 || VOID_NORTH.y0 > TOWER_VOID.y1 + 0.01)
+        fail("torre: el antepecho del vacío no empata con la escalera común (rendija en la losa)");
+      for (const id of TOWER_IDS) {
+        const inObs = (x: number, y: number) => towerCollision(id).obstacles.some((r) => pointInRing(x, y, r));
+        checks++;
+        if (!inObs((VOID_NORTH.x0 + VOID_NORTH.x1) / 2, (VOID_NORTH.y0 + VOID_NORTH.y1) / 2))
+          fail(`torre: ${id} el antepecho norte del vacío no bloquea al caminante`);
+      }
+      // lift shaft front on every tower floor (walls + frames + call housing)
+      checks++;
+      if (!/LIFT_FRONT_Y0/.test(idxSrc) || !/cxs\[0\] - F/.test(idxSrc)) fail("torre: el frente de los ascensores no tiene muro en los pisos 2–7");
+      checks++;
+      if (!/isTower\(f\.id\)/.test(liftSrc) || !/wx - 0\.07/.test(liftSrc)) fail("torre: los rellanos de los ascensores sin marco o botonera");
+      // rails ≥ 1.05 on the void-facing flights
+      checks++;
+      if (GUARD_H < 1.0 || !/c\.id === "core"/.test(railSrc) || !/GUARD_H/.test(railSrc))
+        fail("torre: faltan barandas de 1,05 m en el lado abierto de la escalera hacia el vacío");
+      checks++;
+      if (LIFT_DOOR_HALF < 0.45 || LIFT_DOOR_HALF > 0.5) fail(`torre: hoja de ascensor ${LIFT_DOOR_HALF * 2} m (debe ser 0,90–1,00)`);
+      // landings reachable from the lobby; closed doors keep the walker out of the shaft (N1 and P2–P7)
+      for (const id of (["N1", ...TOWER_IDS] as FloorId[])) {
+        const z = FLOOR_Z[id];
+        for (const car of LIFT_CARS) {
+          const st: WalkerState = { x: TOWER_LOBBY.x, y: TOWER_LOBBY.y, h: z, level: id };
+          const ok = goTo(st, car.cx, LIFT_FRONT_Y1 + 0.45, []);
+          checks++;
+          if (!ok || st.level !== id || Math.abs(st.h - z) > 1e-6)
+            fail(`torre: ${id} no se llega al rellano del ascensor ${car.id} (${st.x.toFixed(2)}, ${st.y.toFixed(2)})`);
+          goTo(st, car.cx, (car.y0 + car.y1) / 2, []);
+          checks++;
+          if (st.y < LIFT_FRONT_Y0) fail(`torre: ${id} se entra al hueco del ascensor ${car.id} (y ${st.y.toFixed(2)})`);
+        }
+      }
+      // mid landings / flights of the common stair: walker blocked at the void-facing edge
+      const coreC = STAIR_CORES.find((c) => c.id === "core")!;
+      for (const id of TOWER_IDS) {
+        const z = FLOOR_Z[id];
+        const midZ = z + 8 * riserOf(z);
+        const st: WalkerState = { x: (coreC.n7 + coreC.x1) / 2, y: coreC.yd, h: midZ, level: id };
+        goTo(st, st.x, coreC.y0 - 0.8, []);
+        checks++;
+        if (st.y < coreC.y0) fail(`torre: ${id} se cae del descanso de la escalera común al vacío (y ${st.y.toFixed(2)})`);
+      }
+      {
+        const midZ = 11 * riserOf(0);
+        const st: WalkerState = { x: (coreC.n7 + coreC.x1) / 2, y: coreC.yd, h: midZ, level: "N1" };
+        goTo(st, st.x, coreC.y0 - 0.8, []);
+        checks++;
+        if (st.y < coreC.y0) fail(`torre: N1 se cae del descanso N1→P2 al vacío (y ${st.y.toFixed(2)})`);
+      }
     }
     // Luisa 4-dic-2026 (ajustes): terrace dividers, ventiladero grilles, tile roof, no lámina, rear plate
     {

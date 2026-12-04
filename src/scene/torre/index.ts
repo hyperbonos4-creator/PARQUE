@@ -13,7 +13,7 @@
  *  - roof: slab at N+24.00, parapet, stair and lift penthouses.
  */
 import * as THREE from "three";
-import { STAIR_CORES, TOWER_IDS, ROOF_Z, riserOf, type StairCore, type TowerId } from "../../vertical.ts";
+import { LIFT_CARS, LIFT_DOOR_HALF, LIFT_FRONT_Y0, LIFT_FRONT_Y1, STAIR_CORES, TOWER_IDS, ROOF_Z, riserOf, type StairCore, type TowerId } from "../../vertical.ts";
 import {
   DOOR_HEAD,
   RAIL_H,
@@ -316,7 +316,23 @@ function buildFloor(put0: Put, id: TowerId) {
       put(mat, box(c.n0 - 0.012, z + 0.86, c.y0 + 0.12, c.n0 + 0.012, z + 0.885, c.yd - 0.12));
     }
   }
-  // lift shaft: the landing doors are drawn by the lift view; close the shaft top/bottom bands
+  // lift shaft front (north, onto the corridor): wall either side of and between the two
+  // landing doors, and over the 2.10 m heads (Luisa 4-dic-2026). Leaves, frames, sill,
+  // indicator and call panel are drawn by liftScene on every floor.
+  {
+    const y0 = LIFT_FRONT_Y0;
+    const y1 = LIFT_FRONT_Y1;
+    const F = LIFT_DOOR_HALF + 0.1; // 0.56: leaf 0.46 + jamb
+    const cxs = LIFT_CARS.map((c) => c.cx).sort((a, b) => a - b);
+    const pieces: Array<[number, number]> = [
+      [SHAFTS.x0, cxs[0] - F],
+      [cxs[0] + F, cxs[1] - F],
+      [cxs[1] + F, SHAFTS.x1],
+    ];
+    for (const [a, b] of pieces) if (b - a > 0.02) put("stucco", box(a, z, y0, b, ceil, y1));
+    for (const cx of cxs) put("stucco", box(cx - F, z + DOOR_HEAD, y0, cx + F, ceil, y1));
+  }
+  // close the shaft top/bottom bands (south of the cars)
   put("stucco", box(SHAFTS.x0, ceil, SHAFTS.y0, SHAFTS.x1, ceil + 0.02, SHAFTS.y0 + 0.15));
 }
 

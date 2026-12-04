@@ -61,6 +61,9 @@ export const n1p2Start = (c: { n7: number }) => c.n7 - N1_P2_FLIGHT1 * N1_P2_TRE
 export const n1p2Top = (c: { n7: number }) => c.n7 - N1_P2_FLIGHT2 * N1_P2_TREAD;
 /** Minimum clear height over every tread nosing and landing (Luisa 4-dic-2026). */
 export const HEADROOM_MIN = 2.1;
+/** Height of stair and landing guard rails (Luisa 4-dic-2026: ≥ 1.05 m, balusters ≤ 0.10 m). */
+export const GUARD_H = 1.05;
+export const GUARD_GAP = 0.1;
 /**
  * N1 -> Piso 2 pieces: plan x range, lane A (y < yd, door side) / B / both, k = risers above N1.
  */
@@ -412,17 +415,19 @@ const rectSegs = (x0: number, y0: number, x1: number, y1: number): Seg[] => [
 /** Static barriers inside a stair well (the walk inside uses these instead of the level walls). */
 export function coreSegs(c: StairCore, h: number, doorOpen: boolean): Seg[] {
   const lvl = levelOfHeight(h);
-  const gap = lvl === "N1" ? c.gapN1 : lvl === "P2" ? c.gapP2 : isTower(lvl) ? c.gapT : c.gapB;
+  const openArrival = isTower(lvl) && c.kind === "normal";
+  const gap = lvl === "N1" ? c.gapN1 : isTower(lvl) ? c.gapT : c.gapB;
   const out: Seg[] = [
     [c.x0, c.y0, c.x1, c.y0],
     [c.x1, c.y0, c.x1, c.y1],
     [c.x1, c.y1, c.x0, c.y1],
-    [c.x0, c.y1, c.x0, gap[1]],
-    [c.x0, gap[0], c.x0, c.y0],
+    // common stair on tower floors: no x0 wall — the landing opens into the corridor
+    // emergency stair keeps its enclosure, with the tower door at gapT
+    ...(openArrival ? [] : [[c.x0, c.y1, c.x0, gap[1]] as Seg, [c.x0, gap[0], c.x0, c.y0] as Seg]),
     // the eye between the flights (balustrades on both edges)
     ...rectSegs(c.n0, c.yd - 0.05, c.n7, c.yd + 0.05),
   ];
-  if (!doorOpen) out.push([c.x0, gap[0], c.x0, gap[1]]);
+  if (!doorOpen && !openArrival) out.push([c.x0, gap[0], c.x0, gap[1]]);
   // Piso 7: the flight up to the roof is closed by a chain at the first nosing
   if (h > TOP_FLOOR_Z - 0.75) out.push([c.n0, c.y0, c.n0, c.yd]);
   // Sótano 3: nothing below, the space under the first flight back is closed

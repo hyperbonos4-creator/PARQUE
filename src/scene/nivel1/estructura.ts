@@ -10,7 +10,7 @@ import { STAIRS, VOID } from "../../plaza";
 import { gateFaceZ } from "../../rear";
 import { SHOP_DOORS } from "../../shopDoors";
 import { D, STAIR_STEPS, STAIR_TREAD, W, sideStair, streetZ } from "../../site";
-import { LIFT_FRONT_Y0, N1_P2_FLIGHT1, N1_P2_FLIGHT2, N1_P2_TREAD, STAIR_CORES, n1p2Pieces, n1p2Start, n1p2Top, riserOf, type StairCore } from "../../vertical.ts";
+import { GUARD_GAP, GUARD_H, LIFT_FRONT_Y0, N1_P2_FLIGHT1, N1_P2_FLIGHT2, N1_P2_TREAD, STAIR_CORES, n1p2Pieces, n1p2Start, n1p2Top, riserOf, type StairCore } from "../../vertical.ts";
 import { inDoorBlock, inToiletBlock, wallPieces } from "../../walls.ts";
 import { bathLeaf, fireLeaf, isChuteHatch, isStairDoor, isTechDoor, rearLeaf, shopLeaf, techLeaf } from "../core/doorLeaves.ts";
 import { type Put, box, holedPlate, pending, pointInRingLocal, prism, rectMinusHoles } from "../core/geometry.ts";
@@ -362,7 +362,7 @@ export function n1ToP2(put: Put, c: StairCore, mat: string) {
     { lane: "A", xa: n1p2Start(c), dir: 1, k0: 1, n: N1_P2_FLIGHT1 },
     { lane: "B", xa: c.n7, dir: -1, k0: N1_P2_FLIGHT1 + 2, n: N1_P2_FLIGHT2 },
   ];
-  const H = 0.9;
+  const H = GUARD_H;
   const bar = (xa: number, za: number, xb: number, zb: number, y: number, t: number, m: string) => {
     const g = new THREE.BoxGeometry(1, t, 0.03);
     g.scale(Math.hypot(xb - xa, zb - za), 1, 1);
@@ -388,18 +388,39 @@ export function n1ToP2(put: Put, c: StairCore, mat: string) {
       const tz = (f.k0 + Math.max(0, Math.min(f.n - 1, i))) * R;
       put("steelBrush", box(x - 0.008, tz, ye - 0.008, x + 0.008, zl(x) + H - 0.02, ye + 0.008));
     }
-    // wall handrail on brackets
-    bar(f.xa, za + H, xEnd, zb + H, yw, 0.04, mat);
-    for (const t of [0.12, 0.5, 0.88]) {
-      const bx = f.xa + (xEnd - f.xa) * t;
-      const wy = f.lane === "A" ? c.y0 : c.y1;
-      put("steelBrush", box(bx - 0.01, zl(bx) + H - 0.06, Math.min(yw, wy), bx + 0.01, zl(bx) + H - 0.02, Math.max(yw, wy)));
+    // wall handrail on brackets (north wall, and south wall of the emergency stair)
+    if (!(c.id === "core" && f.lane === "A")) {
+      bar(f.xa, za + H, xEnd, zb + H, yw, 0.04, mat);
+      for (const t of [0.12, 0.5, 0.88]) {
+        const bx = f.xa + (xEnd - f.xa) * t;
+        const wy = f.lane === "A" ? c.y0 : c.y1;
+        put("steelBrush", box(bx - 0.01, zl(bx) + H - 0.06, Math.min(yw, wy), bx + 0.01, zl(bx) + H - 0.02, Math.max(yw, wy)));
+      }
+    } else {
+      // common stair, void side: continuous baluster rail (1.05 m, posts every 0.10 m)
+      const yv = c.y0 + 0.04;
+      bar(f.xa, za + H, xEnd, zb + H, yv, 0.05, mat);
+      bar(f.xa, za + 0.06, xEnd, zb + 0.06, yv, 0.04, "steelBrush");
+      const lo = Math.min(f.xa, xEnd);
+      const hi = Math.max(f.xa, xEnd);
+      for (let x = lo; x <= hi + 1e-6; x += GUARD_GAP) {
+        const tz = za + ((x - f.xa) / (xEnd - f.xa)) * (zb - za);
+        const tread = (f.k0 + Math.max(0, Math.min(f.n - 1, Math.floor(((x - f.xa) * f.dir) / T)))) * R;
+        put("steelBrush", box(x - 0.008, tread, yv - 0.008, x + 0.008, tz + H, yv + 0.008));
+      }
     }
   }
   // handrail across the far wall of the landing and newels at the turn
-  const zl = (N1_P2_FLIGHT1 + 1) * R;
-  put(mat, box(c.x1 - 0.08, zl + H - 0.02, c.y0 + 0.06, c.x1 - 0.04, zl + H + 0.02, c.y1 - 0.06));
-  put(mat, box(c.n7 - 0.025, zl, c.yd - 0.09, c.n7 + 0.025, zl + H + 0.05, c.yd + 0.09));
+  const zLand = (N1_P2_FLIGHT1 + 1) * R;
+  put(mat, box(c.x1 - 0.08, zLand + H - 0.02, c.y0 + 0.06, c.x1 - 0.04, zLand + H + 0.02, c.y1 - 0.06));
+  put(mat, box(c.n7 - 0.025, zLand, c.yd - 0.09, c.n7 + 0.025, zLand + H + 0.05, c.yd + 0.09));
+  // mid landing, void-facing edge (common stair): connects the flight rail to the far newel
+  if (c.id === "core") {
+    const yv = c.y0 + 0.04;
+    put(mat, box(c.n7, zLand + H - 0.02, yv - 0.02, c.x1, zLand + H + 0.02, yv + 0.02));
+    for (let x = c.n7; x <= c.x1 + 1e-6; x += GUARD_GAP)
+      put("steelBrush", box(x - 0.008, zLand, yv - 0.008, x + 0.008, zLand + H, yv + 0.008));
+  }
 }
 
 /** Linear drainage channel with a slotted stainless grate, along x or y. */
