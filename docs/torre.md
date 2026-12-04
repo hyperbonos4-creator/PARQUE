@@ -136,10 +136,9 @@ pretil de la terraza del N5, ajuste fino contra los renders y tiers de calidad.
    ascensor se conservan. **Ojo**: con luces de hasta 17.6 m desde el vacío, la cumbrera del
    perímetro queda ~2.4 m (frente) a 2.6 m (fondo) sobre la losa; con menor pendiente baja ese
    muro (p. ej. 12 % → ~1.9–2.1 m). Pendiente a confirmar con la arquitecta.
-4. **Ventiladeros**: los dos "vacío" de las plantas junto a las zonas de ropas (x 10.28–11.59 y
-   15.86–17.26, y 16.23–17.8), abiertos hacia el corredor en N2–N7. Quedan abiertos al aire (vano en
-   cada losa y en la cubierta, con brocal) y una reja negra de piso a techo los cierra desde el
-   corredor; el caminante no puede entrar.
+4. **Ventiladeros**: los dos "vacío" de las plantas junto a las zonas de ropas (x 10.25–11.59 y
+   15.86–17.26, y 16.23–17.8), N2–N7. Quedan abiertos al aire (vano en cada losa y en la cubierta,
+   con brocal). *(2.ª ronda, ver abajo: sin reja interior, muro hacia el corredor.)*
 5–6. **Lámina eliminada**: el revestimiento de medianera del piso 5 se dibujaba también a lo largo
    de la terraza (0–3.30) y sobresalía como un plano beige de piso a techo sobre el extremo de la
    cornisa. Ahora la medianera del piso 5 empieza en el retroceso (y = 3.30); la terraza termina con
@@ -150,3 +149,41 @@ pretil de la terraza del N5, ajuste fino contra los renders y tiers de calidad.
    ladrillo, que llegan hasta el extremo oeste del muro (x = 0) y rematan con jardinera + ménsula.
 - La cornisa de teja termina en dos cabezales de revoque con el remate inclinado: ninguna teja
   asoma por los extremos.
+
+## Ajustes Luisa, 2.ª ronda (4-dic-2026): escalera N1 → piso 2, rejas, huecos
+
+**Escalera N1 → piso 2 (ambos núcleos).** La sección BB' dibuja 4 tramos apilados (6+6+7+4) en
+un pozo de 2.40 × 4.15 m: debajo de cada tramo quedaba ~1.85 m libre y bajo la losa del piso 2
+1.69 m (la cabeza "salía" al piso de arriba). Con 4 tramos en ese pozo **no es posible** dar 2.10 m.
+Se rehízo como **una sola U** dentro de los mismos muros del núcleo, con las mismas 23
+contrahuellas de 0.1826 de la arquitecta:
+
+- tramo 1 por el carril de la puerta (A): 10 huellas de **0.25** desde x = n7 − 2.50 (descanso de
+  0.40 m + el del carril B junto a la puerta de N1, que abre hacia afuera como en el DWG);
+- descanso en el muro del fondo a N+2.01;
+- tramo 2 de regreso (carril B): 11 huellas de 0.25 hasta la losa del piso 2, que cubre el carril B
+  hasta la última contrahuella y el carril A hasta la primera nariz (descanso del tramo al piso 3);
+- altura libre mínima medida sobre cada nariz y descanso: 2.98 m al caminar, 2.68 m en todo el
+  edificio (sótanos); `scripts/verify.ts` lo comprueba con 2.10 como mínimo, la cámara no
+  atraviesa losas (y en `main.ts` el ojo se limita 0.15 m bajo el techo del pozo).
+- **Puerta del piso 2**: la del plano N2 (carril B, abre hacia adentro) quedaba frente a la llegada;
+  en el piso 2 se reflejó al carril A (como la de N1 debajo), con la bisagra en la jamba norte: la
+  hoja (acero negro, como las puertas de escalera de N1 y sótanos) abre hacia el corredor y queda
+  plana contra la cara exterior del muro de la puerta (que pasa al carril B): ni la hoja ni el muro
+  quedan dentro del pozo ni en la llegada. Los pisos 3–7 siguen el DWG.
+- **Poste negro**: era una bajante del canal de la cubierta en la esquina del vacío junto a la
+  escalera, suelta a 3 cm del borde. Ahora hay dos bajantes, en las esquinas sur del vacío (lejos de
+  las escaleras), pegadas al canto de las losas con abrazadera en cada piso.
+- Sin el descanso intermedio del lado de la puerta ni su baranda; la losa del piso 2 llega al borde
+  del tramo (y = yd + 0.05) y la última contrahuella empata con su canto: sin rendijas.
+- **Dudas para la arquitecta**: huella 0.25 < 0.28 de la NSR-10 K.3.8.3 (el pozo no da para más con
+  23 contrahuellas y 2.10 libre); descansos de 0.40 m en los extremos (se completan con el carril
+  vecino). La alternativa conforme sería alargar el núcleo o mover la puerta del piso 2.
+
+**Rejas.** Ninguna reja adentro: el lado de cada ventiladero hacia el corredor se cerró con muro de
+revoque (piso a techo, empata con los muros del plano, bloquea al caminante). La **única** reja del
+edificio está por fuera, en la ranura del ventiladero oeste abierta a la fachada lateral (canto de la
+losa x ≈ 10.15, y 16.21–17.81, entre el bloque del frente y el ala oeste), de piso 2 a la
+cubierta, al ras de la fachada, un solo diseño (pletinas negras cada 0.11 m, marco y 3 travesaños,
+como las barandas). Si el "volado" que señaló Luisa es otro (p. ej. la ranura de la fachada este,
+x 25.45–26.96, y 9.79–11.35), basta cambiar `exteriorGrilles` en `src/torre.ts`.

@@ -38,9 +38,12 @@ export const RISERS_PER_STOREY = 16;
 /**
  * Storeys the two stairs run: S3->S2->S1->N1 (3.00), N1->P2 (4.20) and P2->...->P7 (3.30). The
  * basement and tower storeys are the U stair of the plans with 16 risers (0.1875, 0.20625).
- * N1 -> Piso 2 is different (sección BB' of the DWG, confirmed by the architect, 4-dic-2026):
- * 23 risers of 4.20 / 23 = 0.1826 in four flights (6, 6, 7, 4) with two landings at the far wall
- * and one at the door side: N1_P2_PIECES.
+ * N1 -> Piso 2: 23 risers of 4.20 / 23 = 0.1826 (architect, 4-dic-2026). Sección BB' draws them
+ * in four stacked flights (6, 6, 7, 4), but in the 2.40 x 4.15 m well that leaves only ~1.85 m
+ * under the flight above and 1.69 m under the Piso 2 slab (Luisa 4-dic-2026: "me pego con las
+ * escaleras"). Rebuilt as ONE U turn in the same well and core walls: flight 1 up the door side
+ * (10 treads of 0.25), landing at the far wall (N+2.01), flight 2 back (11 treads) onto the Piso 2
+ * floor. Nothing runs over a flight lower than 2.10 m (scripts/verify.ts checks it).
  */
 export const STOREYS: Array<{ base: number; h: number }> = FLOORS.slice(0, -1).map((f, i) => ({ base: f.z, h: FLOORS[i + 1].z - f.z }));
 export const N1_P2_RISERS = 23;
@@ -48,23 +51,28 @@ export const riserOf = (base: number) => {
   const h = STOREYS.find((s) => Math.abs(s.base - base) < 1e-6)?.h ?? 3.0;
   return Math.abs(base) < 1e-6 ? h / N1_P2_RISERS : h / RISERS_PER_STOREY;
 };
-/** Door-side landing of N1 -> Piso 2 starts this far before the first nosing (sección BB'). */
-export const N1_P2_LANDING = 0.8;
+/** Tread of N1 -> Piso 2 (2R + T = 0.615): the 2.10 m U leaves 0.40 m landings at both ends. */
+export const N1_P2_TREAD = 0.25;
+export const N1_P2_FLIGHT1 = 10;
+export const N1_P2_FLIGHT2 = 11;
+/** First riser of flight 1 (door side; the N1 floor of lane A runs up to it). */
+export const n1p2Start = (c: { n7: number }) => c.n7 - N1_P2_FLIGHT1 * N1_P2_TREAD;
+/** Top riser of flight 2: the Piso 2 floor covers lane B from the door wall up to here. */
+export const n1p2Top = (c: { n7: number }) => c.n7 - N1_P2_FLIGHT2 * N1_P2_TREAD;
+/** Minimum clear height over every tread nosing and landing (Luisa 4-dic-2026). */
+export const HEADROOM_MIN = 2.1;
 /**
- * N1 -> Piso 2 pieces in tread units t (x = n0 + t·T), lane A (y < yd, door side) / B / both;
- * k = riser count above N1. "end" runs to the far wall x1; t0 < 0 is the door-side landing.
+ * N1 -> Piso 2 pieces: plan x range, lane A (y < yd, door side) / B / both, k = risers above N1.
  */
-export const N1_P2_PIECES: Array<{ t0: number; t1: number | "end"; lane: "A" | "B" | "AB"; k: number }> = [
-  ...[1, 2, 3, 4, 5, 6].map((k) => ({ t0: k - 1, t1: k, lane: "A" as const, k })), // flight 1 (6)
-  { t0: 6, t1: "end", lane: "AB", k: 6 }, // landing at the far wall, N+1.10
-  ...[7, 8, 9, 10, 11].map((k) => ({ t0: 12 - k, t1: 13 - k, lane: "B" as const, k })), // flight 2 (6)
-  { t0: -2, t1: 1, lane: "AB", k: 12 }, // door-side landing, N+2.19 (t0 replaced by N1_P2_LANDING)
-  ...[13, 14, 15, 16, 17, 18].map((k) => ({ t0: k - 12, t1: k - 11, lane: "A" as const, k })), // flight 3 (7)
-  { t0: 7, t1: "end", lane: "AB", k: 19 }, // landing at the far wall, N+3.47
-  ...[20, 21, 22].map((k) => ({ t0: 26 - k, t1: 27 - k, lane: "B" as const, k })), // flight 4 (4)
-];
-/** Piso 2 floor reaches over lane B of the well up to this tread (the last flight lands there). */
-export const N1_P2_TOP_T = 4;
+export function n1p2Pieces(c: { n7: number; x1: number }): Array<{ x0: number; x1: number; lane: "A" | "B" | "AB"; k: number }> {
+  const T = N1_P2_TREAD;
+  const s = n1p2Start(c);
+  const out: Array<{ x0: number; x1: number; lane: "A" | "B" | "AB"; k: number }> = [];
+  for (let k = 1; k <= N1_P2_FLIGHT1; k++) out.push({ x0: s + (k - 1) * T, x1: s + k * T, lane: "A", k });
+  out.push({ x0: c.n7, x1: c.x1, lane: "AB", k: N1_P2_FLIGHT1 + 1 });
+  for (let i = 1; i <= N1_P2_FLIGHT2; i++) out.push({ x0: c.n7 - i * T, x1: c.n7 - (i - 1) * T, lane: "B", k: N1_P2_FLIGHT1 + 1 + i });
+  return out;
+}
 /** Highest floor the stairs reach (the flight to the roof is closed off). */
 export const TOP_FLOOR_Z = FLOORS[FLOORS.length - 1].z;
 
@@ -93,6 +101,12 @@ export interface StairCore {
   gapB: [number, number];
   /** door opening on the tower floors (DWG N2-N7 door block, hinge at the north end) */
   gapT: [number, number];
+  /**
+   * Piso 2 door (Luisa 4-dic-2026): the N2 door (lane B side, swinging into the well) stood in the
+   * way of the N1 -> Piso 2 arrival; on Piso 2 it is mirrored to the lane A side, as at N1, its
+   * leaf folded flat against the corridor face of the door wall (src/torre.ts plan("P2")).
+   */
+  gapP2: [number, number];
   doorId: Record<FloorId, string>;
 }
 
@@ -112,6 +126,7 @@ export const STAIR_CORES: StairCore[] = [
     gapN1: [27.779, 28.679],
     gapB: [27.729, 28.729],
     gapT: [29.179, 30.129],
+    gapP2: [27.729, 28.679],
     doorId: { N1: "fire-1", S1: "S1-fire-1", S2: "S2-fire-1", S3: "S3-fire-1", P2: "", P3: "", P4: "", P5: "", P6: "", P7: "" },
   },
   {
@@ -128,6 +143,7 @@ export const STAIR_CORES: StairCore[] = [
     gapN1: [21.509, 22.409],
     gapB: [21.459, 22.459],
     gapT: [22.909, 23.859],
+    gapP2: [21.459, 22.409],
     doorId: { N1: "fire-2", S1: "S1-fire-2", S2: "S2-fire-2", S3: "S3-fire-2", P2: "", P3: "", P4: "", P5: "", P6: "", P7: "" },
   },
 ];
@@ -142,18 +158,21 @@ export function stairSurfaces(c: StairCore, x: number, y: number): number[] {
   const out: number[] = [];
   const R0 = riserOf(0);
   if (x <= c.n0) {
-    // floor landings: band A at every floor (door side), band B at the top of each storey
-    for (const f of FLOORS) if (bandA || f.z > -9) out.push(f.z);
-    if (x >= c.n0 - N1_P2_LANDING) out.push(12 * R0);
-    return out;
+    // floor landings at the door side: lane A on every floor (lane B too, except S3); N1 lane A up
+    // to the first riser of N1 -> Piso 2, Piso 2 lane B from its top riser
+    for (const f of FLOORS) {
+      if (f.id === "N1") {
+        if (!bandA || x <= n1p2Start(c)) out.push(f.z);
+      } else if (f.id === "P2") {
+        if (bandA || x <= n1p2Top(c)) out.push(f.z);
+      } else if (bandA || f.z > -9) out.push(f.z);
+    }
   }
-  // N1 -> Piso 2 (sección BB'): pieces
-  const t = (x - c.n0) / T;
-  for (const pc of N1_P2_PIECES) {
+  for (const pc of n1p2Pieces(c)) {
     if (pc.lane !== "AB" && (pc.lane === "A") !== bandA) continue;
-    if (t >= pc.t0 && (pc.t1 === "end" || t < pc.t1)) out.push(pc.k * R0);
+    if (x >= pc.x0 && (x < pc.x1 || (pc.lane === "AB" && x <= pc.x1))) out.push(pc.k * R0);
   }
-  if (!bandA && t < N1_P2_TOP_T) out.push(FLOOR_Z.P2);
+  if (x <= c.n0) return out;
   for (const { base: z, h } of STOREYS) {
     if (Math.abs(z) < 1e-6) continue;
     const r = h / RISERS_PER_STOREY;
@@ -162,6 +181,22 @@ export function stairSurfaces(c: StairCore, x: number, y: number): number[] {
     else out.push(z + (8 + Math.min(7, Math.floor((c.n7 - x) / T) + 1)) * r);
   }
   return out;
+}
+
+/**
+ * Clear height over a walkable surface h at (x, y) in a core: the nearest surface above it
+ * (slab, landing or flight, taken 0.32 m deep: the thickest of them) minus h.
+ */
+export function stairHeadroom(c: StairCore, x: number, y: number, h: number): number {
+  let ceil = Infinity;
+  for (const s of stairSurfaces(c, x, y)) if (s > h + 0.4) ceil = Math.min(ceil, s - 0.32);
+  return ceil - h;
+}
+
+/** Highest the walker's eye may go at (x, y) with feet at h: 0.15 m under the ceiling of a stair well. */
+export function eyeCeiling(x: number, y: number, h: number): number {
+  const c = coreAt(x, y);
+  return c ? h + stairHeadroom(c, x, y, h) - 0.15 : Infinity;
 }
 
 /** Stair height under the walker: the surface nearest its current feet height h. */
@@ -377,20 +412,17 @@ const rectSegs = (x0: number, y0: number, x1: number, y1: number): Seg[] => [
 /** Static barriers inside a stair well (the walk inside uses these instead of the level walls). */
 export function coreSegs(c: StairCore, h: number, doorOpen: boolean): Seg[] {
   const lvl = levelOfHeight(h);
-  const gap = lvl === "N1" ? c.gapN1 : isTower(lvl) ? c.gapT : c.gapB;
+  const gap = lvl === "N1" ? c.gapN1 : lvl === "P2" ? c.gapP2 : isTower(lvl) ? c.gapT : c.gapB;
   const out: Seg[] = [
     [c.x0, c.y0, c.x1, c.y0],
     [c.x1, c.y0, c.x1, c.y1],
     [c.x1, c.y1, c.x0, c.y1],
     [c.x0, c.y1, c.x0, gap[1]],
     [c.x0, gap[0], c.x0, c.y0],
-    // the eye between the flights; on the door-side landing of N1 -> Piso 2 (N+2.19, which runs
-    // to the first tread) the lanes join, so the eye starts one tread in
-    ...rectSegs(h > 1.5 && h < 3.0 ? c.n0 + (c.n7 - c.n0) / 7 : c.n0, c.yd - 0.05, c.n7, c.yd + 0.05),
+    // the eye between the flights (balustrades on both edges)
+    ...rectSegs(c.n0, c.yd - 0.05, c.n7, c.yd + 0.05),
   ];
   if (!doorOpen) out.push([c.x0, gap[0], c.x0, gap[1]]);
-  // N1 -> Piso 2: railing at the edge of the door-side landing (N+2.19) over the N1 entrance
-  if (h > 1.5 && h < 3.0) out.push([c.n0 - N1_P2_LANDING, c.y0, c.n0 - N1_P2_LANDING, c.y1]);
   // Piso 7: the flight up to the roof is closed by a chain at the first nosing
   if (h > TOP_FLOOR_Z - 0.75) out.push([c.n0, c.y0, c.n0, c.yd]);
   // Sótano 3: nothing below, the space under the first flight back is closed

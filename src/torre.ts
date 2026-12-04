@@ -67,7 +67,41 @@ export interface TowerPlan {
 type Dwg = "N2" | "N3" | "N4" | "N5" | "N6" | "N7" | "CUB";
 const LV = data.levels as unknown as Record<Dwg, TowerPlan>;
 export const DWG_OF: Record<TowerId, Dwg> = { P2: "N2", P3: "N3", P4: "N4", P5: "N5", P6: "N6", P7: "N7" };
-export const plan = (id: TowerId): TowerPlan => LV[DWG_OF[id]];
+/**
+ * Piso 2 (Luisa 4-dic-2026): the stair door of each core is mirrored to the lane A side of the
+ * door wall (as the N1 door below it), so the N1 -> Piso 2 flight lands clear of the leaf; the
+ * leaf, hinged on the north jamb, opens out and rests flat against the corridor face of the wall.
+ */
+function mirroredP2(): TowerPlan {
+  const p = LV.N2;
+  const flip = (ym: number) => (q: number[]) => [q[0], 2 * ym - q[1]] as [number, number];
+  const walls = p.walls.map((w) => {
+    for (const c of STAIR_CORES) {
+      const xs = w.ring.map((q) => q[0]);
+      const ys = w.ring.map((q) => q[1]);
+      if (Math.min(...xs) > c.x0 - 0.15 && Math.max(...xs) < c.x0 + 0.02 && Math.min(...ys) > c.y0 - 0.01 && Math.max(...ys) < c.y1 + 0.01) {
+        return { ...w, ring: w.ring.map(flip((c.y0 + c.y1) / 2)) };
+      }
+    }
+    return w;
+  });
+  const doors = p.doors.map((d) => {
+    for (const c of STAIR_CORES) {
+      if (Math.abs(d.hinge[0] - c.x0) < 0.15 && d.hinge[1] > c.y0 - 0.1 && d.hinge[1] < c.y1 + 0.1) {
+        const f = flip((c.y0 + c.y1) / 2);
+        // hinge on the north jamb, outer face: the leaf opens out and folds back flat against the
+        // corridor face of the door wall; nothing of the door stands inside the well
+        const hy = c.gapP2[1] + 0.025;
+        const hx = c.x0 - 0.125;
+        return { ...d, hinge: [hx, hy] as [number, number], closed: [hx, c.gapP2[0]] as [number, number], open: [hx, hy + d.r] as [number, number], gap: d.gap?.map(f).reverse() };
+      }
+    }
+    return d;
+  });
+  return { ...p, walls, doors };
+}
+const P2_PLAN = mirroredP2();
+export const plan = (id: TowerId): TowerPlan => (id === "P2" ? P2_PLAN : LV[DWG_OF[id]]);
 export const ROOF_PLAN: TowerPlan = LV.CUB;
 
 /** Slab of the tower floors (as the N+4.20 plate of Nivel 1: 0.32 m). */
@@ -235,21 +269,48 @@ export function slabHoles(): Rect[] {
 }
 
 /**
- * Ventiladeros (Luisa 4-dic-2026): the two small "vacío" light / vent shafts of the plans next to
- * the laundry rooms (glazing at y 16.07-16.23), stacked N2-N7 and open on their north side onto
- * the corridor. They stay open to the air (hole in every slab and in the roof); a black steel
- * grille, floor to ceiling, closes each one from the corridor so nobody walks in.
+ * Ventiladeros: the two small "vacío" light / vent shafts of the plans next to the laundry rooms
+ * (glazing at y 16.07-16.23), stacked N2-N7, open to the air (hole in every slab and in the roof).
+ * Luisa 4-dic-2026 (2nd round): NO grille inside: their corridor side is closed with a rendered
+ * wall like the corridor walls, floor to ceiling.
  */
 export interface Ventiladero {
   hole: Rect;
-  /** grille line on the corridor side (x0 -> x1 at y), 0.05 m thick */
-  grille: { x0: number; x1: number; y: number };
+  /** wall closing the corridor side, on the line of the corridor walls beside it */
+  wall: Rect;
 }
 export const VENTILADEROS: Ventiladero[] = [
-  { hole: { x0: 10.28, y0: 16.23, x1: 11.59, y1: 17.82 }, grille: { x0: 10.31, x1: 11.59, y: 17.855 } },
-  { hole: { x0: 15.86, y0: 16.23, x1: 17.26, y1: 17.62 }, grille: { x0: 15.86, x1: 17.26, y: 17.65 } },
+  { hole: { x0: 10.25, y0: 16.23, x1: 11.59, y1: 17.811 }, wall: { x0: 10.3, y0: 17.811, x1: 11.65, y1: 17.963 } },
+  { hole: { x0: 15.86, y0: 16.23, x1: 17.26, y1: 17.56 }, wall: { x0: 15.8, y0: 17.56, x1: 17.32, y1: 17.71 } },
 ];
-export const grilleRect = (v: Ventiladero): Rect => ({ x0: v.grille.x0, y0: v.grille.y - 0.03, x1: v.grille.x1, y1: v.grille.y + 0.03 });
+export const ventWallRect = (v: Ventiladero): Rect => v.wall;
+
+/**
+ * Reja exterior (Luisa 4-dic-2026: "únicamente el lado del volado, por fuera nada adentro"): the
+ * only grille of the building, on the one side of a ventiladero that is open to the outside: the
+ * west slot of the western ventiladero, between the front block and the west wing (slab edge
+ * y 16.21-17.75), every floor N2-N7, flush with the façade, floor to floor up to the roof. One
+ * design (black flat bars every 0.11 m, frame and rails), as the balcony railings.
+ */
+export const GRILLE_T = 0.05;
+const GRILLE_SLOT = { x0: 10.0, x1: 10.4, y0: 16.21, y1: 17.811 };
+/** Plan segment of the exterior grille of a floor: on the slab edge of the slot, its outer face flush. */
+export function exteriorGrilles(id: TowerId): Array<{ a: [number, number]; b: [number, number] }> {
+  const ring = plan(id).slab;
+  if (!ring) return [];
+  const S = GRILLE_SLOT;
+  for (let i = 0; i < ring.length; i++) {
+    const p = ring[i];
+    const q = ring[(i + 1) % ring.length];
+    const lo = Math.min(p[1], q[1]);
+    const hi = Math.max(p[1], q[1]);
+    if (p[0] < S.x0 || p[0] > S.x1 || q[0] < S.x0 || q[0] > S.x1 || hi - lo < 1.0 || lo > 16.8 || hi < 17.5) continue;
+    const xAt = (y: number) => p[0] + ((y - p[1]) / (q[1] - p[1])) * (q[0] - p[0]);
+    const off = GRILLE_T / 2 + 0.002; // inside the slab edge: outer face flush with the façade
+    return [{ a: [xAt(S.y0) + off, S.y0], b: [xAt(S.y1) + off, S.y1] }];
+  }
+  return [];
+}
 
 /**
  * Piso 5 terrace dividers (Luisa 4-dic-2026): low walls across the 0-3.30 terrace on the lines of
@@ -419,7 +480,7 @@ export function towerCollision(id: TowerId): CollisionGeom {
   for (const f of furnitureOf(id)) if (BLOCKING.has(f.kind)) obstacles.push(rectRing(f));
   for (const q of terraceParapet(id)) obstacles.push(q);
   if (id === "P5") for (const d of TERRACE_DIVIDERS) obstacles.push(rectRing(d));
-  for (const v of VENTILADEROS) obstacles.push(rectRing(grilleRect(v)));
+  for (const v of VENTILADEROS) walls.push(rectRing(ventWallRect(v)));
   return {
     footprint: { width: W, depth: D },
     walls,

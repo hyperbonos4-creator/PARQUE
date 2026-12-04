@@ -9,7 +9,7 @@ import geom from "../data/nivel1.geometry.json";
 import type { makeCollider } from "../collision";
 import type { DoorState } from "../doors";
 import type { LevelId } from "../parking.ts";
-import type { FloorId, LiftSim, TowerId } from "../vertical.ts";
+import { levelOfHeight, type FloorId, type LiftSim, type TowerId } from "../vertical.ts";
 import type { buildLifts } from "../scene/circulacion/liftScene.ts";
 import type { Room } from "./locales.ts";
 import { presets, type Preset } from "./presets.ts";
@@ -227,6 +227,19 @@ export function installTestHooks(app: HookCtx) {
       app.walk.vx = app.walk.vy = 0;
       app.walk.eye = Number.NaN;
       app.walk.h = Number.NaN;
+      app.walk.yaw = yaw;
+      app.walk.pitch = pitch;
+      app.setMode("walk");
+    },
+    /** Walk mode standing at (x, y) with the feet at h (a stair tread / landing): level from h. */
+    walkAt: (x: number, y: number, h: number, yaw: number, pitch = -0.05) => {
+      app.resetView();
+      app.walk.level = levelOfHeight(h);
+      app.walk.x = x;
+      app.walk.y = y;
+      app.walk.vx = app.walk.vy = 0;
+      app.walk.eye = Number.NaN;
+      app.walk.h = h;
       app.walk.yaw = yaw;
       app.walk.pitch = pitch;
       app.setMode("walk");

@@ -6,7 +6,7 @@
  * over the tiles with a brick coping; stair and lift penthouses as before.
  */
 import * as THREE from "three";
-import { STAIR_CORES, ROOF_Z } from "../../vertical.ts";
+import { FLOOR_Z, STAIR_CORES, ROOF_Z, TOWER_IDS } from "../../vertical.ts";
 import {
   ROOF_GUTTER_RECT,
   ROOF_TILE_Z0,
@@ -149,9 +149,15 @@ function gutter(put: Put) {
     nose(I.x0 - 0.04, y, Math.PI / 2);
     nose(I.x1 + 0.04, y, Math.PI / 2);
   }
-  // downpipes in the four corners of the void, down to the N1 upstand (N+4.54)
-  for (const [x, y] of [[V.x0 + 0.08, V.y0 + 0.08], [V.x1 - 0.08, V.y0 + 0.08], [V.x0 + 0.08, V.y1 - 0.08], [V.x1 - 0.08, V.y1 - 0.08]]) {
-    put("metal", new THREE.CylinderGeometry(0.05, 0.05, z - 4.54, 10).translate(x, (z + 4.54) / 2, y));
+  // downpipes (Luisa 4-dic-2026: no loose black post by the stair): two, in the south corners of
+  // the void (away from the stair core), against the slab edges, clamped at every floor
+  for (const [x, y] of [[V.x0 + 0.056, V.y0 + 0.056], [V.x1 - 0.056, V.y0 + 0.056]]) {
+    // painted in the wall colour (they do not read as black posts)
+    put("stucco", new THREE.CylinderGeometry(0.05, 0.05, z - 4.54, 10).translate(x, (z + 4.54) / 2, y));
+    for (const id of TOWER_IDS) {
+      const h = FLOOR_Z[id] + 1.2;
+      put("stucco", box(x - 0.06, h, y - 0.06, x + 0.06, h + 0.04, y + 0.06));
+    }
   }
 }
 

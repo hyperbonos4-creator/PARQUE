@@ -15,7 +15,7 @@ import { texturesReady } from "./scene/textures.ts";
 import { D, W, sampleGround } from "./site";
 import { FRONT_BARRIERS, FRONT_SOLID_ZONE } from "./front.ts";
 import { LEVELS, LEVEL_BY_ID, PARKING_DOORS, levelCollision, levelGround, nextWalkLevel, type LevelId } from "./parking.ts";
-import { FLOORS, FLOOR_Z, LIFT_CARS, LIFT_DOOR_HALF, LIFT_FRONT_Y1, LiftSim, TOWER_IDS, carInner, coreAt, groundOf, inLiftZone, isTower, walkFrame, type FloorId, type TowerId, type WalkerEnv } from "./vertical.ts";
+import { FLOORS, FLOOR_Z, LIFT_CARS, LIFT_DOOR_HALF, LIFT_FRONT_Y1, LiftSim, TOWER_IDS, carInner, coreAt, eyeCeiling, groundOf, inLiftZone, isTower, walkFrame, type FloorId, type TowerId, type WalkerEnv } from "./vertical.ts";
 import { TOWER_LOBBY, towerCollision } from "./torre.ts";
 import { buildLifts } from "./scene/circulacion/liftScene.ts";
 import { $ } from "./app/dom.ts";
@@ -850,7 +850,8 @@ function tick() {
     // Eye at 1.65 m over the floor, eased over steps and curbs.
     const target = groundAt(walk.x, walk.y) + EYE;
     walk.eye = Number.isFinite(walk.eye) && !liftOf(walk.x, walk.y) ? walk.eye + (target - walk.eye) * (1 - Math.exp(-dt * 10)) : target;
-    const eye = walk.eye;
+    // never through a ceiling (stair wells: the flight / slab above, eased eye included)
+    const eye = Math.min(walk.eye, eyeCeiling(walk.x, walk.y, feetH()));
     persp.position.set(walk.x, eye, -walk.y);
     const cp = Math.cos(walk.pitch);
     persp.lookAt(walk.x + Math.sin(walk.yaw) * cp, eye + Math.sin(walk.pitch), -(walk.y + Math.cos(walk.yaw) * cp));

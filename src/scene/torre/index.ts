@@ -32,6 +32,9 @@ import {
   TERRACE_DIVIDER_H,
   TERRACE_Y,
   VENTILADEROS,
+  exteriorGrilles,
+  GRILLE_T,
+  ventWallRect,
   PARK_BALCONY_FLOORS,
   plan,
   pointInRingT,
@@ -265,8 +268,15 @@ function buildFloor(put0: Put, id: TowerId) {
     const seg = id === "P5" ? clipAboveY(a, b, TERRACE_Y) : [a, b];
     if (seg) put("medianera", segBox(seg[0], seg[1], 0.02, z - TOWER_SLAB - 0.004, nextZ(id) - TOWER_SLAB));
   }
-  // ventiladeros: floor-to-ceiling black grille on the corridor side
-  for (const v of VENTILADEROS) grille(put, v.grille.x0, v.grille.x1, v.grille.y, z, ceil);
+  // ventiladeros: the corridor side is a rendered wall (no grille inside, Luisa 4-dic-2026); the
+  // only grille of the building is the exterior one on the west slot, flush with the façade
+  for (const v of VENTILADEROS) {
+    const r = ventWallRect(v);
+    put("stucco", box(r.x0, z, r.y0, r.x1, ceil, r.y1));
+    // slab edge of the shaft between the floors (render, as the walls)
+    put("stucco", box(r.x0, ceil, r.y0, r.x1, nextZ(id), r.y1));
+  }
+  for (const g of exteriorGrilles(id)) grille(put, g.a, g.b, z, nextZ(id));
   if (id === "P5") {
     for (const d of TERRACE_DIVIDERS) {
       put("stucco", box(d.x0, z, d.y0, d.x1, z + TERRACE_DIVIDER_H - 0.05, d.y1));
@@ -320,16 +330,21 @@ function clipAboveY(a: number[], b: number[], y0: number): [number[], number[]] 
   return Math.hypot(seg[1][0] - seg[0][0], seg[1][1] - seg[0][1]) < 0.05 ? null : seg;
 }
 
-/** Black steel grille along x (x0 -> x1 at plan y): flat bars every 0.11 m, three rails. */
-function grille(put: Put, x0: number, x1: number, y: number, h0: number, h1: number) {
-  put("frameBlack", box(x0, h0, y - 0.025, x0 + 0.05, h1, y + 0.025));
-  put("frameBlack", box(x1 - 0.05, h0, y - 0.025, x1, h1, y + 0.025));
-  for (const h of [h0 + 0.05, (h0 + h1) / 2, h1 - 0.05]) put("frameBlack", box(x0, h - 0.025, y - 0.02, x1, h + 0.025, y + 0.02));
-  const n = Math.max(2, Math.round((x1 - x0) / 0.11));
-  for (let i = 1; i < n; i++) {
-    const x = x0 + ((x1 - x0) * i) / n;
-    put("frameBlack", box(x - 0.008, h0, y - 0.012, x + 0.008, h1, y + 0.012));
-  }
+/**
+ * The one grille design of the building (black steel, as the balcony railings): frame posts at
+ * both ends, three rails, flat bars every 0.11 m; along the plan segment a->b, GRILLE_T thick,
+ * from h0 to h1 (stacked floor to floor it reads as one grille up the façade).
+ */
+function grille(put: Put, a: number[], b: number[], h0: number, h1: number) {
+  const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  const ux = (b[0] - a[0]) / L;
+  const uy = (b[1] - a[1]) / L;
+  const at = (s: number) => [a[0] + ux * s, a[1] + uy * s];
+  put("frameBlack", segBox(at(0), at(0.05), GRILLE_T, h0, h1));
+  put("frameBlack", segBox(at(L - 0.05), at(L), GRILLE_T, h0, h1));
+  for (const h of [h0 + 0.05, (h0 + h1) / 2, h1 - 0.05]) put("frameBlack", segBox(a, b, GRILLE_T - 0.01, h - 0.025, h + 0.025));
+  const n = Math.max(2, Math.round(L / 0.11));
+  for (let i = 1; i < n; i++) put("frameBlack", segBox(at((L * i) / n - 0.008), at((L * i) / n + 0.008), 0.024, h0, h1));
 }
 
 /** Slab-edge segments (offset 2 cm out) facing ±x, ≥ 1.5 m long, with no window along them. */
