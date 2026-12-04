@@ -33,8 +33,7 @@ export interface ParkingHelpers {
  * flights and along the far landing (the well side: stairEye), 0.90 m over the
  * nosings, on brackets.
  */
-export function stairRails(put: Put, box: Box, c: StairCore, z: number, mat: string) {
-  const R = RISER;
+export function stairRails(put: Put, box: Box, c: StairCore, z: number, mat: string, R = RISER) {
   const H = 0.9;
   const rail = (xa: number, za: number, xb: number, zb: number, y: number) => {
     const g = new THREE.BoxGeometry(1, 0.04, 0.04);
@@ -60,8 +59,7 @@ export function stairRails(put: Put, box: Box, c: StairCore, z: number, mat: str
  * balustrade (posts every 0.10 m, top rail 0.90 m over the nosings, bottom stringer), so the
  * flights above and below are seen through the well on every level.
  */
-export function stairEye(put: Put, box: Box, c: StairCore, z: number, mat: string) {
-  const R = RISER;
+export function stairEye(put: Put, box: Box, c: StairCore, z: number, mat: string, R = RISER) {
   const T = (c.n7 - c.n0) / 7;
   const H = 0.9;
   const bar = (xa: number, za: number, xb: number, zb: number, y: number, t: number, m: string) => {

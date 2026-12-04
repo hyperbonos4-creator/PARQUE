@@ -136,14 +136,19 @@ export function buildLifts(world: THREE.Object3D, sims: LiftSim[]): LiftView {
       L.name = R.name = `lift-landing-${c.id}-${f.id}`;
       world.add(L, R);
       landing.push({ f: f.id, L, R });
+      // sill, display and call button of this stop (named per floor: the tower floors follow
+      // their floor's visibility, main.ts syncTower)
+      const stop = new THREE.Group();
+      stop.name = `lift-stop-${c.id}-${f.id}`;
+      world.add(stop);
       // landing sill in the wall opening (the basement slab holes run to the wall face)
-      world.add(new THREE.Mesh(box(a - 0.03, z - 0.12, LIFT_FRONT_Y0, b + 0.03, z + 0.004, y + 0.06), steelDark));
-      world.add(plate(dispMat, 0.3, 0.15, c.cx, z + 2.36, y + 0.045, 0, 1));
+      stop.add(new THREE.Mesh(box(a - 0.03, z - 0.12, LIFT_FRONT_Y0, b + 0.03, z + 0.004, y + 0.06), steelDark));
+      stop.add(plate(dispMat, 0.3, 0.15, c.cx, z + 2.36, y + 0.045, 0, 1));
       const ct = tex(128, 256);
       const cm = new THREE.MeshStandardMaterial({ map: ct.t, emissive: "#ffffff", emissiveMap: ct.t, emissiveIntensity: 0.4, metalness: 0.5, roughness: 0.35 });
       const call = plate(cm, 0.09, 0.18, b + 0.2, z + 1.1, y + 0.035, 0, 1);
       call.userData = { lift: li, floor: f.id, action: "call" };
-      world.add(call);
+      stop.add(call);
       targets.push(call);
       calls.push({ f: f.id, t: ct });
     }

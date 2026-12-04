@@ -10,7 +10,7 @@ import { STAIRS, VOID } from "../../plaza";
 import { gateFaceZ } from "../../rear";
 import { SHOP_DOORS } from "../../shopDoors";
 import { D, STAIR_STEPS, STAIR_TREAD, W, sideStair, streetZ } from "../../site";
-import { STAIR_CORES, RISER as STAIR_R } from "../../vertical.ts";
+import { LIFT_FRONT_Y0, STAIR_CORES, riserOf } from "../../vertical.ts";
 import { inDoorBlock, inToiletBlock, wallPieces } from "../../walls.ts";
 import { bathLeaf, fireLeaf, isChuteHatch, isStairDoor, isTechDoor, rearLeaf, shopLeaf, techLeaf } from "../core/doorLeaves.ts";
 import { type Put, box, holedPlate, pending, pointInRingLocal, prism, rectMinusHoles } from "../core/geometry.ts";
@@ -141,6 +141,16 @@ function buildStructure(put: Put) {
   hole.lineTo(hx1, -hy0);
   hole.closePath();
   roof.holes.push(hole);
+  // (torre) the two stairs and the lift shafts continue up to the tower floors: open in the plate
+  for (const [x0, y0, x1, y1] of [...STAIR_CORES.map((c) => [c.n0, c.y0, c.x1, c.y1]), [15.951, 27.729, 20.261, LIFT_FRONT_Y0]]) {
+    const h = new THREE.Path();
+    h.moveTo(x0, -y0);
+    h.lineTo(x0, -y1);
+    h.lineTo(x1, -y1);
+    h.lineTo(x1, -y0);
+    h.closePath();
+    roof.holes.push(h);
+  }
   const roofGeo = new THREE.ExtrudeGeometry(roof, { depth: SLAB - SOFFIT, bevelEnabled: false });
   roofGeo.translate(0, 0, SOFFIT);
   roofGeo.rotateX(-Math.PI / 2);
@@ -301,7 +311,8 @@ function buildStairs(put: Put) {
   for (const s of STAIRS) {
     const core = STAIR_CORES.find((c) => c.id === s.id)!;
     const n = s.nosings;
-    const h = STAIR_R;
+    // N1 -> Piso 2: 4.20 in the 16 risers of the same U stair (docs/torre.md)
+    const h = riserOf(0);
     const lo0 = s.y0;
     const lo1 = s.divider - 0.05;
     const up0 = s.divider + 0.05;
@@ -330,13 +341,8 @@ function buildStairs(put: Put) {
     }
     step(s.x0, 16 * h, up0, n[0], up1x);
     // open well between the flights (t45: "hueco" as on the plans), balustrades on both edges
-    stairEye(put, box, core, 0, core.kind === "emergency" ? "railRed" : "steelBrush");
-    // chain across the flight up to floor 2 (floors 2–7 out of scope)
-    const chain = core.kind === "emergency" ? "railRed" : "steelBrush";
-    put("steelBrush", box(n[0] - 0.03, 0.03, s.y0 + 0.06, n[0] + 0.03, 0.95, s.y0 + 0.12));
-    put("steelBrush", box(n[0] - 0.03, 0.03, s.divider - 0.12, n[0] + 0.03, 0.95, s.divider - 0.06));
-    put(chain, box(n[0] - 0.012, 0.86, s.y0 + 0.12, n[0] + 0.012, 0.885, s.divider - 0.12));
-    stairRails(put, box, core, 0, core.kind === "emergency" ? "railRed" : "steelBrush");
+    stairEye(put, box, core, 0, core.kind === "emergency" ? "railRed" : "steelBrush", h);
+    stairRails(put, box, core, 0, core.kind === "emergency" ? "railRed" : "steelBrush", h);
   }
 }
 

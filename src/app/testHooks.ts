@@ -9,7 +9,7 @@ import geom from "../data/nivel1.geometry.json";
 import type { makeCollider } from "../collision";
 import type { DoorState } from "../doors";
 import type { LevelId } from "../parking.ts";
-import type { FloorId, LiftSim } from "../vertical.ts";
+import type { FloorId, LiftSim, TowerId } from "../vertical.ts";
 import type { buildLifts } from "../scene/circulacion/liftScene.ts";
 import type { Room } from "./locales.ts";
 import { presets, type Preset } from "./presets.ts";
@@ -18,7 +18,7 @@ import type { Quality, QualityMode } from "./quality.ts";
 
 type Collider = ReturnType<typeof makeCollider>;
 export interface HookCtx {
-  walk: { x: number; y: number; yaw: number; pitch: number; vx: number; vy: number; eye: number; h: number; level: "N1" | LevelId };
+  walk: { x: number; y: number; yaw: number; pitch: number; vx: number; vy: number; eye: number; h: number; level: FloorId };
   walkStep: (dt: number, f: number, s: number, run?: boolean) => void;
   groundAt: (x: number, y: number) => number;
   feetH: () => number;
@@ -33,7 +33,8 @@ export interface HookCtx {
   liftView: ReturnType<typeof buildLifts>;
   doorState: DoorState;
   collider: Collider;
-  levelColliders: Record<LevelId, Collider>;
+  levelColliders: Record<Exclude<FloorId, "N1">, Collider>;
+  setTowerCut: (t: TowerId | null) => void;
   stepLifts: (dt: number) => void;
   doorAction: () => void;
   resetView: () => void;
@@ -118,7 +119,7 @@ export function installTestHooks(app: HookCtx) {
     },
     pressE: () => app.doorAction(),
     /** Walk on a basement level (or "N1"). */
-    walkLevel: (level: "N1" | LevelId, x: number, y: number, yaw: number, pitch = -0.05) => {
+    walkLevel: (level: FloorId, x: number, y: number, yaw: number, pitch = -0.05) => {
       app.resetView();
       app.walk.level = level;
       app.walk.x = x;
@@ -137,7 +138,7 @@ export function installTestHooks(app: HookCtx) {
      */
     zscan: (minArea = 2e-4, maxReport = 60) => zscan(app.scene, app.persp, minArea, maxReport),
     /** Walk with the feet at height h (on a stair flight). */
-    walkH: (level: "N1" | LevelId, x: number, y: number, h: number, yaw: number, pitch = -0.05) => {
+    walkH: (level: FloorId, x: number, y: number, h: number, yaw: number, pitch = -0.05) => {
       hooks.walkLevel(level, x, y, yaw, pitch);
       app.walk.h = h;
     },
@@ -172,6 +173,7 @@ export function installTestHooks(app: HookCtx) {
       if (labels) labels.visible = false;
     },
     cut: (level: LevelId | null) => app.setCut(level),
+    towerCut: (t: TowerId | null) => app.setTowerCut(t),
     reflector: app.reflector,
     /** Quality mode ("auto" | "high" | "fast") and the current tier label. */
     setQuality: (mode: QualityMode) => {

@@ -31,6 +31,8 @@ export interface CollisionGeom {
   doorLeaves?: Array<Rect & { id: string }>;
   /** The building barriers apply here whatever the ground height (the park-front andén is below N-0.15). */
   solidZone?: Rect;
+  /** Feet heights where the barriers apply (default: Nivel 1, N−0.15 to N+4.05); the tower floors pass their own storey. */
+  feetBand?: [number, number];
 }
 
 type Seg = [number, number, number, number];
@@ -135,7 +137,7 @@ export function makeCollider(g: CollisionGeom) {
     let cy = y;
     const zone = g.solidZone;
     const inZone = zone !== undefined && cx >= zone.x0 && cx <= zone.x1 && cy >= zone.y0 && cy <= zone.y1;
-    const solid = (feet > -0.15 || inZone) && feet < 4.05;
+    const solid = g.feetBand ? feet >= g.feetBand[0] && feet <= g.feetBand[1] : (feet > -0.15 || inZone) && feet < 4.05;
     const extra = rearSegs(feet);
     let ok = false;
     for (let iter = 0; iter < 12; iter++) {
@@ -182,7 +184,7 @@ export function makeCollider(g: CollisionGeom) {
   function contacts(x: number, y: number, feet: number): Array<[number, number]> {
     const zone = g.solidZone;
     const inZone = zone !== undefined && x >= zone.x0 && x <= zone.x1 && y >= zone.y0 && y <= zone.y1;
-    const solid = (feet > -0.15 || inZone) && feet < 4.05;
+    const solid = g.feetBand ? feet >= g.feetBand[0] && feet <= g.feetBand[1] : (feet > -0.15 || inZone) && feet < 4.05;
     const out: Array<[number, number]> = [];
     const test = (ax: number, ay: number, bx: number, by: number) => {
       const dx = bx - ax;

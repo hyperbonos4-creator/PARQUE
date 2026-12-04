@@ -15,7 +15,8 @@ import { texturesReady } from "./scene/textures.ts";
 import { D, W, sampleGround } from "./site";
 import { FRONT_BARRIERS, FRONT_SOLID_ZONE } from "./front.ts";
 import { LEVELS, LEVEL_BY_ID, PARKING_DOORS, levelCollision, levelGround, nextWalkLevel, type LevelId } from "./parking.ts";
-import { FLOORS, LIFT_CARS, LIFT_DOOR_HALF, LIFT_FRONT_Y1, LiftSim, carInner, coreAt, groundOf, inLiftZone, walkFrame, type FloorId, type WalkerEnv } from "./vertical.ts";
+import { FLOORS, FLOOR_Z, LIFT_CARS, LIFT_DOOR_HALF, LIFT_FRONT_Y1, LiftSim, TOWER_IDS, carInner, coreAt, groundOf, inLiftZone, isTower, walkFrame, type FloorId, type TowerId, type WalkerEnv } from "./vertical.ts";
+import { TOWER_LOBBY, towerCollision } from "./torre.ts";
 import { buildLifts } from "./scene/circulacion/liftScene.ts";
 import { $ } from "./app/dom.ts";
 import { joy } from "./app/joystick.ts";
@@ -76,10 +77,16 @@ const collider = makeCollider({
 
 // Basements S1–S3 (src/parking.ts): one collider per level, entered from the rear street
 // through its opening; N1 keeps the collider above.
-const levelColliders = Object.fromEntries(LEVELS.map((l) => [l.id, makeCollider(levelCollision(l))])) as Record<LevelId, ReturnType<typeof makeCollider>>;
+// Tower floors P2–P7 (src/torre.ts): one collider per floor, walls and railings of the DWG plan.
+const levelColliders = Object.fromEntries([
+  ...LEVELS.map((l) => [l.id, makeCollider(levelCollision(l))]),
+  ...TOWER_IDS.map((id) => [id, makeCollider(towerCollision(id))]),
+]) as Record<Exclude<FloorId, "N1">, ReturnType<typeof makeCollider>>;
+/** Floor height of a non-N1 walk level: a basement (ramp, street) or a flat tower floor. */
+const otherGround = (l: Exclude<FloorId, "N1">, x: number, y: number) => (isTower(l) ? FLOOR_Z[l] : levelGround(LEVEL_BY_ID[l], x, y));
 const ALL_DOORS = [...DOORS, ...PARKING_DOORS];
 const DOOR_LABEL: Record<string, string> = Object.fromEntries(ALL_DOORS.map((d) => [d.id, d.label]));
-const doorsOf = (level: "N1" | LevelId) => (level === "N1" ? DOORS : PARKING_DOORS.filter((d) => d.id.startsWith(level)));
+const doorsOf = (level: FloorId) => (level === "N1" ? DOORS : isTower(level) ? [] : PARKING_DOORS.filter((d) => d.id.startsWith(level)));
 
 const hint = $<HTMLElement>("#hint");
 const orbitBtn = $<HTMLButtonElement>("#orbit");
@@ -103,7 +110,7 @@ let mode: "orbit" | "walk" = "orbit";
 let active = "parque";
 /** Eye height over the floor in walk mode (adult standing eye level). */
 const EYE = 1.65;
-const walk = { x: 13.2, y: 13.2, yaw: 0.15, pitch: -0.04, vx: 0, vy: 0, eye: Number.NaN, h: Number.NaN, level: "N1" as "N1" | LevelId };
+const walk = { x: 13.2, y: 13.2, yaw: 0.15, pitch: -0.04, vx: 0, vy: 0, eye: Number.NaN, h: Number.NaN, level: "N1" as FloorId };
 
 // ------------------------------------------------------------------ lifts + walker (src/vertical.ts)
 const lifts = LIFT_CARS.map((c) => new LiftSim(c, "N1"));
@@ -111,16 +118,16 @@ const walkEnv: WalkerEnv = {
   n1: collider,
   levels: levelColliders,
   n1Ground: sampleGround,
-  levelGround: (l, x, y) => levelGround(LEVEL_BY_ID[l], x, y),
+  levelGround: otherGround,
   // only from the street (feet below the terrace): stepping out of the rear door onto the
   // terrace over the ramp openings must not drop the walker into S1 (t45)
-  nextLevel: (l, x, y, h) => nextWalkLevel(l, x, y, h < -0.3),
+  nextLevel: (l, x, y, h) => (isTower(l) ? l : nextWalkLevel(l, x, y, h < -0.3)),
   doorOpen: (id) => doorState.isOpen(id),
   lifts,
 };
 /** Feet height of the walker (lazy after a teleport: the floor of its level). */
 function feetH() {
-  if (!Number.isFinite(walk.h)) walk.h = walk.level === "N1" ? sampleGround(walk.x, walk.y) : levelGround(LEVEL_BY_ID[walk.level], walk.x, walk.y);
+  if (!Number.isFinite(walk.h)) walk.h = walk.level === "N1" ? sampleGround(walk.x, walk.y) : otherGround(walk.level, walk.x, walk.y);
   return walk.h;
 }
 /** Floor under the walker: N1 height field, a basement and its ramp, a stair well, a lift car. */
@@ -137,7 +144,8 @@ const { openPanel, closePanel, updateTags, tagEls } = createLocales({
   panel,
   tagsEl,
   tagsChk,
-  canShow: () => mode === "orbit" && camera === persp && !cut,
+  // N1 locales: not over the tower (an aerial view with floors 2–7 shown reads them as apartments)
+  canShow: () => mode === "orbit" && camera === persp && !cut && !(roofOn && persp.position.y > 7),
   goPlan: () => applyPreset(presets.find((p) => p.id === "planta")!),
 });
 
@@ -281,9 +289,35 @@ function showCaption(p: Preset) {
   captionTimer = window.setTimeout(() => captionEl.classList.remove("show"), 4200);
 }
 
+let roofOn = true;
 function setRoofVisible(on: boolean) {
   const roofs = (scene.userData.roofs ?? []) as THREE.Object3D[];
   for (const roof of roofs) roof.visible = on && !cut;
+  roofOn = on;
+  syncTower();
+}
+
+// ------------------------------------------------------------------ tower floors (P2–P7, CUB)
+const isTowerGroup = (id: string) => id === "CUB" || isTower(id);
+/** Tower cutaway: the floors above this one (and the roof) are hidden (level navigator, Visualizar). */
+let towerCut: TowerId | null = null;
+const towerLanding = new Map<string, THREE.Object3D[]>();
+/** The tower stands on the N+4.20 plate: hidden with it (plan of Nivel 1), in the basement cutaways and above towerCut. */
+function syncTower() {
+  const k = towerCut ? TOWER_IDS.indexOf(towerCut) : TOWER_IDS.length;
+  for (const [id, g] of Object.entries(levelGroups)) {
+    if (!isTowerGroup(id)) continue;
+    const i = id === "CUB" ? TOWER_IDS.length : TOWER_IDS.indexOf(id as TowerId);
+    g.visible = roofOn && !cut && i <= k;
+  }
+  for (const [id, objs] of towerLanding) {
+    const i = TOWER_IDS.indexOf(id as TowerId);
+    for (const o of objs) o.visible = roofOn && !cut && i <= k;
+  }
+}
+function setTowerCut(t: TowerId | null) {
+  towerCut = t;
+  syncTower();
 }
 
 function applyPreset(p: Preset, opts: { caption?: boolean } = {}) {
@@ -291,6 +325,7 @@ function applyPreset(p: Preset, opts: { caption?: boolean } = {}) {
   tween = null;
   restoreTop();
   setCut(p.cut ?? null);
+  towerCut = p.towerCut ?? null;
   document.querySelectorAll<HTMLButtonElement>("#side button[data-id]").forEach((b) => setPressed(b, b.dataset.id === p.id));
   guides.visible = Boolean(p.levels);
   if (levelsChk) levelsChk.checked = guides.visible;
@@ -562,7 +597,7 @@ canvas.addEventListener("pointerup", endLook);
 canvas.addEventListener("pointercancel", endLook);
 
 // ------------------------------------------------------------------ minimap (app/minimap.ts)
-let miniLevel: "N1" | LevelId = "N1";
+let miniLevel: FloorId = "N1";
 
 // ------------------------------------------------------------------ loop
 
@@ -588,6 +623,12 @@ const outdoorFillI = outdoorFill.map((l) => l.intensity);
 // the nearest one within 2 m; a swing takes 0.6 s.
 const doorState = new DoorState(ALL_DOORS);
 const liftView = buildLifts(scene.children.find((c) => c.name === "world") as THREE.Object3D, lifts);
+// landing doors of the tower floors follow their floor's visibility (tower cutaway, N1 plan)
+scene.traverse((o) => {
+  const m = /^lift-(?:landing|stop)-[AB]-(P\d)$/.exec(o.name);
+  if (m) towerLanding.set(m[1], [...(towerLanding.get(m[1]) ?? []), o]);
+});
+syncTower();
 const { liftButton, updateLiftPanel } = createLiftPanel({
   lifts,
   liftView,
@@ -646,25 +687,26 @@ const fpsEl = $<HTMLElement>("#fps");
 // ------------------------------------------------------------------ level navigator / Ir a…
 /** Lift lobby of every level (the same plan point on N1 and S1–S3), looking away from the cars. */
 const LOBBY = { x: 17.21, y: 31.3, yaw: 0 };
-function goLevel(l: "N1" | LevelId) {
-  const name = l === "N1" ? "Nivel 1 · N +0.00" : `${LEVEL_BY_ID[l].label} · ${fmtN(LEVEL_BY_ID[l].z)}`;
+function goLevel(l: FloorId) {
+  const name = l === "N1" ? "Nivel 1 · N +0.00" : isTower(l) ? `Piso ${l.slice(1)} · ${fmtN(FLOOR_Z[l])}` : `${LEVEL_BY_ID[l].label} · ${fmtN(LEVEL_BY_ID[l].z)}`;
   if (mode === "walk") {
     fadeThen(() => {
       resetView();
+      const at = isTower(l) ? TOWER_LOBBY : LOBBY;
       walk.level = l;
-      walk.x = LOBBY.x;
-      walk.y = LOBBY.y;
+      walk.x = at.x;
+      walk.y = at.y;
       walk.vx = walk.vy = 0;
       walk.eye = Number.NaN;
       walk.h = Number.NaN;
-      walk.yaw = LOBBY.yaw;
+      walk.yaw = at.yaw;
       walk.pitch = -0.05;
       setMode("walk");
       showCaption({ id: "lv", label: name, caption: "Vestíbulo de ascensores, punto de llegada del nivel: E llama la cabina; la escalera común está junto a los ascensores." });
     });
     return;
   }
-  goTo(presets.find((p) => p.id === (l === "N1" ? "general" : `sotano-${l}`))!);
+  goTo(presets.find((p) => p.id === (l === "N1" ? "general" : isTower(l) ? `piso-${l}` : `sotano-${l}`))!);
 }
 function goLocal(id: string) {
   const r = geom.rooms.find((q) => q.id === id);
@@ -811,13 +853,13 @@ function tick() {
   // Polished-porcelain reflection: perspective views only, off in fast quality and safe modes.
   // (not from the basements or in the cutaways: the plazuela floor is not in view there)
   reflector.visible = camera === persp && quality.reflectorOn && safe.level < 2 && !noReflection && !cut && !(mode === "walk" && walk.level !== "N1");
-  const below = (mode === "walk" && walk.level !== "N1") || Boolean(cut) || inVertical();
+  const below = (mode === "walk" && walk.level !== "N1" && !isTower(walk.level)) || Boolean(cut) || (inVertical() && feetH() < 0.5);
   // Performance: the basements are only drawn (and cast shadows) when they can be seen: in a
   // cutaway, walking in them, or with the camera over the rear street / below N+0.00.
   if (!cut) {
     const camY = -persp.position.z;
     const seen = camera === persp && (below || camY > D - 2 || persp.position.y < -0.3);
-    for (const g of Object.values(levelGroups)) g.visible = seen;
+    for (const [id, g] of Object.entries(levelGroups)) if (!isTowerGroup(id)) g.visible = seen;
   }
   basementFill.intensity = below ? 0.75 : 0;
   // world-fixed light down there: no sky horizon or sun disc reflected on the floor
@@ -894,6 +936,7 @@ installTestHooks({
   resetView,
   setMode,
   setCut,
+  setTowerCut,
   setShadows,
   applyPreset,
   toWorld,

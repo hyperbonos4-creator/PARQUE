@@ -22,6 +22,7 @@ import { buildRearFront } from "./fachadas/posterior.ts";
 import { setSwayTime } from "./garden.ts";
 import { buildDressing, buildStructure, platesForRooms } from "./nivel1/estructura.ts";
 import { buildPlazuela } from "./nivel1/plazuela.ts";
+import { TOWER_GROUPS, buildTower } from "./torre/index.ts";
 import { PARK_GATES, PARK_HINGES, PARK_LEVEL_GROUPS, buildParking, parkingMaterials } from "./sotanos/parkingScene.ts";
 import { makePBR, makeTextures } from "./textures.ts";
 
@@ -35,7 +36,7 @@ export interface ParqueScene {
   setShadowMapSize: (n: number) => void;
   /** Planar reflection overlay of the porcelain floor (main.ts toggles/resizes it). */
   reflector: Reflector;
-  /** Basement groups (S1, S2, S3 and S1c = underside of the N1 plate), for cutaways. */
+  /** Basement groups (S1, S2, S3 and S1c = underside of the N1 plate) and tower floors (P2…P7, CUB), for cutaways. */
   levels: Record<string, THREE.Group>;
 }
 
@@ -63,11 +64,13 @@ export function createScene(): ParqueScene {
   buildPlazuela(put);
   pending.push(...platesForRooms());
   buildTerrain(put);
+  // Torre: Pisos 2–7 and the roof (src/scene/torre), one group per floor (P2…P7, CUB).
+  buildTower(put);
   // Sótanos S1–S3 (src/parkingScene.ts): one group per level, see ParqueScene.levels.
   const parkPending: Array<[string, THREE.Object3D]> = [];
   buildParking(put, { box, fireLeaf, techLeaf, exitSign, techSign, chuteSign, textSign }, { x0: ENTRY.x0, x1: ENTRY.x1, y1: RAMP.y1, bottom: RAMP_FILL_BOTTOM }, parkPending);
   const levels: Record<string, THREE.Group> = {};
-  for (const id of PARK_LEVEL_GROUPS) {
+  for (const id of [...PARK_LEVEL_GROUPS, ...TOWER_GROUPS]) {
     const g = new THREE.Group();
     g.name = `level-${id}`;
     levels[id] = g;
@@ -79,10 +82,13 @@ export function createScene(): ParqueScene {
   const gates: THREE.Mesh[] = [];
   const casters: THREE.Mesh[] = [];
   for (const [name, geos] of bucket) {
-    const [part0, matName] = name.includes(":") ? name.split(":") : [name, name];
+    const [part0, mat0] = name.includes(":") ? name.split(":") : [name, null];
     const at = part0.indexOf("@");
     const level = at > 0 ? part0.slice(0, at) : null;
     const part = at > 0 ? part0.slice(at + 1) : part0;
+    // "S1@part:material", "P3@material" (tower: the bucket is the material) or "material"
+    const matName = mat0 ?? part;
+    if (!mats[matName]) throw new Error(`scene: material "${matName}" (${name}) not defined`);
     const cleaned = geos.map((g) => sanitize(g, TILE[matName] ?? 0));
     const merged = cleaned.length === 1 ? cleaned[0] : mergeGeometries(cleaned, false);
     const mesh = new THREE.Mesh(merged ?? cleaned[0], mats[matName]);
@@ -118,7 +124,7 @@ export function createScene(): ParqueScene {
     parent.add(mesh);
     if (!merged) for (const extra of cleaned.slice(1)) parent.add(new THREE.Mesh(extra, mats[matName]));
   }
-  for (const id of PARK_LEVEL_GROUPS) scene.add(levels[id]);
+  for (const id of [...PARK_LEVEL_GROUPS, ...TOWER_GROUPS]) scene.add(levels[id]);
   scene.userData.roofs = roofs;
   for (const obj of pending) scene.add(obj);
 

@@ -4,12 +4,12 @@
  * fps de depuración, minimapa y la interfaz que se retira sola durante el recorrido.
  * main.ts conserva la cámara y la escena; aquí sólo hay DOM.
  */
-import type { LevelId } from "../parking.ts";
 import { LEVEL_BY_ID } from "../parking.ts";
+import { FLOOR_Z, isTower, type FloorId } from "../vertical.ts";
 import { $ } from "./dom.ts";
 import { fmtN, type Preset } from "./presets.ts";
 
-export type Level = "N1" | LevelId;
+export type Level = FloorId;
 
 export type UiApi = {
   presets: Preset[];
@@ -28,11 +28,11 @@ export type UiApi = {
 };
 
 /**
- * Levels of the navigator, top to bottom. Pisos 2–7 are drawn (next phase) but not selectable
- * yet: give them an id and a z here when they are modelled.
+ * Levels of the navigator, top to bottom: the six floors of apartments (torre, AR_03–AR_05),
+ * Nivel 1 and the three sótanos. `tower` floors are drawn narrower in the section icon.
  */
-export const NAV_LEVELS: Array<{ id: Level | null; name: string; z?: number; future?: boolean }> = [
-  ...[7, 6, 5, 4, 3, 2].map((n) => ({ id: null, name: `Piso ${n}`, future: true })),
+export const NAV_LEVELS: Array<{ id: Level | null; name: string; z?: number; future?: boolean; tower?: boolean }> = [
+  ...([7, 6, 5, 4, 3, 2] as const).map((n) => ({ id: `P${n}` as Level, name: `Piso ${n}`, z: FLOOR_Z[`P${n}` as Level], tower: true })),
   { id: "N1", name: "Nivel 1", z: 0 },
   { id: "S1", name: "Sótano 1", z: -3 },
   { id: "S2", name: "Sótano 2", z: -6 },
@@ -54,6 +54,7 @@ const body = document.body;
 
 export function levelName(l: Level) {
   if (l === "N1") return { name: "Nivel 1", n: "N +0.00" };
+  if (isTower(l)) return { name: `Piso ${l.slice(1)}`, n: fmtN(FLOOR_Z[l]).replace(/^N/, "N ") };
   const L = LEVEL_BY_ID[l];
   return { name: L.label, n: fmtN(L.z).replace(/^N/, "N ") };
 }
@@ -131,11 +132,6 @@ export function createUi(api: UiApi) {
     list.className = "lv";
     list.setAttribute("role", "group");
     list.setAttribute("aria-label", "Niveles");
-    const fut = document.createElement("button");
-    fut.type = "button";
-    fut.disabled = true;
-    fut.innerHTML = `Pisos 2–7 <span>próxima fase</span>`;
-    list.appendChild(fut);
     for (const l of NAV_LEVELS) {
       if (!l.id) continue;
       const b = document.createElement("button");
@@ -158,10 +154,10 @@ export function createUi(api: UiApi) {
     svg.setAttribute("aria-hidden", "true");
     let y = 4;
     for (const l of NAV_LEVELS) {
-      const h = l.future ? 11 : l.id === "N1" ? 22 : 18;
+      const h = l.future ? 11 : l.tower ? 12 : l.id === "N1" ? 22 : 18;
       const r = document.createElementNS(NS, "rect");
-      r.setAttribute("x", l.future ? "14" : "8");
-      r.setAttribute("width", l.future ? "36" : "48");
+      r.setAttribute("x", l.future || l.tower ? "14" : "8");
+      r.setAttribute("width", l.future || l.tower ? "36" : "48");
       r.setAttribute("y", String(y));
       r.setAttribute("height", String(h - 2));
       r.setAttribute("rx", "1.5");

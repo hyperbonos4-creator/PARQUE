@@ -11,22 +11,43 @@
  */
 import n1 from "./data/nivel1.audit.json" with { type: "json" };
 
-export type FloorId = "S3" | "S2" | "S1" | "N1";
+/** Residential floors of the tower (AR_03-AR_05: Niveles 2-7, 10 apartamentos each). */
+export type TowerId = "P2" | "P3" | "P4" | "P5" | "P6" | "P7";
+export type FloorId = "S3" | "S2" | "S1" | "N1" | TowerId;
+export const TOWER_IDS: TowerId[] = ["P2", "P3", "P4", "P5", "P6", "P7"];
+export const isTower = (l: string): l is TowerId => l.length === 2 && l[0] === "P";
 export const FLOORS: Array<{ id: FloorId; z: number; label: string; name: string }> = [
   { id: "S3", z: -9, label: "S3", name: "Sótano 3" },
   { id: "S2", z: -6, label: "S2", name: "Sótano 2" },
   { id: "S1", z: -3, label: "S1", name: "Sótano 1" },
   { id: "N1", z: 0, label: "1", name: "Nivel 1 · Plazoleta" },
+  // sections AA'/BB'/CC' (FC_COTAS): 4.20 for Nivel 1, 3.30 for each floor of apartments
+  { id: "P2", z: 4.2, label: "2", name: "Piso 2" },
+  { id: "P3", z: 7.5, label: "3", name: "Piso 3" },
+  { id: "P4", z: 10.8, label: "4", name: "Piso 4" },
+  { id: "P5", z: 14.1, label: "5", name: "Piso 5" },
+  { id: "P6", z: 17.4, label: "6", name: "Piso 6" },
+  { id: "P7", z: 20.7, label: "7", name: "Piso 7" },
 ];
-export const FLOOR_Z: Record<FloorId, number> = { S3: -9, S2: -6, S1: -3, N1: 0 };
+export const FLOOR_Z: Record<FloorId, number> = Object.fromEntries(FLOORS.map((f) => [f.id, f.z])) as Record<FloorId, number>;
+/** Roof slab (N. CUBIERTA +24.00). */
+export const ROOF_Z = 24.0;
+/** Riser of the basement storeys (3.00 / 16); the tower storeys use riserOf(). */
 export const RISER = 3.0 / 16;
 export const RISERS_PER_STOREY = 16;
+/**
+ * Storeys the two stairs run: S3->S2->S1->N1 (3.00), N1->P2 (4.20) and P2->...->P7 (3.30). Every
+ * storey is the same U stair of the plans (AR_01-AR_06 and the roof plan number its 16 treads), so
+ * the riser is the storey / 16: 0.1875, 0.2625 (N1->P2, see docs/torre.md) and 0.20625.
+ */
+export const STOREYS: Array<{ base: number; h: number }> = FLOORS.slice(0, -1).map((f, i) => ({ base: f.z, h: FLOORS[i + 1].z - f.z }));
+export const riserOf = (base: number) => (STOREYS.find((s) => Math.abs(s.base - base) < 1e-6)?.h ?? 3.0) / RISERS_PER_STOREY;
+/** Highest floor the stairs reach (the flight to the roof is closed off). */
+export const TOP_FLOOR_Z = FLOORS[FLOORS.length - 1].z;
 
-/** Floor of a height (feet): the storey whose floor is at or just below it. */
+/** Floor of a height (feet): the storey whose floor is at or just below it (1.6 m tolerance). */
 export function levelOfHeight(h: number): FloorId {
-  if (h > -1.6) return "N1";
-  if (h > -4.6) return "S1";
-  if (h > -7.6) return "S2";
+  for (let i = FLOORS.length - 1; i > 0; i--) if (h > FLOORS[i].z - 1.6) return FLOORS[i].id;
   return "S3";
 }
 
@@ -47,6 +68,8 @@ export interface StairCore {
   /** door opening in the x0 wall (leaf of the DWG door block): N1 *U805, basements *U833 */
   gapN1: [number, number];
   gapB: [number, number];
+  /** door opening on the tower floors (DWG N2-N7 door block, hinge at the north end) */
+  gapT: [number, number];
   doorId: Record<FloorId, string>;
 }
 
@@ -65,7 +88,8 @@ export const STAIR_CORES: StairCore[] = [
     yd: 28.929,
     gapN1: [27.779, 28.679],
     gapB: [27.729, 28.729],
-    doorId: { N1: "fire-1", S1: "S1-fire-1", S2: "S2-fire-1", S3: "S3-fire-1" },
+    gapT: [29.179, 30.129],
+    doorId: { N1: "fire-1", S1: "S1-fire-1", S2: "S2-fire-1", S3: "S3-fire-1", P2: "", P3: "", P4: "", P5: "", P6: "", P7: "" },
   },
   {
     id: "east",
@@ -80,14 +104,13 @@ export const STAIR_CORES: StairCore[] = [
     yd: 22.659,
     gapN1: [21.509, 22.409],
     gapB: [21.459, 22.459],
-    doorId: { N1: "fire-2", S1: "S1-fire-2", S2: "S2-fire-2", S3: "S3-fire-2" },
+    gapT: [22.909, 23.859],
+    doorId: { N1: "fire-2", S1: "S1-fire-2", S2: "S2-fire-2", S3: "S3-fire-2", P2: "", P3: "", P4: "", P5: "", P6: "", P7: "" },
   },
 ];
 
 export const coreAt = (x: number, y: number, m = 0) => STAIR_CORES.find((c) => x > c.x0 - m && x < c.x1 + m && y > c.y0 - m && y < c.y1 + m) ?? null;
 
-/** Storeys the stairs run (base floors): S3->S2, S2->S1, S1->N1. N1->N2 is out of scope. */
-const STOREY_BASES = [-9, -6, -3];
 
 /** Every walkable stair / landing height at (x, y) inside a core. */
 export function stairSurfaces(c: StairCore, x: number, y: number): number[] {
@@ -96,14 +119,14 @@ export function stairSurfaces(c: StairCore, x: number, y: number): number[] {
   const out: number[] = [];
   if (x <= c.n0) {
     // floor landings: band A at every floor (door side), band B at the top of each storey
-    if (bandA) out.push(-9, -6, -3, 0);
-    else out.push(-6, -3, 0);
+    for (const f of FLOORS) if (bandA || f.z > -9) out.push(f.z);
     return out;
   }
-  for (const z of STOREY_BASES) {
-    if (x >= c.n7) out.push(z + 8 * RISER);
-    else if (bandA) out.push(z + Math.min(7, Math.floor((x - c.n0) / T) + 1) * RISER);
-    else out.push(z + (8 + Math.min(7, Math.floor((c.n7 - x) / T) + 1)) * RISER);
+  for (const { base: z, h } of STOREYS) {
+    const r = h / RISERS_PER_STOREY;
+    if (x >= c.n7) out.push(z + 8 * r);
+    else if (bandA) out.push(z + Math.min(7, Math.floor((x - c.n0) / T) + 1) * r);
+    else out.push(z + (8 + Math.min(7, Math.floor((c.n7 - x) / T) + 1)) * r);
   }
   return out;
 }
@@ -137,9 +160,9 @@ export const LIFT_CARS: LiftCar[] = n1.lifts.map((l, i) => {
   const cx = (x0 + x1) / 2;
   return { id: i === 0 ? "A" : "B", x0, y0, x1, y1, cx, sx0: i === 0 ? 15.951 : 18.331, sx1: i === 0 ? 18.181 : 20.261 };
 });
-/** Lift buttons of the panel, top to bottom: floors 7..2 exist but are out of scope (disabled). */
+/** Lift buttons of the panel, top to bottom: pisos 7..2, Nivel 1 and the three sótanos. */
 export const LIFT_BUTTONS: Array<{ label: string; floor: FloorId | null }> = [
-  ...["7", "6", "5", "4", "3", "2"].map((label) => ({ label, floor: null })),
+  ...(["7", "6", "5", "4", "3", "2"] as const).map((label) => ({ label, floor: `P${label}` as FloorId })),
   { label: "1", floor: "N1" as FloorId },
   { label: "S1", floor: "S1" as FloorId },
   { label: "S2", floor: "S2" as FloorId },
@@ -321,7 +344,7 @@ const rectSegs = (x0: number, y0: number, x1: number, y1: number): Seg[] => [
 /** Static barriers inside a stair well (the walk inside uses these instead of the level walls). */
 export function coreSegs(c: StairCore, h: number, doorOpen: boolean): Seg[] {
   const lvl = levelOfHeight(h);
-  const gap = lvl === "N1" ? c.gapN1 : c.gapB;
+  const gap = lvl === "N1" ? c.gapN1 : isTower(lvl) ? c.gapT : c.gapB;
   const out: Seg[] = [
     [c.x0, c.y0, c.x1, c.y0],
     [c.x1, c.y0, c.x1, c.y1],
@@ -331,8 +354,8 @@ export function coreSegs(c: StairCore, h: number, doorOpen: boolean): Seg[] {
     ...rectSegs(c.n0, c.yd - 0.05, c.n7, c.yd + 0.05),
   ];
   if (!doorOpen) out.push([c.x0, gap[0], c.x0, gap[1]]);
-  // Nivel 1: the flight up to floor 2 (out of scope) is closed by a chain at the first nosing
-  if (h > -0.75) out.push([c.n0, c.y0, c.n0, c.yd]);
+  // Piso 7: the flight up to the roof is closed by a chain at the first nosing
+  if (h > TOP_FLOOR_Z - 0.75) out.push([c.n0, c.y0, c.n0, c.yd]);
   // Sótano 3: nothing below, the space under the first flight back is closed
   if (h < -8.4) out.push([c.x0, c.yd, c.n0, c.yd]);
   return out;
@@ -380,9 +403,9 @@ export interface Collider {
 }
 export interface WalkerEnv {
   n1: Collider;
-  levels: Record<"S1" | "S2" | "S3", Collider>;
+  levels: Record<Exclude<FloorId, "N1">, Collider>;
   n1Ground: (x: number, y: number) => number;
-  levelGround: (lvl: "S1" | "S2" | "S3", x: number, y: number) => number;
+  levelGround: (lvl: Exclude<FloorId, "N1">, x: number, y: number) => number;
   /** ramp / street level switching outside the cores and cars (parking.nextWalkLevel) */
   /** h: feet height before the step (on the street, not on the terrace above the openings) */
   nextLevel: (lvl: FloorId, x: number, y: number, h: number) => FloorId;
@@ -426,7 +449,11 @@ export function walkMove(env: WalkerEnv, s: WalkerState, mx: number, my: number)
       const y0 = y;
       const w = where(env, x, y);
       col = null;
-      if (w.kind === "core") segs = coreSegs(w.core, s.h, env.doorOpen(w.core.doorId[levelOfHeight(s.h)]));
+      if (w.kind === "core") {
+        const id = w.core.doorId[levelOfHeight(s.h)];
+        // tower floors: the stair doors are not modelled as leaves yet (open gap, docs/torre.md)
+        segs = coreSegs(w.core, s.h, id === "" || env.doorOpen(id));
+      }
       else if (w.kind === "lift") segs = carSegs(w.lift.car, w.lift.door > 0.85 && w.lift.at() !== null);
       else {
         col = s.level === "N1" ? env.n1 : env.levels[s.level];

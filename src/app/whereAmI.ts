@@ -1,13 +1,14 @@
 /** "Where am I" of the walk mode: local, plazuela, stair core, lift car, basement stall… */
 import geom from "../data/nivel1.geometry.json";
 import { pointInRing } from "../collision";
-import { LEVEL_BY_ID, levelGround, rampZ, stallAt, type LevelId } from "../parking.ts";
+import { LEVEL_BY_ID, levelGround, rampZ, stallAt } from "../parking.ts";
+import { apartmentAt, roomAt } from "../torre.ts";
 import { D, sampleGround, sideStairZ } from "../site";
-import { FLOORS, coreAt, type LiftSim } from "../vertical.ts";
+import { FLOORS, FLOOR_Z, coreAt, isTower, type FloorId, type LiftSim } from "../vertical.ts";
 import { fmtN, pct } from "./presets.ts";
 
 export interface WhereCtx {
-  level: "N1" | LevelId;
+  level: FloorId;
   feetH: () => number;
   liftOf: (x: number, y: number) => LiftSim | null;
 }
@@ -19,12 +20,22 @@ export function whereAmI(x: number, y: number, ctx: WhereCtx): [string, string] 
   if (core) {
     const h = feetH();
     const f = FLOORS.find((q) => Math.abs(q.z - h) < 0.02);
-    return [core.name, f ? `${f.name} · ${fmtN(h)}` : `${fmtN(h)} · ${core.kind === "emergency" ? "salida ↑ Nivel 1" : "Nivel 1 ↔ S3"}`];
+    return [core.name, f ? `${f.name} · ${fmtN(h)}` : `${fmtN(h)} · ${h > 0.5 ? "Nivel 1 ↔ Piso 7" : core.kind === "emergency" ? "salida ↑ Nivel 1" : "Nivel 1 ↔ S3"}`];
   }
   const car = liftOf(x, y);
   if (car) {
     const f = FLOORS.find((q) => q.id === car.nearest())!;
-    return [`Ascensor ${car.car.id}`, `${f.name}${car.dir > 0 ? " ↑" : car.dir < 0 ? " ↓" : ""} · teclas 1 · 2 S1 · 3 S2 · 4 S3`];
+    return [`Ascensor ${car.car.id}`, `${f.name}${car.dir > 0 ? " ↑" : car.dir < 0 ? " ↓" : ""} · teclas 1 · 2 S1 · 3 S2 · 4 S3 · panel: pisos 2–7`];
+  }
+  if (isTower(ctx.level)) {
+    const lv = ctx.level;
+    const n = `Piso ${lv.slice(1)} · ${fmtN(FLOOR_Z[lv])}`;
+    const apt = apartmentAt(lv, x, y);
+    if (apt) {
+      const room = roomAt(lv, x, y);
+      return [`Apartamento ${apt.id}${room ? ` · ${room}` : ""}`, `${n} · ${(apt.sheetArea ?? apt.area).toFixed(2).replace(".", ",")} m²`];
+    }
+    return [`Circulación · Piso ${lv.slice(1)}`, `${n} · vacío sobre la plazuela`];
   }
   if (ctx.level !== "N1") {
     const l = LEVEL_BY_ID[ctx.level];

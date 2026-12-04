@@ -1,6 +1,8 @@
 /** Predefined views of the menu (and of the screenshot hooks), plus level/grade formatters. */
 import type { LevelId } from "../parking.ts";
 import { LEVELS } from "../parking.ts";
+import { apartments } from "../torre.ts";
+import { FLOOR_Z, TOWER_IDS, type TowerId } from "../vertical.ts";
 import { D, W } from "../site";
 
 export type Preset = {
@@ -26,8 +28,10 @@ export type Preset = {
   group?: "vistas" | "plantas" | "circulacion" | "nivel";
   /** Basement cutaway: hide Nivel 1 and the levels above this one. */
   cut?: LevelId;
-  /** Walk mode starts on this basement level. */
-  level?: LevelId;
+  /** Tower cutaway: the floors above this one and the roof are hidden. */
+  towerCut?: TowerId;
+  /** Walk mode starts on this level (a basement or a tower floor). */
+  level?: LevelId | TowerId;
 };
 
 export const presets: Preset[] = [
@@ -128,6 +132,21 @@ export const presets: Preset[] = [
     cut: l.id,
     group: "nivel",
   })),
+  ...TOWER_IDS.map((id): Preset => {
+    const apts = apartments(id);
+    const z = FLOOR_Z[id];
+    const areas = apts.map((a) => a.sheetArea ?? a.area);
+    const fmt = (v: number) => v.toFixed(2).replace(".", ",");
+    return {
+      id: `piso-${id}`,
+      label: `Piso ${id.slice(1)} ${fmtN(z)}`,
+      caption: `Piso ${id.slice(1)} (${fmtN(z)}): ${apts.length} apartamentos (${apts.map((a) => a.id).join(", ")}) de ${fmt(Math.min(...areas))} a ${fmt(Math.max(...areas))} m² según la planta del DWG, el vacío sobre la plazuela, escalera común, escalera de emergencia y ascensores. Vista sin los pisos de encima.`,
+      pos: [W * 0.5 - 14, z + 24, -10],
+      target: [W * 0.5, z, D * 0.52],
+      towerCut: id,
+      group: "nivel",
+    };
+  }),
   {
     id: "escalera-comun",
     label: "Escalera común",
@@ -149,7 +168,7 @@ export const presets: Preset[] = [
   {
     id: "ascensor",
     label: "Ascensores · 1 · S1 · S2 · S3",
-    caption: "Ascensores: E llama la cabina, adentro el panel (clic o teclas 1 = Nivel 1, 2 = S1, 3 = S2, 4 = S3) lleva al piso. Pisos 2–7 fuera del alcance (botones desactivados).",
+    caption: "Ascensores: E llama la cabina, adentro el panel (clic o teclas 1 = Nivel 1, 2 = S1, 3 = S2, 4 = S3) lleva al piso, de S3 al piso 7.",
     pos: [17.21, 0, 31.5],
     target: [17.21, 0, 28.5],
     walk: true,

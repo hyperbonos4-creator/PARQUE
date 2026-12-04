@@ -17,14 +17,9 @@ material nuevo o un nivel nuevo no suma llamadas de dibujo por cada objeto.
 | `sotanos/parkingScene.ts` | S1–S3 (modelo en `src/parking.ts`) |
 | `circulacion/liftScene.ts` | cabinas, puertas y botoneras de los ascensores (modelo en `src/vertical.ts`) |
 
-## Siguiente fase: pisos 2–7 y cubierta
+## Torre: pisos 2–7 y cubierta (`torre/`)
 
-1. Modelo sin three.js en `src/tower.ts` (cotas del SKP: pisos a 4.20, 7.50 … 20.70; losa 0.20),
-   con sus chequeos en `scripts/verify.ts`.
-2. Constructores en `src/scene/torre/` (`pisoTipo.ts`, `cubierta.ts`), llamados desde `index.ts`
-   con un prefijo de grupo por piso (`P2@…`), igual que los sótanos.
-3. La planta tipo se construye una vez y se repite por piso (mismo `BufferGeometry` trasladado o
-   `InstancedMesh`), así seis pisos no cuestan seis veces la memoria.
-4. Visibilidad por piso en `main.ts` (como los sótanos): desde fuera solo fachadas y losas; dentro de
-   un piso, ese piso y los vecinos visibles por la escalera.
-5. Revisar con `npm run perf` que las llamadas de dibujo sigan en el mismo orden.
+Modelo sin three.js en `src/torre.ts` (datos del DWG en `src/data/torre.geometry.json`, generado con
+`scripts/extract-torre.py`); `torre/index.ts` construye cada piso con el prefijo de grupo `P2@…`
+… `P7@…` y la cubierta `CUB@…` (una malla por material y piso). `main.ts` (`syncTower`) oculta los
+pisos de encima en las vistas «Piso n» y toda la torre en las plantas. Ver `docs/torre.md`.
