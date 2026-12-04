@@ -26,6 +26,8 @@ export interface DoorLeaf {
   /** Closed-leaf rectangle in plan: a barrier while the door is closed. */
   rect: Rect;
   height: number;
+  /** Double doors: this leaf carries the meeting strip over the joint (t49). */
+  astragal?: boolean;
 }
 
 export interface DoorDef {
@@ -83,6 +85,22 @@ function blockLeaf(d: Block, id: string, height: number): DoorLeaf {
   return { id, pivot, baseYaw: -phi, sign, len, rect: rectAround(pivot, c, len, LEAF_THICK), height };
 }
 
+/**
+ * Double door (t49): the leaves of the two DWG blocks stopped short of the centre by the inner
+ * jambs removed in t45, leaving a see-through slit when closed. Each leaf now runs to the centre
+ * (2 mm clearance) and the first carries the astragal (meeting strip) over the joint.
+ */
+export function meetLeaves(leaves: DoorLeaf[]) {
+  const [a, b] = leaves;
+  const m: [number, number] = [(a.pivot[0] + b.pivot[0]) / 2, (a.pivot[1] + b.pivot[1]) / 2];
+  for (const l of leaves) {
+    const c: [number, number] = [Math.round(Math.cos(-l.baseYaw)), Math.round(Math.sin(-l.baseYaw))];
+    l.len = Math.hypot(m[0] - l.pivot[0], m[1] - l.pivot[1]) - 0.002;
+    l.rect = rectAround(l.pivot, c, l.len, LEAF_THICK);
+  }
+  a.astragal = true;
+}
+
 function build(): DoorDef[] {
   const out: DoorDef[] = [];
   const blocks = audit.doors as Block[];
@@ -131,6 +149,7 @@ function build(): DoorDef[] {
       const len = Math.max(b.leafOpen[2] - b.leafOpen[0], b.leafOpen[3] - b.leafOpen[1]);
       return blockLeaf(b, g.length > 1 ? `${id}-${"ab"[i]}` : id, len > 1.0 ? 2.3 : 2.1);
     });
+    if (leaves.length === 2) meetLeaves(leaves);
     const cx = leaves.reduce((s, l) => s + (l.rect.x0 + l.rect.x1) / 2, 0) / leaves.length;
     const cy = leaves.reduce((s, l) => s + (l.rect.y0 + l.rect.y1) / 2, 0) / leaves.length;
     out.push({ id, kind, label, leaves, center: [cx, cy] });

@@ -577,12 +577,22 @@ export function buildParking(put0: Put, H: ParkingHelpers, front: FrontRampCut, 
       const gxs = Array.from({ length: 9 }, (_, i) => ga + ((gb - ga) * i) / 8);
       const foot = (x: number) => rampTop(l, Math.min(r.x1, Math.max(r.x0, x)), gy);
       const hi = Math.max(...gxs.map(foot));
-      PARK_GATES[`${l.id}-gate`] = { top, lift: top + 0.08 - Math.min(...gxs.map(foot)) };
+      const lo = Math.min(...gxs.map(foot));
+      // (t49) the gate is visible: steel drum housing under the slab on the parking side of the
+      // head, guide rails on both jambs; open, the curtain rolls into the housing (clipped at its
+      // underside) and the bottom bar stays just below it (~9 cm)
+      const HB = top - 0.45; // underside of the housing
+      put("gate:parkHousing", box(r.gateX0 - 0.1, HB, gy - 0.42, r.gateX1 + 0.1, top - 0.003, gy + 0.06)); // 3 mm under the slab: its top is not coplanar with wall tops
+      for (const [xa, xb] of [[r.gateX0 - 0.03, r.gateX0 + 0.06], [r.gateX1 - 0.06, r.gateX1 + 0.03]]) {
+        put("gate:steelFire", box(xa, lo - 0.05, gy - 0.05, xb, HB, gy - 0.03));
+        put("gate:steelFire", box(xa, lo - 0.05, gy + 0.03, xb, HB, gy + 0.05));
+      }
+      PARK_GATES[`${l.id}-gate`] = { top: HB, lift: HB - 0.09 - (hi + lo) / 2 };
       // rubber seal, hazard-striped bottom bar, slats (ribbed) on a backing sheet
       gput("steelFire", warpedSolid(gxs, [gy - 0.02, gy + 0.02], (x) => foot(x) + 0.015, (x) => foot(x)));
       gput("hazard", warpedSolid(gxs, [gy - 0.035, gy + 0.035], (x) => foot(x) + 0.12, (x) => foot(x) + 0.015));
-      gput("gateSteel", warpedSolid(gxs, [gy - 0.012, gy + 0.012], () => top + 0.05, (x) => foot(x) + 0.12));
-      for (let hz = hi + 0.12 + 0.02; hz < top + 0.05; hz += 0.1) gput("gateSteel", box(ga, hz, gy - 0.025, gb, Math.min(top + 0.05, hz + 0.075), gy + 0.025));
+      gput("gateSteel", warpedSolid(gxs, [gy - 0.012, gy + 0.012], () => HB + 0.05, (x) => foot(x) + 0.12));
+      for (let hz = hi + 0.12 + 0.02; hz < HB + 0.05; hz += 0.1) gput("gateSteel", box(ga, hz, gy - 0.024, gb, Math.min(HB + 0.05, hz + 0.075), gy + 0.024));
     }
 
     // ---------------------------------------------------------------- stairs (U, 16 x 0.1875)

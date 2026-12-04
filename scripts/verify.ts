@@ -497,6 +497,14 @@ for (const d of SHOP_DOORS) {
       if (!passesOpen && d.kind !== "park") fail(`open door ${d.id}/${l.id} does not let the walker through`);
     }
   }
+  // (t49) double doors meet in the middle: leaves to the centre (≤ 5 mm joint) + astragal
+  for (const d of DOORS) {
+    if (d.leaves.length !== 2 || d.kind === "park") continue;
+    const tips = d.leaves.map((l) => [l.pivot[0] + Math.cos(-l.baseYaw) * l.len, l.pivot[1] + Math.sin(-l.baseYaw) * l.len]);
+    const gap = Math.hypot(tips[0][0] - tips[1][0], tips[0][1] - tips[1][1]);
+    checks++;
+    if (gap > 0.005 || !d.leaves.some((l) => l.astragal)) fail(`puerta doble ${d.id}: rendija de ${(gap * 1000).toFixed(1)} mm entre hojas cerradas o sin tapajuntas`);
+  }
   // aiming: crosshair door wins, nearest within 2 m otherwise, never through a wall
   const f1 = DOOR_BY_ID["fire-1"];
   const [fx, fy] = f1.center;

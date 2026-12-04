@@ -458,3 +458,8 @@ Preguntas para Andrea: altura de contrahuella no acotada (se asume 0,1875); vano
 5. **Escalera común (t47).** Los tramos y descansos entran 2 cm en los muros (sin rendija junto al muro); en N1 el borde de losa/piedra coincidía con el muro (parpadeo y franja gris entre el muro de N1 y el de S1): el vano de la losa se agrandó 3 cm dentro del muro y el pozo lleva un revestimiento de estuco de N−0,22 a N+0,03.
 6. **Parpadeo general (t48).** Plano cercano 0,10 m. Escaneo automático de caras coplanares (`zscan`, `npm run zscan`): de 155 pares de materiales expuestos (1 226 m²) a 0 solapes visibles; quedan 4 pares < 0,01 m². Arreglos: capas de profundidad fijas por material (`Z_LAYERS`, polygonOffset: banda de seguridad, marcos de puerta, columnas delante de muros; losa, tapas, estuco N1, concreto, piso, piedra, pasto y mortero detrás), vanos de fachada sin solapes, fondo de cabina de ascensor separado del umbral.
 
+
+## 18. Revisión del cliente t49 (3-dic-2026)
+
+1. **Portón visible.** Abierto ya no desaparece: caja del enrollable de acero (0,45 m) bajo la losa en la cara interior del vano, rieles guía en las dos jambas y la barra inferior amarilla/negra asomando ~9 cm bajo la caja (S1, S2, S3). Desde la calle el vano sigue limpio (la caja va adentro). Sin caras coplanares (`npm run zscan` = 0).
+2. **Rendija en la puerta doble del Local 108.** Las hojas paraban antes del centro (por las jambas interiores quitadas en t45): ahora llegan al centro (holgura 2 mm) y una lleva tapajuntas sobre la junta; abiertas no queda parral. Igual en la puerta doble del cuarto técnico N1; la de contenedores de S1 ya cerraba sin rendija. Verify revisa toda puerta doble.

@@ -220,7 +220,6 @@ export function createScene(): ParqueScene {
       for (const m of gates) {
         const amt = doors[m.userData.doorId] ?? 1;
         m.position.y = amt * m.userData.gateLift;
-        m.visible = amt < 0.999;
       }
       if (!shader) {
         const water = scene.getObjectByName("water") as THREE.Mesh | undefined;
@@ -936,6 +935,7 @@ function techLeaf(put: Put, leaf: DoorLeaf) {
   put("steelFire", box(0, 0.02, -T, L, h, T));
   lever(put, L - 0.1, 1.0, T, 1);
   lever(put, L - 0.1, 1.0, -T, -1);
+  if (leaf.astragal) put("steelFire", box(L - 0.03, 0.02, leaf.sign * T, L + 0.035, h, leaf.sign * (T + 0.01))); // (t49) meeting strip
 }
 
 /** Rear access leaf: bronze frame with a clear glass panel and a vertical steel pull on both faces. */
@@ -949,6 +949,8 @@ function rearLeaf(put: Put, leaf: DoorLeaf) {
   put("frame", box(0, 0.03, -T, L, 0.15, T));
   put("frame", box(0, h - 0.08, -T, L, h, T));
   for (const z of [-T, T]) put("steelBrush", box(L - 0.12, 0.9, z, L - 0.095, 1.3, z + Math.sign(z) * 0.035));
+  // (t49) astragal: meeting strip on the swing face, 3.5 cm over the other leaf (no slit)
+  if (leaf.astragal) put("frame", box(L - 0.03, 0.03, leaf.sign * T, L + 0.035, h, leaf.sign * (T + 0.012)));
 }
 
 /**

@@ -1305,7 +1305,6 @@ function zscan(minArea: number, maxReport: number) {
     const matId = mat.uuid;
     if (mesh.name.startsWith("lift-landing") || /^(fpMarker|guides)/.test(mesh.name)) return;
     if ((mesh as unknown as { isReflector?: boolean }).isReflector) return;
-    if (mesh.userData.gateLift !== undefined && !mesh.visible) return;
     const pos = mesh.geometry.getAttribute("position");
     if (!pos) return;
     const idx = mesh.geometry.getIndex();
