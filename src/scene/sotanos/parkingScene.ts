@@ -484,7 +484,12 @@ export function buildParking(put0: Put, H: ParkingHelpers, front: FrontRampCut, 
     }
 
     // ---------------------------------------------------------------- columns + safety band
+    // (Luisa, dic-2026) no hazard band on the columns built into the stair enclosures: there it
+    // only showed as thin yellow/black strips at the corners of the stair walls. The free
+    // parking columns keep theirs.
+    const nearStair = (c: number[]) => STAIR_CORES.some((k) => c[2] > k.x0 - 0.45 && c[0] < k.x1 + 0.45 && c[3] > k.y0 - 0.45 && c[1] < k.y1 + 0.45);
     for (const c of l.columns) {
+      const band = !nearStair(c);
       // S1 columns at the back of the rear side-stair cut stop under the stair (t45: one stood
       // flush with the stucco of the cut and showed through it)
       const caps = l.id === "S1" && c[3] > SZ.y0 ? [c[0], (c[0] + c[2]) / 2, c[2]].map(sideStairWallCap).filter((v): v is number => v !== null) : [];
@@ -498,10 +503,10 @@ export function buildParking(put0: Put, H: ParkingHelpers, front: FrontRampCut, 
         const cys = Array.from({ length: 5 }, (_, i) => c[1] + ((c[3] - c[1]) * i) / 4);
         put("cols:parkCol", warpedSolid([c[0], c[2]], cys, () => ctop, (x, y) => base(x, y) - 0.05));
         const hys = Array.from({ length: 5 }, (_, i) => c[1] - 0.006 + ((c[3] - c[1] + 0.012) * i) / 4);
-        put("cols:hazard", warpedSolid([c[0] - 0.006, c[2] + 0.006], hys, (x, y) => base(x, y) + 1.0, (x, y) => base(x, y) - 0.05));
+        if (band) put("cols:hazard", warpedSolid([c[0] - 0.006, c[2] + 0.006], hys, (x, y) => base(x, y) + 1.0, (x, y) => base(x, y) - 0.05));
       } else {
         put("cols:parkCol", box(c[0], z, c[1], c[2], ctop, c[3]));
-        put("cols:hazard", box(c[0] - 0.006, z, c[1] - 0.006, c[2] + 0.006, z + 1.0, c[3] + 0.006));
+        if (band) put("cols:hazard", box(c[0] - 0.006, z, c[1] - 0.006, c[2] + 0.006, z + 1.0, c[3] + 0.006));
       }
       if (ctop === top) put("caps:parkCap", box(c[0], top, c[1], c[2], top + 0.002, c[3]));
     }
@@ -614,7 +619,11 @@ export function buildParking(put0: Put, H: ParkingHelpers, front: FrontRampCut, 
           put("gate:steelFire", box(xa, lo - 0.05, gy - 0.05, xb, head, gy - 0.03));
           put("gate:steelFire", box(xa, lo - 0.05, gy + 0.03, xb, head, gy + 0.05));
         }
-        PARK_GATES[`${l.id}-gate`] = { top: head, lift: head + 0.01 - lo };
+        // (Luisa, dic-2026) the open S3 gate disappeared completely into the wall and the opening
+        // read as a void with no gate: like S1/S2, open it stops with its hazard bottom bar just
+        // under the head, and a steel head channel ties the two guides across the opening.
+        put("gate:steelFire", box(r.gateX0 - 0.03, head - 0.05, gy - 0.05, r.gateX1 + 0.03, head, gy + 0.05));
+        PARK_GATES[`${l.id}-gate`] = { top: head - 0.05, lift: head - 0.14 - lo };
       }
       const HB = inWall ? GATE_HEAD[l.id] : top - 0.45;
       // rubber seal, hazard-striped bottom bar, slats (ribbed) on a backing sheet
