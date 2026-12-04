@@ -298,7 +298,7 @@ function setRoofVisible(on: boolean) {
 }
 
 // ------------------------------------------------------------------ tower floors (P2–P7, CUB)
-const isTowerGroup = (id: string) => id === "CUB" || isTower(id);
+const isTowerGroup = (id: string) => id === "CUB" || isTower(id) || (id.endsWith("i") && isTower(id.slice(0, -1)));
 /** Tower cutaway: the floors above this one (and the roof) are hidden (level navigator, Visualizar). */
 let towerCut: TowerId | null = null;
 const towerLanding = new Map<string, THREE.Object3D[]>();
@@ -307,8 +307,12 @@ function syncTower() {
   const k = towerCut ? TOWER_IDS.indexOf(towerCut) : TOWER_IDS.length;
   for (const [id, g] of Object.entries(levelGroups)) {
     if (!isTowerGroup(id)) continue;
-    const i = id === "CUB" ? TOWER_IDS.length : TOWER_IDS.indexOf(id as TowerId);
-    g.visible = roofOn && !cut && i <= k;
+    const interior = id.endsWith("i");
+    const fid = (interior ? id.slice(0, -1) : id) as TowerId;
+    const i = id === "CUB" ? TOWER_IDS.length : TOWER_IDS.indexOf(fid);
+    // interiors (furniture, door leaves): only on the floor being viewed or walked
+    const here = towerCut === fid || (mode === "walk" && walk.level === fid);
+    g.visible = roofOn && !cut && i <= k && (!interior || here);
   }
   for (const [id, objs] of towerLanding) {
     const i = TOWER_IDS.indexOf(id as TowerId);
@@ -735,7 +739,7 @@ const ui = createUi({
   mode: () => mode,
   setMode,
   enterWalk: () => fadeThen(enterWalk),
-  level: () => (mode === "walk" ? walk.level : cut ?? "N1"),
+  level: () => (mode === "walk" ? walk.level : (cut ?? towerCut ?? "N1")),
   goLevel,
   goLocal,
   locales: geom.rooms.map((r) => ({ id: r.id, label: `Local ${r.id}${r.agro ? " · agropecuaria" : ""} · ${r.area.toFixed(1).replace(".", ",")} m²` })),
@@ -799,7 +803,15 @@ function levelOfFloor(z: number): FloorId {
   return z > best.z + 1.5 ? best.id : best.id;
 }
 
+let towerKey = "";
 function tick() {
+  {
+    const key = `${mode}|${walk.level}`;
+    if (key !== towerKey) {
+      towerKey = key;
+      syncTower();
+    }
+  }
   const dt = Math.min(0.05, clock.getDelta());
   doorState.update(dt);
   stepLifts(dt);

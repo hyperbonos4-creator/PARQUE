@@ -387,6 +387,31 @@ def main(dxf_path: str):
             G = rect(0.0, ln, t0, t1)
             dr["gap"] = [[R(x), R(y)] for x, y in list(G.exterior.coords)[:-1]]
         door_gaps = [Polygon(dr["gap"]) for dr in doors if dr.get("gap")]
+        # A wall drawn across a door swing (N6/N7: the entrance of 610/710 has a wall polyline
+        # over the door arc) is cut by the door gap: the door block wins (docs/torre.md).
+        cut_walls = []
+        n_cut = 0
+        for w in walls:
+            P = Polygon(w["ring"], w.get("holes") or []).buffer(0)
+            hit = [dg for dg in door_gaps if P.intersection(dg).area > 0.02 and P.area > 0.1]
+            if not hit or w.get("railing") or w.get("hollow"):
+                cut_walls.append(w)
+                continue
+            n_cut += 1
+            for dg in hit:
+                P = P.difference(dg.envelope.buffer(0.003, join_style=2))
+            for g in getattr(P, "geoms", [P]):
+                if g.geom_type != "Polygon" or g.area < 0.003:
+                    continue
+                nw = dict(w)
+                nw["ring"] = [[R(x), R(y)] for x, y in list(g.exterior.coords)[:-1]]
+                nw["holes"] = [[[R(x), R(y)] for x, y in list(h.coords)[:-1]] for h in g.interiors]
+                if not nw["holes"]:
+                    nw.pop("holes")
+                cut_walls.append(nw)
+        if n_cut:
+            print(lv, "walls cut by door gaps", n_cut, file=sys.stderr)
+        walls = cut_walls
         gaps = [g for g in gaps if not any(g["P"].buffer(0.05).intersects(dg) for dg in door_gaps)]
         win_boxes = [sbox(wd["x0"], wd["y0"], wd["x1"], wd["y1"]) for wd in windows]
         slab_poly = None
@@ -414,6 +439,36 @@ def main(dxf_path: str):
                     kind = "window?"
             xs, ys = G.exterior.xy
             openings.append({"kind": kind, "ring": [[R(x), R(y)] for x, y in list(G.exterior.coords)[:-1]], "w": R(g["len"])})
+
+        # Glazing drawn as anonymous thin blocks on layer 0 (*U…, 5 cm deep, 0.5-1.5 m long, with a
+        # wipeout): windows on the light wells, the court and the rear facade. They sit in wall
+        # gaps; a gap they fill is a window, not an open passage ("glazed").
+        glazing = []
+        for f in furniture:
+            if not (f["block"].startswith("*U") and f["layer"] == "0"):
+                continue
+            x0, y0, x1, y1 = f["bbox"]
+            dx, dy = x1 - x0, y1 - y0
+            if min(dx, dy) > 0.08 or not 0.4 <= max(dx, dy) <= 1.6:
+                continue
+            axis = "x" if dx > dy else "y"
+            B = sbox(x0, y0, x1, y1)
+            hit = [o for o in openings if Polygon(o["ring"]).buffer(0.03).intersects(B)]
+            if hit:
+                o = max(hit, key=lambda o: Polygon(o["ring"]).buffer(0.03).intersection(B).area)
+                o["kind"] = "glazed"
+                bx0, by0, bx1, by1 = Polygon(o["ring"]).bounds
+                if axis == "x":
+                    gx0, gx1, gy0, gy1 = min(bx0, x0), max(bx1, x1), by0, by1
+                else:
+                    gx0, gx1, gy0, gy1 = bx0, bx1, min(by0, y0), max(by1, y1)
+            else:
+                c = (y0 + y1) / 2 if axis == "x" else (x0 + x1) / 2
+                if axis == "x":
+                    gx0, gx1, gy0, gy1 = x0, x1, c - 0.075, c + 0.075
+                else:
+                    gx0, gx1, gy0, gy1 = c - 0.075, c + 0.075, y0, y1
+            glazing.append({"x0": R(gx0), "y0": R(gy0), "x1": R(gx1), "y1": R(gy1), "axis": axis, "block": f["block"]})
 
         # Railings (1.00 m, not storey-high walls): the hollow balcony outlines on the slab edge,
         # and on N6/N7 the 0.15 m parapet line of the front balconies (y 3.30-3.45, AR_05 and the
@@ -448,9 +503,10 @@ def main(dxf_path: str):
             "furniture": furniture,
             "void": void,
             "openings": openings,
+            "glazing": glazing,
             "slab": slab_ring,
         }
-        print(lv, "walls", len(walls), "windows", len(windows), "doors", len(doors), "apts", len(apts), "openings", Counter(o["kind"] for o in openings), "rooms", len(rooms),
+        print(lv, "walls", len(walls), "windows", len(windows), "doors", len(doors), "apts", len(apts), "openings", Counter(o["kind"] for o in openings), "glazing", len(glazing), "rooms", len(rooms),
               "slab area", round(Polygon(slab_ring).area, 2) if slab_ring else None, file=sys.stderr)
     OUT.write_text(json.dumps(out, ensure_ascii=False, separators=(",", ":")))
     print("wrote", OUT, OUT.stat().st_size, file=sys.stderr)

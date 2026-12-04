@@ -20,6 +20,7 @@ const TILE: Record<string, number | [number, number]> = {
   borde: 2.4,
   sage: 2.4,
   castConcrete: 2.4,
+  medianera: 2.4,
   creamConcrete: 2.4,
   walnut: 0.9,
   grate: 0.32,
@@ -155,6 +156,8 @@ function materials(tex: TexSet, P: PBRSet): Record<string, THREE.Material> {
     stainless: std("#b7b9ba", 0.32, { metalness: 0.9 }),
     // Plazuela furniture of the architect's references (Andrea 3-dic-2026).
     castConcrete: lift(concreteMap("#ffffff", 0.84), 1.3, 1.31, 1.27), // light grey cast concrete (photo 2)
+    // Medianeras (blind party walls of the tower, architect 4-dic-2026): cement render, warm grey.
+    medianera: lift(concreteMap("#ffffff", 0.95), 1.22, 1.17, 1.1),
     creamConcrete: lift(concreteMap("#ffffff", 0.7), 1.55, 1.45, 1.25), // cream cylindrical pedestal and top (photo 3)
     walnut: std("#ffffff", 0.5, { map: walnutTex() }), // walnut table top (photo 4)
     oak: std("#f6ead8", 0.52, { map: oakTex() }), // oiled oak slats (photo 2)

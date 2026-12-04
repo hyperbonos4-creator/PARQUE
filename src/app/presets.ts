@@ -84,9 +84,9 @@ export const presets: Preset[] = [
   {
     id: "general",
     label: "Vista general",
-    caption: "Vista aérea del Nivel 1 entre el parque (abajo) y la calle posterior.",
-    pos: [-16, 24, -20],
-    target: [W * 0.55, 0, D * 0.42],
+    caption: "Vista aérea del edificio completo: Nivel 1 y la torre de los pisos 2–7 con su cubierta, entre el parque (abajo) y la calle posterior.",
+    pos: [-27, 36, -30],
+    target: [W * 0.52, 8, D * 0.45],
   },
   {
     id: "acceso",

@@ -27,7 +27,7 @@ export interface TowerDoor {
   gap?: Ring;
 }
 export interface TowerOpening {
-  kind: "window" | "window?" | "open" | "door";
+  kind: "window" | "window?" | "open" | "door" | "glazed";
   ring: Ring;
   w: number;
 }
@@ -58,6 +58,8 @@ export interface TowerPlan {
   furniture: Array<{ block: string; layer: string; rot: number; bbox: number[] }>;
   void: number[] | null;
   openings: TowerOpening[];
+  /** Windows drawn as thin anonymous blocks (light wells, court, rear): x0…y1 across the wall. */
+  glazing: Array<TowerWindow & { block: string }>;
   slab: Ring | null;
   slabExtra: Ring[];
 }
@@ -135,8 +137,91 @@ export function roomAt(id: TowerId, x: number, y: number): string | null {
   return best;
 }
 
+/** Glazing windows: small ones (≤ 0.60 m, baths) sit high. */
+export const glazingSill = (w: { x0: number; y0: number; x1: number; y1: number; axis: "x" | "y" }) =>
+  (w.axis === "x" ? w.x1 - w.x0 : w.y1 - w.y0) <= 0.62 ? 1.5 : WINDOW_SILL;
+
+export type FurnitureKind =
+  | "wc"
+  | "basin"
+  | "showerScreen"
+  | "shower"
+  | "bed"
+  | "sofa"
+  | "fridge"
+  | "sink"
+  | "cooktop"
+  | "washer"
+  | "chair"
+  | "armchair"
+  | "counter"
+  | "vanity"
+  | "closet";
+export interface FurnitureItem {
+  kind: FurnitureKind;
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+  /** room of the plan it stands in (cocina, baño, hab 1…) */
+  room: string | null;
+}
+/** DWG furniture blocks → kind (names of the blocks in the N2–N7 plans; see docs/torre.md). */
+const BLOCK_KIND: Record<string, FurnitureKind> = {
+  SANITARIO1: "wc",
+  lavamanosc: "basin",
+  "*U166": "showerScreen",
+  dffgd: "shower",
+  cama: "bed",
+  A$C219970E6: "sofa",
+  A$C769D58C2: "fridge",
+  A$C0E8C26A8: "sink",
+  A$C73F170B8: "cooktop",
+  A$C36F83307: "washer",
+  A$C24081489: "washer",
+  "SILLA COMEDOR": "chair",
+  CHAIR7: "chair",
+  rfgf: "armchair",
+};
+const furnCache = new Map<TowerId, FurnitureItem[]>();
+/**
+ * Furniture of a floor: the DWG blocks that have a kind, plus the H-251 hatches (counters):
+ * a counter in a bedroom or study is a closet (2.10), in a bath a vanity, otherwise a kitchen /
+ * laundry counter (0.90).
+ */
+export function furnitureOf(id: TowerId): FurnitureItem[] {
+  const hit = furnCache.get(id);
+  if (hit) return hit;
+  const p = plan(id);
+  const out: FurnitureItem[] = [];
+  for (const f of p.furniture) {
+    const kind = BLOCK_KIND[f.block];
+    if (!kind) continue;
+    const [x0, y0, x1, y1] = f.bbox;
+    out.push({ kind, x0, y0, x1, y1, room: roomAt(id, (x0 + x1) / 2, (y0 + y1) / 2) });
+  }
+  for (const c of p.counters) {
+    const [x0, y0, x1, y1] = c;
+    const room = roomAt(id, (x0 + x1) / 2, (y0 + y1) / 2);
+    const n = (room ?? "").toLowerCase();
+    const kind: FurnitureKind = /hab|estudio/.test(n) ? "closet" : /baño/.test(n) ? "vanity" : "counter";
+    out.push({ kind, x0, y0, x1, y1, room });
+  }
+  furnCache.set(id, out);
+  return out;
+}
+/** Furniture that stops the walker (not chairs, sinks or cooktops on a counter). */
+const BLOCKING: ReadonlySet<FurnitureKind> = new Set(["wc", "bed", "sofa", "fridge", "washer", "counter", "vanity", "closet", "showerScreen", "basin"]);
+
 /** Corridor in front of the lifts on every tower floor (arrival point of "Ir a… Piso n"). */
 export const TOWER_LOBBY = { x: 17.21, y: 31.15, yaw: Math.PI };
+
+/**
+ * North side of the void in front of the common stair (x0 … the shaft wall at 15.80): the DWG
+ * draws no wall there between the stair landing and the void; a 1.05 m parapet like the other
+ * three sides is assumed (docs/torre.md).
+ */
+export const VOID_NORTH: Rect = { x0: TOWER_VOID.x0 - 0.1, y0: TOWER_VOID.y1, x1: 15.801, y1: TOWER_VOID.y1 + 0.1 };
 
 const rectRing = (r: Rect): Ring => [
   [r.x0, r.y0],
@@ -148,7 +233,8 @@ const rectRing = (r: Rect): Ring => [
 /**
  * Walk barriers of a tower floor: every wall and railing ring of the plan, the parapet of the
  * void (three sides; the fourth is the core), the slab edge and the lift shaft front wall
- * pieces are vertical.ts landingSegs. Apartment doors are open gaps (no leaves yet).
+ * pieces are vertical.ts landingSegs. Doors stand open (leaves against the wall), windows and
+ * the furniture of the plan block.
  */
 export function towerCollision(id: TowerId): CollisionGeom {
   const p = plan(id);
@@ -163,9 +249,14 @@ export function towerCollision(id: TowerId): CollisionGeom {
     rectRing({ x0: v.x0, y0: v.y0 - 0.1, x1: v.x1, y1: v.y0 }),
     rectRing({ x0: v.x0 - 0.1, y0: v.y0, x1: v.x0, y1: v.y1 }),
     rectRing({ x0: v.x1, y0: v.y0, x1: v.x1 + 0.1, y1: v.y1 }),
+    rectRing(VOID_NORTH),
   ];
   // slab edge (where no wall or railing stands on it the walker must not walk off)
   if (p.slab) obstacles.push(p.slab);
+  // windows in wall gaps (glazing, assumed windows) and the furniture that stands on the floor
+  for (const g of p.glazing ?? []) obstacles.push(rectRing(g));
+  for (const o of p.openings) if (o.kind === "window?") obstacles.push(o.ring);
+  for (const f of furnitureOf(id)) if (BLOCKING.has(f.kind)) obstacles.push(rectRing(f));
   return {
     footprint: { width: W, depth: D },
     walls,

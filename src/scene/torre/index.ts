@@ -19,9 +19,12 @@ import {
   SHAFTS,
   TOWER_SLAB,
   TOWER_VOID,
+  VOID_NORTH,
   WINDOW_HEAD,
   WINDOW_SILL,
   ceilingZ,
+  glazingSill,
+  nextZ,
   floorZ,
   plan,
   pointInRingT,
@@ -30,8 +33,9 @@ import {
 } from "../../torre.ts";
 import { type Put, box, holedPlate, prism } from "../core/geometry.ts";
 import { stairEye, stairRails } from "../sotanos/parkingScene.ts";
+import { buildInteriors, interiorGroup } from "./interiores.ts";
 
-export const TOWER_GROUPS = [...TOWER_IDS, "CUB"] as const;
+export const TOWER_GROUPS = [...TOWER_IDS, "CUB", ...TOWER_IDS.map(interiorGroup)] as const;
 
 type Ring = number[][];
 const rectArr = (r: { x0: number; y0: number; x1: number; y1: number }) => [r.x0, r.y0, r.x1, r.y1];
@@ -216,6 +220,25 @@ function buildFloor(put0: Put, id: TowerId) {
     windowFrame(put, wd, z + sill, z + WINDOW_HEAD);
   }
 
+  // ---- glazing (thin window blocks of the DWG in wall gaps: light wells, court, rear)
+  for (const gw of p.glazing ?? []) {
+    const sill = glazingSill(gw);
+    const head = sill > WINDOW_SILL ? DOOR_HEAD : WINDOW_HEAD;
+    const ring = [
+      [gw.x0, gw.y0],
+      [gw.x1, gw.y0],
+      [gw.x1, gw.y1],
+      [gw.x0, gw.y1],
+    ];
+    put("stucco", prism(ring, z, z + sill));
+    put("stucco", prism(ring, z + head, ceil));
+    windowFrame(put, gw, z + sill, z + head);
+  }
+
+  // ---- medianeras: slab-edge walls facing east / west with no window are blind party walls
+  // (architect 4-dic-2026): cement-render skin over the full storey, no brick band
+  for (const [a, b] of medianeras(p)) put("medianera", segBox(a, b, 0.02, z - TOWER_SLAB - 0.004, nextZ(id) - TOWER_SLAB));
+
   // ---- void parapet (corridor sides); Piso 2 sits on the N1 upstand (N+4.20 + 0.34)
   {
     const v = TOWER_VOID;
@@ -224,6 +247,9 @@ function buildFloor(put0: Put, id: TowerId) {
     put("stucco", box(v.x0, h0, v.y0 - 0.1, v.x1, top, v.y0));
     put("stucco", box(v.x0 - 0.1, h0, v.y0, v.x0, top, v.y1));
     put("stucco", box(v.x1, h0, v.y0, v.x1 + 0.1, top, v.y1));
+    const n = VOID_NORTH;
+    put("stucco", box(n.x0, h0, n.y0, n.x1, top, n.y1));
+    put("concrete", box(n.x0 - 0.02, top, n.y0 - 0.02, n.x1, top + 0.04, n.y1 + 0.02));
     put("concrete", box(v.x0 - 0.12, top, v.y0 - 0.12, v.x1 + 0.12, top + 0.04, v.y0 + 0.02));
     put("concrete", box(v.x0 - 0.12, top, v.y0 + 0.02, v.x0 + 0.02, top + 0.04, v.y1));
     put("concrete", box(v.x1 - 0.02, top, v.y0 + 0.02, v.x1 + 0.12, top + 0.04, v.y1));
@@ -247,6 +273,39 @@ function buildFloor(put0: Put, id: TowerId) {
   }
   // lift shaft: the landing doors are drawn by the lift view; close the shaft top/bottom bands
   put("stucco", box(SHAFTS.x0, ceil, SHAFTS.y0, SHAFTS.x1, ceil + 0.02, SHAFTS.y0 + 0.15));
+}
+
+/** Slab-edge segments (offset 2 cm out) facing ±x, ≥ 1.5 m long, with no window along them. */
+export function medianeras(p: TowerPlan): Array<[number[], number[]]> {
+  const ring = p.slab;
+  if (!ring) return [];
+  const wins = [...p.windows, ...(p.glazing ?? []), ...p.openings.filter((o) => o.kind !== "door").map((o) => bbox(o.ring))];
+  const out: Array<[number[], number[]]> = [];
+  for (let i = 0; i < ring.length; i++) {
+    const a = ring[i];
+    const b = ring[(i + 1) % ring.length];
+    const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (L < 1.5) continue;
+    let nx = (b[1] - a[1]) / L;
+    let ny = -(b[0] - a[0]) / L;
+    const mx = (a[0] + b[0]) / 2;
+    const my = (a[1] + b[1]) / 2;
+    if (inSlab(p, mx + nx * 0.2, my + ny * 0.2)) {
+      nx = -nx;
+      ny = -ny;
+    }
+    if (Math.abs(nx) < 0.9) continue;
+    const x0 = Math.min(a[0], b[0]) - 0.4;
+    const x1 = Math.max(a[0], b[0]) + 0.4;
+    const y0 = Math.min(a[1], b[1]);
+    const y1 = Math.max(a[1], b[1]);
+    if (wins.some((w) => w.x1 > x0 && w.x0 < x1 && w.y1 > y0 && w.y0 < y1)) continue;
+    out.push([
+      [a[0] + nx * 0.012, a[1] + ny * 0.012],
+      [b[0] + nx * 0.012, b[1] + ny * 0.012],
+    ]);
+  }
+  return out;
 }
 
 function glassIn(put: Put, ring: Ring, h0: number, h1: number) {
@@ -324,6 +383,9 @@ function buildRoof(put0: Put) {
 }
 
 export function buildTower(put: Put) {
-  for (const id of TOWER_IDS) buildFloor(put, id);
+  for (const id of TOWER_IDS) {
+    buildFloor(put, id);
+    buildInteriors(put, id);
+  }
   buildRoof(put);
 }
