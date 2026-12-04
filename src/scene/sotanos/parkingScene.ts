@@ -9,10 +9,10 @@
  * createScene can route the meshes into one group per level (cutaway views, visibility).
  */
 import * as THREE from "three";
-import { CORE, D, GATE_HEAD, LEVELS, PARKING_DOORS, SLAB_T, rampProfile, type Level, type Ramp, type Rect4 } from "./parking.ts";
-import { REAR_STREET_PTS, SIDE_STAIR_WALL_ZONE, sideStairBreaks, sideStairWallCap } from "./rear.ts";
-import type { DoorLeaf } from "./doors.ts";
-import { RISER, STAIR_CORES, levelPlate, type StairCore } from "./vertical.ts";
+import { CORE, D, GATE_HEAD, LEVELS, PARKING_DOORS, SLAB_T, rampProfile, type Level, type Ramp, type Rect4 } from "../../parking.ts";
+import { REAR_STREET_PTS, SIDE_STAIR_WALL_ZONE, sideStairBreaks, sideStairWallCap } from "../../rear.ts";
+import type { DoorLeaf } from "../../doors.ts";
+import { RISER, STAIR_CORES, levelPlate, type StairCore } from "../../vertical.ts";
 
 type Put = (n: string, g: THREE.BufferGeometry) => void;
 type Box = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number) => THREE.BufferGeometry;
@@ -23,6 +23,7 @@ export interface ParkingHelpers {
   techLeaf: (put: Put, leaf: DoorLeaf) => void;
   exitSign: (x: number, y: number, z: number, nx: number, ny: number, w?: number, h?: number) => THREE.Object3D;
   techSign: (x: number, y: number, z: number, nx: number, ny: number, w?: number, h?: number) => THREE.Object3D;
+  chuteSign: (x: number, y: number, z: number, nx: number, ny: number, w?: number, h?: number) => THREE.Object3D;
   /** Plate with text lines: [text, size px, weight] on bg colour (emissive a little). */
   textSign: (lines: Array<[string, number, number?]>, bg: string, fg: string, x: number, y: number, z: number, nx: number, ny: number, w: number, h: number) => THREE.Object3D;
 }
@@ -32,8 +33,7 @@ export interface ParkingHelpers {
  * flights and along the far landing (the well side: stairEye), 0.90 m over the
  * nosings, on brackets.
  */
-export function stairRails(put: Put, box: Box, c: StairCore, z: number, mat: string) {
-  const R = RISER;
+export function stairRails(put: Put, box: Box, c: StairCore, z: number, mat: string, R = RISER) {
   const H = 0.9;
   const rail = (xa: number, za: number, xb: number, zb: number, y: number) => {
     const g = new THREE.BoxGeometry(1, 0.04, 0.04);
@@ -59,8 +59,7 @@ export function stairRails(put: Put, box: Box, c: StairCore, z: number, mat: str
  * balustrade (posts every 0.10 m, top rail 0.90 m over the nosings, bottom stringer), so the
  * flights above and below are seen through the well on every level.
  */
-export function stairEye(put: Put, box: Box, c: StairCore, z: number, mat: string) {
-  const R = RISER;
+export function stairEye(put: Put, box: Box, c: StairCore, z: number, mat: string, R = RISER) {
   const T = (c.n7 - c.n0) / 7;
   const H = 0.9;
   const bar = (xa: number, za: number, xb: number, zb: number, y: number, t: number, m: string) => {
@@ -484,7 +483,12 @@ export function buildParking(put0: Put, H: ParkingHelpers, front: FrontRampCut, 
     }
 
     // ---------------------------------------------------------------- columns + safety band
+    // (Luisa, dic-2026) no hazard band on the columns built into the stair enclosures: there it
+    // only showed as thin yellow/black strips at the corners of the stair walls. The free
+    // parking columns keep theirs.
+    const nearStair = (c: number[]) => STAIR_CORES.some((k) => c[2] > k.x0 - 0.45 && c[0] < k.x1 + 0.45 && c[3] > k.y0 - 0.45 && c[1] < k.y1 + 0.45);
     for (const c of l.columns) {
+      const band = !nearStair(c);
       // S1 columns at the back of the rear side-stair cut stop under the stair (t45: one stood
       // flush with the stucco of the cut and showed through it)
       const caps = l.id === "S1" && c[3] > SZ.y0 ? [c[0], (c[0] + c[2]) / 2, c[2]].map(sideStairWallCap).filter((v): v is number => v !== null) : [];
@@ -498,10 +502,10 @@ export function buildParking(put0: Put, H: ParkingHelpers, front: FrontRampCut, 
         const cys = Array.from({ length: 5 }, (_, i) => c[1] + ((c[3] - c[1]) * i) / 4);
         put("cols:parkCol", warpedSolid([c[0], c[2]], cys, () => ctop, (x, y) => base(x, y) - 0.05));
         const hys = Array.from({ length: 5 }, (_, i) => c[1] - 0.006 + ((c[3] - c[1] + 0.012) * i) / 4);
-        put("cols:hazard", warpedSolid([c[0] - 0.006, c[2] + 0.006], hys, (x, y) => base(x, y) + 1.0, (x, y) => base(x, y) - 0.05));
+        if (band) put("cols:hazard", warpedSolid([c[0] - 0.006, c[2] + 0.006], hys, (x, y) => base(x, y) + 1.0, (x, y) => base(x, y) - 0.05));
       } else {
         put("cols:parkCol", box(c[0], z, c[1], c[2], ctop, c[3]));
-        put("cols:hazard", box(c[0] - 0.006, z, c[1] - 0.006, c[2] + 0.006, z + 1.0, c[3] + 0.006));
+        if (band) put("cols:hazard", box(c[0] - 0.006, z, c[1] - 0.006, c[2] + 0.006, z + 1.0, c[3] + 0.006));
       }
       if (ctop === top) put("caps:parkCap", box(c[0], top, c[1], c[2], top + 0.002, c[3]));
     }
@@ -614,7 +618,11 @@ export function buildParking(put0: Put, H: ParkingHelpers, front: FrontRampCut, 
           put("gate:steelFire", box(xa, lo - 0.05, gy - 0.05, xb, head, gy - 0.03));
           put("gate:steelFire", box(xa, lo - 0.05, gy + 0.03, xb, head, gy + 0.05));
         }
-        PARK_GATES[`${l.id}-gate`] = { top: head, lift: head + 0.01 - lo };
+        // (Luisa, dic-2026) the open S3 gate disappeared completely into the wall and the opening
+        // read as a void with no gate: like S1/S2, open it stops with its hazard bottom bar just
+        // under the head, and a steel head channel ties the two guides across the opening.
+        put("gate:steelFire", box(r.gateX0 - 0.03, head - 0.05, gy - 0.05, r.gateX1 + 0.03, head, gy + 0.05));
+        PARK_GATES[`${l.id}-gate`] = { top: head - 0.05, lift: head - 0.14 - lo };
       }
       const HB = inWall ? GATE_HEAD[l.id] : top - 0.45;
       // rubber seal, hazard-striped bottom bar, slats (ribbed) on a backing sheet
@@ -743,6 +751,7 @@ export function buildParking(put0: Put, H: ParkingHelpers, front: FrontRampCut, 
       const common = d.kind === "fire" && d.id.endsWith("-fire-1"); // escalera común (core)
       if (common) pending.push([l.id, H.textSign([["ESCALERA", 84, 800], ["Nivel 1 · Plazoleta ↑", 40, 600]], "#2b3440", "#ffffff", x0 - 0.03, z + 2.4, cy, -1, 0, 0.5, 0.2)]);
       else if (d.kind === "fire") pending.push([l.id, H.exitSign(x0 - 0.03, z + 2.4, cy, -1, 0, 0.46, 0.2)]);
+      else if (d.id.endsWith("-shuts")) pending.push([l.id, H.chuteSign(x0 - 0.016, z + 2.4, cy, -1, 0, 0.56, 0.2)]);
       else pending.push([l.id, H.techSign(x0 - 0.016, z + 2.4, cy, -1, 0, 0.54, 0.2)]);
     }
 

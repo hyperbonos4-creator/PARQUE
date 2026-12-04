@@ -15,6 +15,9 @@ import { chromium } from "playwright-core";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const url = process.argv[2] ?? "http://127.0.0.1:4178/";
+// Fixed "alta" quality: under SwiftShader the auto ladder would step down (fewer shadows, no
+// reflection) in the middle of the captures.
+const pageUrl = url + (url.includes("?") ? "&" : "?") + "calidad=alta";
 const out = process.argv[3] ?? join(root, "docs", "verificacion");
 mkdirSync(out, { recursive: true });
 
@@ -37,7 +40,7 @@ async function open(viewport, mobile = false) {
   const page = await browser.newPage({ viewport, deviceScaleFactor: 1, isMobile: mobile, hasTouch: mobile });
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
-  await page.goto(url, { waitUntil: "load" });
+  await page.goto(pageUrl, { waitUntil: "load" });
   await page.waitForFunction(() => window.__PARQUE_READY === true, null, { timeout: 120000 });
   await page.waitForTimeout(1500);
   return page;
@@ -75,6 +78,43 @@ await page.evaluate(() => window.__parque.preset("general"));
 await page.evaluate(() => window.__parque.openLocal("101"));
 await page.waitForTimeout(1200);
 await page.screenshot({ path: join(out, "09-ficha-local.png") });
+await page.keyboard.press("Escape");
+
+// Interface (dic-2026): collapsed rail, open panel, level navigator, Recorrer HUD, guided tour,
+// inspector. Wide desktop frame.
+await page.setViewportSize({ width: 1600, height: 1000 });
+await page.evaluate(() => window.__parque.preset("parque"));
+await page.waitForTimeout(2500);
+await page.screenshot({ path: join(out, "22-ui-panel-recogido.png") });
+await page.click("#railMenu");
+await page.waitForTimeout(3000); // CSS transitions advance per frame: slow under SwiftShader
+await page.screenshot({ path: join(out, "23-ui-panel-abierto.png") });
+await page.click("#secViews summary");
+await page.click("#secLevels summary");
+await page.click('#levelNav button[data-level="S1"]');
+await page.waitForTimeout(3500);
+await page.screenshot({ path: join(out, "24-ui-navegador-niveles.png") });
+await page.click("#sideClose");
+await page.evaluate(() => window.__parque.preset("plazoleta"));
+await page.waitForTimeout(2500);
+await page.mouse.move(800, 300);
+await page.waitForTimeout(300);
+await page.screenshot({ path: join(out, "25-ui-recorrer.png") });
+await page.keyboard.press("Escape");
+await page.evaluate(() => window.__parque.preset("render"));
+await page.waitForTimeout(1500);
+await page.click("#railTour");
+await page.waitForTimeout(4000);
+await page.screenshot({ path: join(out, "26-ui-recorrido-guiado.png") });
+await page.click("#tourEnd");
+await page.evaluate(() => window.__parque.preset("parque"));
+await page.waitForTimeout(2000);
+await page.mouse.click(1000, 470); // through the 102 shop window: opens its ficha
+await page.waitForTimeout(1200);
+const fichaTitle = await page.evaluate(() => document.querySelector("#panel h2")?.textContent ?? "");
+console.log(`inspector: ${fichaTitle}`);
+if (!/^Local /.test(fichaTitle)) errors.push(`inspector: a click on the shop window opened "${fichaTitle}"`);
+await page.screenshot({ path: join(out, "27-ui-inspector.png") });
 await page.close();
 
 // Phone, walk mode with the joystick.
@@ -85,6 +125,9 @@ await phone.screenshot({ path: join(out, "10-movil-recorrido.png") });
 await phone.evaluate(() => window.__parque.preset("parque"));
 await phone.waitForTimeout(2500);
 await phone.screenshot({ path: join(out, "11-movil-fachada.png") });
+await phone.click("#menuBtn");
+await phone.waitForTimeout(3000);
+await phone.screenshot({ path: join(out, "28-ui-movil-panel.png") });
 await phone.close();
 
 await browser.close();

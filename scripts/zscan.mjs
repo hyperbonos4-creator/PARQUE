@@ -3,7 +3,7 @@
  * Z-fighting scan (t48): loads the built viewer headless and runs window.__parque.zscan(), which
  * takes every opaque mesh triangle in world space, buckets them by plane (normal 1e-3, offset
  * 1 mm) and clips same-plane, same-facing triangles of different materials in the same depth
- * layer (main.ts Z_LAYERS polygonOffset) against each other. Faces buried inside another solid
+ * layer (src/app/renderer.ts Z_LAYERS polygonOffset) against each other. Faces buried inside another solid
  * (a point 2 mm in front of them is inside a solid) are ignored. Fails when any material pair
  * overlaps by more than 0.01 m², or when anything in the stair meshes overlaps at all.
  *

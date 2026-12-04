@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const GATES_OPEN = ["S1-gate", "S2-gate", "S3-gate"];
@@ -11,8 +11,34 @@ import { ARRIVAL, REAR_CLEARANCES, STAIR_SETBACK, REAR_END_X, REAR_FACE_Y, REAR_
 import { SHOP_DOORS, SHOP_DOOR_WIDTH, VITRINA_GLASS_BOTTOM, VITRINA_BOTTOM_RAIL, gappedFronts } from "../src/shopDoors.ts";
 import { CORE, D as PD, W as PW, FLOOR_TO_FLOOR, GATE_HEAD, LEVELS, MIN_HEADROOM, PARKING_DOORS, SLAB_T, STALL_COUNTS, levelBarriers, levelCollision, levelGround, lowHeadroom, minHeadroom, nextWalkLevel, rampZ as parkRampZ, type Rect4 } from "../src/parking.ts";
 import { CORE_STAIR_WALLS } from "../src/parking.ts";
-import { FLOORS, FLOOR_Z, LIFT_ACCEL, LIFT_CARS, LIFT_SPEED, LiftSim, RISER, STAIR_CORES, coreAt, groundOf, levelOfHeight, levelPlate, stairSurfaces, walkFrame, walkMove, type FloorId, type WalkerEnv, type WalkerState } from "../src/vertical.ts";
+import { FLOORS, FLOOR_Z, LIFT_ACCEL, LIFT_BUTTONS, LIFT_CARS, LIFT_SPEED, LiftSim, RISER, ROOF_Z, STAIR_CORES, TOWER_IDS, coreAt, groundOf, isTower, levelOfHeight, levelPlate, riserOf, stairSurfaces, walkFrame, walkMove, type FloorId, type WalkerEnv, type WalkerState } from "../src/vertical.ts";
+import { PARK_BALCONY_FLOORS, TERRACE_PARAPET_H, TERRACE_Y, floorZ as floorZOf, terraceParapet, TOWER_LOBBY, TOWER_SLAB, TOWER_VOID, apartmentAt, apartments, furnitureOf, parkBalconies, parkWindows, plan as towerPlan, slabHoles, towerCollision } from "../src/torre.ts";
 import { BENCHES, CHAIRS, COURT, DECK, FIELD, FOUNTAIN, INLAY, PASSAGE, PLANTERS, STAIRS, TABLES, TABLE_STYLES, UMBRELLAS, VOID, TECH_ROOM, TECH_RACKS, plazaObstacles, walkablePartitions } from "../src/plaza.ts";
+
+// Source-level checks: the scene builders (src/scene/**, formerly src/scene.ts) and the app
+// (src/main.ts + src/app/**, formerly src/main.ts) are read as one text each, so the checks do
+// not depend on how the code is split into modules.
+const SRC_DIR = join(dirname(fileURLToPath(import.meta.url)), "../src");
+function tsFiles(dir: string): string[] {
+  return readdirSync(dir, { withFileTypes: true })
+    .flatMap((e) => (e.isDirectory() ? tsFiles(join(dir, e.name)) : e.name.endsWith(".ts") ? [join(dir, e.name)] : []))
+    .sort();
+}
+/** Scene builders: everything under src/scene except the basement/lift/garden/texture modules (own checks). */
+const SCENE_OWN = ["sotanos/parkingScene.ts", "circulacion/liftScene.ts", "garden.ts", "textures.ts"].map((f) => join(SRC_DIR, "scene", f));
+let sceneSrcCache: string | null = null;
+function sceneSource() {
+  sceneSrcCache ??= tsFiles(join(SRC_DIR, "scene"))
+    .filter((f) => !SCENE_OWN.includes(f))
+    .map((f) => readFileSync(f, "utf8"))
+    .join("\n");
+  return sceneSrcCache;
+}
+let appSrcCache: string | null = null;
+function appSource() {
+  appSrcCache ??= [join(SRC_DIR, "main.ts"), ...tsFiles(join(SRC_DIR, "app"))].map((f) => readFileSync(f, "utf8")).join("\n");
+  return appSrcCache;
+}
 
 const geom = JSON.parse(
   readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../src/data/nivel1.geometry.json"), "utf8"),
@@ -457,7 +483,7 @@ for (const d of SHOP_DOORS) {
   const st = new DoorState();
   checks++;
   if (st.openIds().length || Object.values(st.amounts()).some((a) => a !== 0)) fail("a door is not closed at load");
-  const srcMain = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../src/main.ts"), "utf8");
+  const srcMain = appSource();
   checks++;
   if (!/KeyE/.test(srcMain) || !/pickDoor/.test(srcMain)) fail("main.ts: E does not toggle the aimed door");
   checks++;
@@ -542,7 +568,7 @@ for (const d of SHOP_DOORS) {
   const used = new Set(pieces.filter((w) => w.source !== "column" && w.source !== "partition" && w.source !== "waste chute" && w.source !== "lift shaft").map((w) => w.index));
   checks++;
   if (used.size !== geom.walls.length) fail(`${geom.walls.length - used.size} DWG walls are not built`);
-  const srcScene = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../src/scene.ts"), "utf8");
+  const srcScene = sceneSource();
   checks++;
   if (!srcScene.includes("for (const w of wallPieces())") || !srcScene.includes('put("stucco", prism(w.ring, w.y0, w.y1))')) fail("scene.ts does not build the walls from the DWG registry");
   checks++;
@@ -716,10 +742,10 @@ console.log(`SKP pilares fachada parque (DWG → SKP): ${skpPierDeltas.join("; "
       }
     }
     if (leaks) fail(`frente: ${leaks} visuales desde el andén llegan bajo la rampa (hueco al sótano)`);
-    const src = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../src/scene.ts"), "utf8");
+    const src = sceneSource();
     checks++;
     if (!/RAMP_FILL_BOTTOM = -0\.62/.test(src) || !/put\("concrete", box\(RAMP\.x0 - 0\.02, RAMP_FILL_BOTTOM/.test(src)) fail("frente: falta el relleno macizo bajo la rampa");
-    const psrc = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../src/parkingScene.ts"), "utf8");
+    const psrc = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../src/scene/sotanos/parkingScene.ts"), "utf8");
     checks++;
     if (!/front\.bottom - SLAB_T/.test(psrc)) fail("frente: falta el descolgado de la losa de S1 bajo la rampa del ingreso");
     checks++;
@@ -760,7 +786,7 @@ console.log(`SKP pilares fachada parque (DWG → SKP): ${skpPierDeltas.join("; "
   checks++;
   if (RAMP_MATERIAL !== FLOOR_MATERIAL) fail("frente: la rampa no usa el material del piso interior");
   {
-    const sceneSrc = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../src/scene.ts"), "utf8");
+    const sceneSrc = sceneSource();
     checks++;
     if (!/put\(RAMP_MATERIAL,/.test(sceneSrc) || !/put\(FLOOR_MATERIAL, holedPlate\(SLAB_RING/.test(sceneSrc)) fail("frente: scene.ts no construye la rampa/piso con RAMP_MATERIAL/FLOOR_MATERIAL");
     checks++;
@@ -841,8 +867,10 @@ console.log(`SKP pilares fachada parque (DWG → SKP): ${skpPierDeltas.join("; "
   nearR(sideStairZ(sideStair.xFoot - 0.3, D - 0.5) ?? 99, sideStair.footZ, 1e-9, "posterior: el pie es descanso, no escalón");
   checks++;
   if (sideStairZ(sideStair.xTop + 1, D + 0.5) !== null) fail("posterior: la escalera sale al andén/calle (debe ir detrás del paramento)");
-  const scn = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../src/scene.ts"), "utf8");
-  const stairSrc = scn.slice(scn.indexOf("function buildStair("), scn.indexOf("\nfunction ", scn.indexOf("function buildStair(") + 10));
+  const scn = sceneSource();
+  const stairAt = scn.indexOf("function buildStair(");
+  const stairEnd = Math.min(...["\nfunction ", "\nexport "].map((k) => scn.indexOf(k, stairAt + 10)).filter((i) => i > 0));
+  const stairSrc = scn.slice(stairAt, stairEnd);
   checks++;
   if (/"lamp"/.test(stairSrc)) fail("posterior: la escalera no lleva baranda metálica (video-t40)");
   // walk: street → foot landing → up the flight → terrace → along the terrace (−x)
@@ -880,7 +908,7 @@ console.log(`SKP pilares fachada parque (DWG → SKP): ${skpPierDeltas.join("; "
   checks++;
   if (side.y < D) fail("posterior: se entra a la escalera por el costado desde la calle");
   // no shutters, no perpendicular stair
-  const src = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../src/scene.ts"), "utf8");
+  const src = sceneSource();
   checks++;
   if (/put\("shutter"/.test(src) || /landY1 \+ STAIR_STEPS/.test(src)) fail("posterior: quedaron cortinas o la escalera perpendicular");
   const gr = rearGrades().map((v) => (v * 100).toFixed(1));
@@ -1033,14 +1061,19 @@ console.log(`SKP pilares fachada parque (DWG → SKP): ${skpPierDeltas.join("; "
     if (maxKink > Math.abs(r.grade) * 0.05 / r.lc + 1e-6) fail(`${l.id}: quiebre en el perfil de la rampa (${(maxKink * 100).toFixed(1)} % en 5 cm)`);
     checks++;
     if (Math.abs(parkRampZ(l, r.x0 + 0.1, r.y0)! - l.z) > 1e-9 || Math.abs(parkRampZ(l, r.x0 + 0.1, r.y1)! - r.zFace) > 1e-9 || Math.abs(r.zFace - streetZ((r.gx0 + r.gx1) / 2)) > 1e-3) fail(`${l.id}: la rampa no empalma piso ${l.z} → calle en el eje ${r.zFace.toFixed(3)}`);
-    // the gate line is flat and level: the closed gate bottom bar sits on it, straight
-    const gz = r.gateY > PD ? r.zFace : l.z;
-    for (const dy of [-0.15, 0, 0.15]) {
+    // the gate line is level side to side, so the bottom bar is straight. S1/S2 have a 0.30 m
+    // landing at the floor through the gate. S3 uses the whole 4.50 m as slope (t53), and the
+    // gate sits on that run: the bar follows the ramp height at gateY (no cross slope).
+    const onSlope = r.dir === "baja";
+    const midX = (r.gateX0 + r.gateX1) / 2;
+    const gz = r.gateY > PD ? r.zFace : onSlope ? parkRampZ(l, midX, r.gateY) : l.z;
+    const dys = onSlope ? [0] : [-0.15, 0, 0.15];
+    for (const dy of dys) {
       const yy = Math.min(r.y1, r.gateY + dy);
-      for (const x of [r.gateX0 + 0.01, (r.gateX0 + r.gateX1) / 2, r.gateX1 - 0.01]) {
+      for (const x of [r.gateX0 + 0.01, midX, r.gateX1 - 0.01]) {
         checks++;
         const zz = r.gateY > PD ? rearGround(x, r.gateY) : parkRampZ(l, Math.min(r.x1 - 0.01, Math.max(r.x0 + 0.01, x)), yy);
-        if (zz === null || Math.abs(zz - gz) > 1e-9) fail(`${l.id}: el piso no está a nivel en la línea del portón (x ${x.toFixed(2)}, y ${yy.toFixed(2)}: ${zz})`);
+        if (zz === null || gz === null || Math.abs(zz - gz) > 1e-9) fail(`${l.id}: el piso no está a nivel en la línea del portón (x ${x.toFixed(2)}, y ${yy.toFixed(2)}: ${zz})`);
       }
     }
     // vado: level against the wall across the opening, at the asphalt on the curb line, at the
@@ -1197,9 +1230,8 @@ console.log(`SKP pilares fachada parque (DWG → SKP): ${skpPierDeltas.join("; "
       return px >= Math.min(...xs) - 0.02 && px <= Math.max(...xs) + 0.02 && r.gateY >= Math.min(...ys) && r.gateY <= Math.max(...ys);
     });
     checks++;
-    // S3 (t53): the gate runs in the street wall, between the jambs of the opening
-    const inJambs = r.gateY > PD && r.gateY < PD + 0.22 && Math.abs(r.gateX0 - r.gx0) < 1e-9 && Math.abs(r.gateX1 - r.gx1) < 1e-9;
-    if (!inJambs && (!inWall(r.gateX0 - 0.05) || !inWall(r.gateX1 + 0.05))) fail(`portón ${l.id}: no queda entre muros (${r.gateX0.toFixed(3)}–${r.gateX1.toFixed(3)} en y ${r.gateY.toFixed(3)})`);
+    // Every gate, S3 included, sits wall to wall at the start of the ramp corridor (S1/S2 style).
+    if (!inWall(r.gateX0 - 0.05) || !inWall(r.gateX1 + 0.05)) fail(`portón ${l.id}: no queda entre muros (${r.gateX0.toFixed(3)}–${r.gateX1.toFixed(3)} en y ${r.gateY.toFixed(3)})`);
     lines.push(`portón ${l.id}: enrollable de acero ${(r.gateX1 - r.gateX0).toFixed(2)} m de muro a muro en y ${r.gateY.toFixed(3)}, abierto al cargar, E en ${GATE_SECONDS} s, cerrado bloquea`);
   }
   for (const d of PARKING_DOORS) {
@@ -1225,11 +1257,11 @@ console.log(`SKP pilares fachada parque (DWG → SKP): ${skpPierDeltas.join("; "
     if (pickDoor(d.center[0] - 1.0, d.center[1], null, () => true, PARKING_DOORS.filter((q) => q.id.startsWith(l.id))) !== d.id) fail(`E no encuentra la puerta ${d.id} a 1 m`);
   }
   // scene: the openings lead into the levels (no dark void boxes), basements built and routed
-  const scnS = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../src/scene.ts"), "utf8");
+  const scnS = sceneSource();
   {
     // (t46) plain rectangular street openings (Andrea): no housing / posts / bar / hazard strip at
     // the DWG door line, no protruding lintel, head and sill pieces not overlapping the sides
-    const pksS = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../src/parkingScene.ts"), "utf8");
+    const pksS = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../src/scene/sotanos/parkingScene.ts"), "utf8");
     checks++;
     if (/door:parkHousing|door:hazard/.test(pksS) || /put\("concrete", box\(g\.x0 - 0\.12/.test(scnS) || /wallPiece\(g\.x0 - 0\.08/.test(scnS))
       fail("posterior: siguen cajas/dinteles sobre los vanos vehiculares (deben ser vanos limpios)");
@@ -1248,7 +1280,7 @@ console.log(`SKP pilares fachada parque (DWG → SKP): ${skpPierDeltas.join("; "
     }
     // (t48) depth: near plane 0.10, coplanar materials in fixed polygonOffset layers (main.ts),
     // zscan hook + scripts/zscan.mjs (headless: 0 visible coplanar overlaps)
-    const mainS = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../src/main.ts"), "utf8");
+    const mainS = appSource();
     checks++;
     if (!/PerspectiveCamera\(48, window\.innerWidth \/ window\.innerHeight, 0\.1, 400\)/.test(mainS) || !/const Z_LAYERS/.test(mainS) || !/zscan: \(minArea/.test(mainS))
       fail("z-fighting: falta el plano cercano 0.10, las capas de profundidad o el escaneo zscan");
@@ -1266,7 +1298,7 @@ console.log(`SKP pilares fachada parque (DWG → SKP): ${skpPierDeltas.join("; "
 // ------------------------------------------------------------------ escaleras y ascensores (src/vertical.ts)
 {
   const lines: string[] = [];
-  const cols = Object.fromEntries(LEVELS.map((l) => [l.id, makeCollider(levelCollision(l))])) as Record<"S1" | "S2" | "S3", ReturnType<typeof makeCollider>>;
+  const cols = Object.fromEntries([...LEVELS.map((l) => [l.id, makeCollider(levelCollision(l))]), ...TOWER_IDS.map((id) => [id, makeCollider(towerCollision(id))])]) as Record<Exclude<FloorId, "N1">, ReturnType<typeof makeCollider>>;
   for (const c of Object.values(cols)) c.setOpen(GATES_OPEN);
   const open = new Set<string>();
   const lifts = LIFT_CARS.map((c) => new LiftSim(c, "N1"));
@@ -1274,8 +1306,8 @@ console.log(`SKP pilares fachada parque (DWG → SKP): ${skpPierDeltas.join("; "
     n1: collider,
     levels: cols,
     n1Ground: (x, y) => (y > PD ? streetZ(Math.min(PW, Math.max(0, x))) : 0),
-    levelGround: (l, x, y) => levelGround(LEVELS.find((q) => q.id === l)!, x, y),
-    nextLevel: (l, x, y, h) => nextWalkLevel(l, x, y, h < -0.3),
+    levelGround: (l, x, y) => (isTower(l) ? FLOOR_Z[l] : levelGround(LEVELS.find((q) => q.id === l)!, x, y)),
+    nextLevel: (l, x, y, h) => (isTower(l) ? l : nextWalkLevel(l, x, y, h < -0.3)),
     doorOpen: (id) => open.has(id),
     lifts,
   };
@@ -1359,12 +1391,38 @@ console.log(`SKP pilares fachada parque (DWG → SKP): ${skpPierDeltas.join("; "
     const maxJump = Math.max(...track);
     checks++;
     if (maxJump > RISER + 1e-9) fail(`${c.name}: salto de ${maxJump.toFixed(3)} m al caminar`);
-    // floors 2–7 are out of scope: the flight up from N1 is closed
-    goTo(st, c.n7, yA, track);
+    // the tower: N1 → piso 7 on foot (16 risers per storey), out onto the corridor of P7 and back down
+    const upTrack: number[] = [];
+    const xlT = c.n0 - 0.4; // on the door-side landing of N1 -> Piso 2 (0.80 deep) too
+    ok = goTo(st, xlT, yA, upTrack);
+    // N1 -> Piso 2 is two U turns (sección BB': 4 flights), each tower storey one
+    for (let k = 0; k < TOWER_IDS.length + 1 && ok; k++) ok = goTo(st, xr, yA, upTrack) && goTo(st, xr, yB, upTrack) && goTo(st, xlT, yB, upTrack) && goTo(st, xlT, yA, upTrack);
     checks++;
-    if (st.x > c.n0 + 0.01 || st.h !== 0) fail(`${c.name}: se sube hacia el piso 2 desde N1`);
-    // each door, closed, keeps the walker out of the well
-    for (const f of FLOORS) {
+    if (!ok || st.level !== "P7" || Math.abs(st.h - FLOOR_Z.P7) > 1e-9) fail(`${c.name}: no sube de N1 al piso 7 (${st.level} ${st.h.toFixed(2)})`);
+    ok = goTo(st, c.x0 - 0.9, (c.gapT[0] + c.gapT[1]) / 2, upTrack);
+    checks++;
+    if (!ok || st.level !== "P7" || Math.abs(st.h - FLOOR_Z.P7) > 1e-9) fail(`${c.name}: no sale al corredor del piso 7 (${st.x.toFixed(2)}, ${st.level} ${st.h.toFixed(2)})`);
+    ok = goTo(st, xlT, yA, upTrack);
+    goTo(st, xlT, yB, upTrack); // the chain at the top: no flight above piso 7
+    checks++;
+    if (st.h !== FLOOR_Z.P7) fail(`${c.name}: se sube por encima del piso 7`);
+    ok = goTo(st, xlT, yA, upTrack);
+    for (let k = 0; k < TOWER_IDS.length + 1 && ok; k++) ok = goTo(st, xlT, yB, upTrack) && goTo(st, xr, yB, upTrack) && goTo(st, xr, yA, upTrack) && goTo(st, xlT, yA, upTrack);
+    checks++;
+    if (!ok || st.level !== "N1" || Math.abs(st.h) > 1e-9) fail(`${c.name}: no baja del piso 7 a N1 (${st.level} ${st.h.toFixed(2)})`);
+    const upJump = Math.max(...upTrack);
+    checks++;
+    if (upJump > Math.max(riserOf(0), riserOf(FLOOR_Z.P2)) + 1e-9) fail(`${c.name}: salto de ${upJump.toFixed(3)} m en la torre`);
+    // N1 -> Piso 2: 23 risers between 0.17 and 0.18 (sección BB', arquitecta 4-dic-2026)
+    {
+      const ks = new Set<number>();
+      for (let x = c.n0 - 0.55; x < c.x1 - 0.02; x += 0.05)
+        for (const y of [(c.y0 + c.yd) / 2, (c.yd + c.y1) / 2]) for (const sv of stairSurfaces(c, x, y)) if (sv > 1e-6 && sv < FLOOR_Z.P2 + 1e-6) ks.add(Math.round(sv / riserOf(0)));
+      checks++;
+      if (ks.size !== 23 || riserOf(0) < 0.17 || riserOf(0) > 0.185) fail(`${c.name}: N1 → piso 2 con ${ks.size} contrahuellas de ${riserOf(0).toFixed(4)} (sección: 23 de ≈ 0,18)`);
+    }
+    // each door, closed, keeps the walker out of the well (tower floors: open vano, no leaf in the DWG)
+    for (const f of FLOORS.filter((q) => !isTower(q.id))) {
       open.clear();
       setDoors();
       const gap = f.id === "N1" ? c.gapN1 : c.gapB;
@@ -1373,14 +1431,14 @@ console.log(`SKP pilares fachada parque (DWG → SKP): ${skpPierDeltas.join("; "
       checks++;
       if (s2.x > c.x0 - 0.1) fail(`${c.name}: la puerta cerrada de ${f.id} no bloquea`);
     }
-    lines.push(`${c.name} (${c.kind === "emergency" ? "a la entrada de los baños" : "junto a los ascensores"}): plazoleta → S1 → S2 → S3 y regreso a pie, 3 × 16 contrahuellas de ${RISER.toFixed(4)} m, huella ${((c.n7 - c.n0) / 7).toFixed(3)} m, salto máx ${maxJump.toFixed(4)} m; puertas cerradas bloquean; subida al piso 2 cerrada`);
+    lines.push(`${c.name} (${c.kind === "emergency" ? "a la entrada de los baños" : "junto a los ascensores"}): plazoleta → S1 → S2 → S3 y regreso a pie, 3 × 16 contrahuellas de ${RISER.toFixed(4)} m, huella ${((c.n7 - c.n0) / 7).toFixed(3)} m, salto máx ${maxJump.toFixed(4)} m; puertas cerradas bloquean; N1 → piso 7 y regreso (N1→P2 23 × ${riserOf(0).toFixed(4)} en 4 tramos 6+6+7+4 con 3 descansos, sección BB'; pisos 16 × ${riserOf(FLOOR_Z.P2).toFixed(4)} m), sale al corredor del P7, cadena arriba`);
     open.clear();
     setDoors();
   }
   checks++;
   if (coreAt(13, 29) === null || levelOfHeight(-4.5) !== "S1" || levelOfHeight(-1.5) !== "N1") fail("núcleos / niveles por altura");
   // lifts: every stop exact, smooth (≤ speed, ≤ accel), doors open on arrival
-  for (const target of ["S3", "S1", "S2", "N1", "S3"] as FloorId[]) {
+  for (const target of ["S3", "S1", "S2", "N1", "P7", "P3", "S3"] as FloorId[]) {
     const L = new LiftSim(LIFT_CARS[0], "N1");
     if (target === "N1") L.z = FLOOR_Z.S3;
     L.press(target);
@@ -1446,17 +1504,17 @@ console.log(`SKP pilares fachada parque (DWG → SKP): ${skpPierDeltas.join("; "
     goTo(st, c.cx, 29.0, []);
     checks++;
     if (st.y < 30.279) fail("ascensor: con la cabina cerrada se entra al foso en S3");
-    lines.push(`ascensores ${LIFT_CARS.map((q) => q.id).join(" y ")}: paradas ${FLOORS.map((f) => f.label).join(" · ")} (pisos 2–7 desactivados), ${LIFT_SPEED} m/s, ${LIFT_ACCEL} m/s², puertas 2 × 0,46 m; viaje N1 → S3 con el caminante adentro; puertas de piso cerradas bloquean el foso en los 4 niveles`);
+    lines.push(`ascensores ${LIFT_CARS.map((q) => q.id).join(" y ")}: paradas ${FLOORS.map((f) => f.label).join(" · ")} , ${LIFT_SPEED} m/s, ${LIFT_ACCEL} m/s², puertas 2 × 0,46 m; viaje N1 → S3 con el caminante adentro; puertas de piso cerradas bloquean el foso en los ${FLOORS.length} niveles`);
   }
   // scene: N1 plate open over the wells and shafts; S3 floor under the stairs; no static landing leaves
-  const scn = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../src/scene.ts"), "utf8");
-  const pks = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../src/parkingScene.ts"), "utf8");
+  const scn = sceneSource();
+  const pks = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../src/scene/sotanos/parkingScene.ts"), "utf8");
   // ---------------------------------------------------------------- t45 (owner review, 3-dic-2026)
   {
-    const rearSrc = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../src/liftScene.ts"), "utf8");
+    const rearSrc = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../src/scene/circulacion/liftScene.ts"), "utf8");
     // 1. open well: no wall between the flights, no paving/plate over the wells, headroom
     checks++;
-    if (/stair:parkWall", box\(c\.n0/.test(pks) || /put\("stucco", box\(n\[0\], -0\.25, s\.divider/.test(scn) || !/stairEye\(put, box, c, z/.test(pks) || !/stairEye\(put, box, core, 0/.test(scn))
+    if (/stair:parkWall", box\(c\.n0/.test(pks) || /put\("stucco", box\(n\[0\], -0\.25, s\.divider/.test(scn) || !/stairEye\(put, box, c, z/.test(pks) || !/n1ToP2\(put, core/.test(scn))
       fail("escaleras: muro divisorio entre tramos (debe ser ojo abierto con baranda)");
     checks++;
     if (!/STAIR_CORES\.map\(\(c\) => \(c\.id === "core" \? \[c\.n0, c\.y0 - 0\.03, c\.x1 \+ 0\.03, c\.y1 \+ 0\.03\] : \[c\.n0, c\.y0, c\.x1, c\.y1\]\)\)/.test(scn) || !/rectMinusHoles\(\[x0, y0, x1, y1\], N1_FLOOR_HOLES\)/.test(scn) || /put\("stone", box\(-0\.02, -0\.06, -0\.02, ENTRY\.x0/.test(scn))
@@ -1465,17 +1523,25 @@ console.log(`SKP pilares fachada parque (DWG → SKP): ${skpPierDeltas.join("; "
     if (!/holes: Rect4\[\] = l\.id === "S3" \? \[CORE\.lifts\] : \[CORE\.stair, CORE\.lifts, CORE\.east\]/.test(pks) || !/slab\(ring, \[grow\(CORE\.stair, 0\.03\), CORE\.lifts, grow\(CORE\.east, 0\.01\)\]/.test(pks))
       fail("escaleras: losas de S1/S2 o cielo de S1 sin el vano de las escaleras");
     let minHead = Infinity;
+    let minHeadN1P2 = Infinity;
     for (const c of STAIR_CORES) {
       for (let x = c.n0 + 0.05; x < c.x1; x += 0.1)
         for (const y of [(c.y0 + c.yd) / 2, (c.yd + c.y1) / 2]) {
           const ss = stairSurfaces(c, x, y).sort((a, b) => a - b);
-          const all = [...ss, ss[ss.length - 1] + 3]; // the N1 -> N2 flight over the top storey
-          for (let i = 0; i + 1 < all.length; i++) minHead = Math.min(minHead, all[i + 1] - 0.25 - all[i]);
+          const all = [...ss, ss[ss.length - 1] + 3.3]; // the roof flight over the top storey
+          for (let i = 0; i + 1 < all.length; i++) {
+            const hd = all[i + 1] - 0.25 - all[i];
+            // N1 -> Piso 2 (sección BB'): reported apart (doubt for the architect)
+            if (all[i] > 1e-6 && all[i] < FLOOR_Z.P2 - 1e-6) minHeadN1P2 = Math.min(minHeadN1P2, hd);
+            else minHead = Math.min(minHead, hd);
+          }
         }
     }
     checks++;
     if (minHead < 2.0) fail(`escaleras: altura libre ${minHead.toFixed(2)} m sobre un tramo`);
-    lines.push(`ojo de escalera abierto (sin muro divisorio, baranda a ambos lados), losas y piso N1 abiertos sobre los dos pozos, altura libre mínima ${minHead.toFixed(2)} m sobre huellas y descansos`);
+    checks++;
+    if (minHeadN1P2 < 1.6) fail(`escaleras N1 → piso 2: altura libre ${minHeadN1P2.toFixed(2)} m`);
+    lines.push(`ojo de escalera abierto (sin muro divisorio, baranda a ambos lados), losas y piso N1 abiertos sobre los dos pozos, altura libre mínima ${minHead.toFixed(2)} m sobre huellas y descansos; N1 → piso 2 según la sección BB': ${minHeadN1P2.toFixed(2)} m (duda para la arquitecta, docs/torre.md)`);
     // 3. signs never in a door path: level plates on the wall beside / over the door, flat
     for (const c of STAIR_CORES)
       for (const lvl of ["S1", "S2", "S3"] as const) {
@@ -1619,7 +1685,187 @@ console.log(`SKP pilares fachada parque (DWG → SKP): ${skpPierDeltas.join("; "
   if (!/N1_FLOOR_HOLES/.test(scn) || /put\("stainless", box\(cx - 0\.48/.test(scn) || /lifts:stainlessP/.test(pks)) fail("escena: losa N1 sin vanos de escaleras/ascensores o puertas de piso estáticas");
   checks++;
   if (!/l\.id === "S3" \? \[CORE\.lifts\]/.test(pks)) fail("escena: S3 sin piso bajo las escaleras");
+  // ------------------------------------------------------------------ torre: pisos 2–7 y cubierta (src/torre.ts, DWG N2–N7, CUB)
+  {
+    const lines: string[] = [];
+    const area = (r: number[][]) => Math.abs(r.reduce((a, p, i) => a + p[0] * r[(i + 1) % r.length][1] - r[(i + 1) % r.length][0] * p[1], 0) / 2);
+    // levels from FC_COTAS: N+4.20, then 3.30 storeys, roof N+24.00
+    TOWER_IDS.forEach((id, i) => {
+      checks++;
+      if (Math.abs(FLOOR_Z[id] - (4.2 + 3.3 * i)) > 1e-9) fail(`torre: ${id} en ${FLOOR_Z[id]} (corte: ${4.2 + 3.3 * i})`);
+    });
+    checks++;
+    if (ROOF_Z !== 24 || TOWER_SLAB !== 0.32) fail(`torre: cubierta ${ROOF_Z} / losa ${TOWER_SLAB}`);
+    const holes = slabHoles();
+    for (const id of TOWER_IDS) {
+      const p = towerPlan(id);
+      const apts = apartments(id);
+      checks++;
+      if (apts.length !== 10) fail(`torre ${id}: ${apts.length} apartamentos (planta: 10)`);
+      checks++;
+      if (new Set(apts.map((a) => a.id)).size !== apts.length || apts.some((a) => a.id[0] !== id[1])) fail(`torre ${id}: numeración ${apts.map((a) => a.id).join(",")}`);
+      let worst = 0;
+      for (const a of apts) if (a.sheetArea) worst = Math.max(worst, Math.abs(a.area - a.sheetArea) / a.sheetArea);
+      checks++;
+      if (worst > 0.06) fail(`torre ${id}: área de apartamento difiere ${(worst * 100).toFixed(1)} % de la lámina`);
+      checks++;
+      if (!p.slab || p.walls.length < 100 || p.doors.length < 60) fail(`torre ${id}: losa ${!!p.slab}, muros ${p.walls.length}, puertas ${p.doors.length}`);
+      const slabA = p.slab ? area(p.slab) : 0;
+      // the void, the wells and the shafts are inside the slab; the lobby is corridor (not an apartment)
+      for (const h of holes) {
+        checks++;
+        if (p.slab && ![[h.x0, h.y0], [h.x1, h.y1]].every(([x, y]) => pointInRing(x - Math.sign(x - (h.x0 + h.x1) / 2) * 0.05, y - Math.sign(y - (h.y0 + h.y1) / 2) * 0.05, p.slab as number[][]))) fail(`torre ${id}: vano de losa ${JSON.stringify(h)} fuera de la planta`);
+      }
+      checks++;
+      if (apartmentAt(id, TOWER_LOBBY.x, TOWER_LOBBY.y)) fail(`torre ${id}: el vestíbulo cae dentro de un apartamento`);
+      const col = cols[id];
+      const pz = FLOOR_Z[id];
+      const q = col.pushOut(TOWER_LOBBY.x, TOWER_LOBBY.y, pz);
+      checks++;
+      if (Math.hypot(q.x - TOWER_LOBBY.x, q.y - TOWER_LOBBY.y) > 1e-6) fail(`torre ${id}: el vestíbulo choca con un muro`);
+      // walk from the lobby toward the void: the parapet stops the walker before the edge
+      const st: WalkerState = { x: TOWER_LOBBY.x, y: TOWER_LOBBY.y, h: pz, level: id };
+      goTo(st, (TOWER_VOID.x0 + TOWER_VOID.x1) / 2, (TOWER_VOID.y0 + TOWER_VOID.y1) / 2, []);
+      checks++;
+      if (st.y < TOWER_VOID.y1 || st.h !== pz || st.level !== id) fail(`torre ${id}: se cae al vacío (${st.x.toFixed(2)}, ${st.y.toFixed(2)}, ${st.h})`);
+      // every door gap is passable (rect inside the wall, hinge → closed leaf)
+      const gaps = p.doors.filter((d) => d.gap).length;
+      checks++;
+      if (gaps < p.doors.length - 2) fail(`torre ${id}: ${p.doors.length - gaps} puertas sin vano`);
+      // hito 2: every apartment reachable on foot from the lobby (doors open, furniture and windows
+    // block): flood fill on a 0.25 m grid of free walker positions
+    {
+      const S = 0.25;
+      const nx = Math.ceil(PW / S) + 1;
+      const ny = Math.ceil(PD / S) + 1;
+      const free = (i: number, j: number) => {
+        const x = i * S;
+        const y = j * S;
+        const q = col.pushOut(x, y, pz);
+        return Math.hypot(q.x - x, q.y - y) < 1e-4;
+      };
+      const seen = new Uint8Array(nx * ny);
+      let i0 = Math.round(TOWER_LOBBY.x / S);
+      let j0 = Math.round(TOWER_LOBBY.y / S);
+      search: for (let rr = 0; rr < 4; rr++)
+        for (let di = -rr; di <= rr; di++)
+          for (let dj = -rr; dj <= rr; dj++)
+            if (free(i0 + di, j0 + dj)) {
+              i0 += di;
+              j0 += dj;
+              break search;
+            }
+      const stack = [[i0, j0]];
+      seen[j0 * nx + i0] = 1;
+      const reached = new Set<string>();
+      let inVoid = 0;
+      while (stack.length) {
+        const [i, j] = stack.pop()!;
+        const x = i * S;
+        const y = j * S;
+        const a = apartmentAt(id, x, y);
+        if (a) reached.add(a.id);
+        if (x > TOWER_VOID.x0 && x < TOWER_VOID.x1 && y > TOWER_VOID.y0 && y < TOWER_VOID.y1) inVoid++;
+        for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const a2 = i + di;
+          const b2 = j + dj;
+          if (a2 < 0 || b2 < 0 || a2 >= nx || b2 >= ny || seen[b2 * nx + a2]) continue;
+          seen[b2 * nx + a2] = 1;
+          if (free(a2, b2)) stack.push([a2, b2]);
+        }
+      }
+      checks++;
+      if (reached.size !== apts.length || inVoid) fail(`torre ${id}: desde el vestíbulo se llega a ${reached.size}/${apts.length} apartamentos (${[...reached].sort().join(",")}), ${inVoid} puntos en el vacío`);
+    }
+    const furn = furnitureOf(id);
+    const nOf = (k: string) => furn.filter((f) => f.kind === k).length;
+    checks++;
+    if (nOf("wc") < 10 || nOf("bed") < 10 || nOf("counter") < 10 || nOf("closet") < 5 || (p.glazing ?? []).length < 25) fail(`torre ${id}: muebles WC ${nOf("wc")}, camas ${nOf("bed")}, mesones ${nOf("counter")}, closets ${nOf("closet")}, ventanas en vanos ${(p.glazing ?? []).length}`);
+    checks++;
+    if (p.openings.some((o) => o.kind === "open")) fail(`torre ${id}: quedan vanos abiertos sin ventana ni puerta`);
+    lines.push(`${id}: interiores: ${p.doors.filter((d) => d.gap).length} puertas con hoja y marco, ${(p.glazing ?? []).length} ventanas en vanos (patios, vacío, posterior), WC ${nOf("wc")}, lavamanos ${nOf("basin")}, duchas ${nOf("showerScreen")}, camas ${nOf("bed")}, sofás ${nOf("sofa")}, neveras ${nOf("fridge")}, estufas ${nOf("cooktop")}, mesones ${nOf("counter")}, muebles de baño ${nOf("vanity")}, closets ${nOf("closet")}, sillas ${nOf("chair")}; los 10 apartamentos se recorren a pie desde el vestíbulo`);
+    lines.push(`${id} ${fmtTower(pz)}: ${apts.length} apartamentos (${apts.map((a) => a.id).join(" ")}), losa ${slabA.toFixed(1)} m², ${p.walls.length} muros, ${p.windows.length} ventanas, ${p.doors.length} puertas, Δ área vs lámina ≤ ${(worst * 100).toFixed(1)} %; vestíbulo libre, baranda del vacío detiene al caminante`);
+    }
+    // lift stops: buttons 2–7 enabled
+    checks++;
+    if (!TOWER_IDS.every((id) => LIFT_BUTTONS.some((b) => b.floor === id))) fail("torre: botones 2–7 del ascensor desactivados");
+    // integration: scene, navigator, presets
+    const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+    const ui = readFileSync(join(root, "src/app/ui.ts"), "utf8");
+    const pre = readFileSync(join(root, "src/app/presets.ts"), "utf8");
+    const scnT = readFileSync(join(root, "src/scene/index.ts"), "utf8");
+    checks++;
+    if (!/buildTower\(put\)/.test(scnT) || !/TOWER_GROUPS/.test(scnT)) fail("torre: la escena no construye la torre");
+    checks++;
+    if (/future: true/.test(ui) || !/id: `P\$\{n\}`/.test(ui)) fail("torre: pisos 2–7 no habilitados en el navegador");
+    checks++;
+    if (!/id: `piso-\$\{id\}`/.test(pre) || !/towerCut: id/.test(pre)) fail("torre: faltan las vistas Piso 2–7");
+    // park front (Luisa 4-dic-2026): one balcony per window on Pisos 2-4, 1.00 m deep (plan),
+    // each covering its window; white stucco strip over N1 (AR_06 3.503-4.001), no brick band
+    {
+      const out: string[] = [];
+      for (const id of PARK_BALCONY_FLOORS) {
+        const ws = parkWindows(id);
+        const bs = parkBalconies(id);
+        checks++;
+        if (ws.length !== 3 || bs.length !== ws.length) fail(`torre: ${id} fachada parque: ${ws.length} ventanas / ${bs.length} balcones`);
+        ws.forEach((w, i) => {
+          const b = bs[i];
+          checks++;
+          if (!b || b.x0 > w.x0 + 0.01 || b.x1 < w.x1 - 0.01) fail(`torre: ${id} ventana ${i + 1} sin su balcón`);
+          checks++;
+          if (b && Math.abs(-b.y0 - 1.0) > 0.01) fail(`torre: ${id} balcón ${i + 1} fondo ${(-b.y0).toFixed(2)} ≠ 1.00`);
+        });
+        for (let i = 1; i < bs.length; i++) {
+          checks++;
+          if (bs[i].x0 - bs[i - 1].x1 < 0.5) fail(`torre: ${id} balcones ${i}/${i + 1} no separados`);
+        }
+        // walker on Piso 2 stops between balconies (no slab there)
+        if (id === "P2") {
+          const cg = towerCollision(id);
+          const gx = (bs[0].x1 + bs[1].x0) / 2;
+          checks++;
+          if (!cg.obstacles.some((r) => pointInRing(gx, -0.5, r))) fail("torre: P2 se puede caminar entre balcones");
+        }
+        out.push(`${id} ${bs.map((b) => `${b.x0.toFixed(2)}–${b.x1.toFixed(2)}`).join(" / ")}`);
+      }
+      const park = readFileSync(join(root, "src/scene/fachadas/parque.ts"), "utf8");
+      checks++;
+      if (/put\("brick", box\(X0, PARK\.band0/.test(park) || !/put\("stucco", box\(X0, PARK\.band0/.test(park)) fail("fachada parque: la franja sobre N1 debe ser revoque blanco");
+      lines.push(`fachada parque: un balcón de madera por ventana (1.00 m, plano N3/N4; P2 toma los del N3): ${out.join(" · ")}; franja blanca N+3.50–4.00 y cornisa terracota 4.00–4.20 (AR_06)`);
+    }
+    // milestone 3: tile cornice N+14.10, Piso 5 terrace parapet, N3 arches, pilasters, detail tier
+    {
+      const par = terraceParapet("P5");
+      checks++;
+      if (!par.length) fail("torre: P5 sin antepecho de terraza");
+      const front = par.find((q) => q.every((p) => p[1] < 0.2));
+      checks++;
+      if (!front || Math.abs(Math.max(...front.map((p) => p[0])) - Math.min(...front.map((p) => p[0]))) < 15) fail("torre: antepecho P5 no cubre el frente");
+      const cg = towerCollision("P5");
+      checks++;
+      if (!cg.obstacles.some((r) => pointInRing(17.7, 0.07, r))) fail("torre: el antepecho de la terraza P5 no detiene al caminante");
+      checks++;
+      if (Math.abs(floorZOf("P5") + TERRACE_PARAPET_H - 15.18) > 0.01) fail("torre: antepecho P5 ≠ N+15.18 (AR_06)");
+      const tf = readFileSync(join(root, "src/scene/fachadas/torreFachada.ts"), "utf8");
+      const bal = readFileSync(join(root, "src/scene/fachadas/balcones.ts"), "utf8");
+      const mainSrc = readFileSync(join(root, "src/main.ts"), "utf8");
+      checks++;
+      if (!/tileTop/.test(tf) || !/putD\("pot", g\)/.test(tf)) fail("torre: falta la cornisa de teja");
+      checks++;
+      if (!/id === "P3"\) archedWindow/.test(bal)) fail("torre: ventanas del P3 sin arco");
+      checks++;
+      if (!/DETAIL_MAX_TIER/.test(mainSrc) || !/!detail \|\| quality\.tier <= DETAIL_MAX_TIER/.test(mainSrc)) fail("torre: el detalle fino no depende del nivel de calidad");
+      lines.push(`fachada parque arriba: cornisa de teja N+14.10 (vuelo 0.45, 0.18 a cada lado), antepecho terraza P5 hasta N+${(floorZOf("P5") + TERRACE_PARAPET_H).toFixed(2)} (${par.length} tramos, retroceso y = ${TERRACE_Y}), ventanas del P3 en arco rebajado, 2 pilastras de ladrillo P5→cubierta; balaustres/tejas/materas/apliques fuera desde calidad "baja"`);
+    }
+    for (const s of lines) console.log(`torre: ${s}`);
+    console.log(`torre: cubierta N+${ROOF_Z.toFixed(2)}; escaleras y ascensores N1 → piso 7; vistas Ir a… Piso 2–7 con corte de los pisos de encima`);
+  }
   for (const s of lines) console.log(`vertical: ${s}`);
+}
+
+function fmtTower(z: number) {
+  return `N+${z.toFixed(2)}`;
 }
 
 console.log(`plan audit: ${checks} checks, DWG walls ${audit.walls.length} (worst ${(wallWorst * 1000).toFixed(1)} mm), doors ${doors.length}, WCs ${fx.wc.length}, tables ${TABLES.length}, chairs ${CHAIRS.length}`);

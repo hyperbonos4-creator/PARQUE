@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#0c1016" />
-    <title>Edificio Parque · Nivel 1 y calles · Modelo 3D</title>
+    <title>Edificio Parque · PLANEX · Modelo 3D</title>
     <link rel="icon" href="data:," />
     <link rel="stylesheet" href="/src/style.css" />
   </head>
@@ -13,82 +13,155 @@
       id="view"
       role="img"
       tabindex="0"
-      aria-label="Modelo 3D del Edificio Parque en Cocorná: Nivel 1 (locales 101 a 118, plazoleta y núcleo), fachada al parque y calle posterior con las puertas de los sótanos."
+      aria-label="Modelo 3D del Edificio Parque en Cocorná: Nivel 1 (locales 101 a 118, plazoleta y núcleo), fachada al parque, calle posterior y sótanos S1 a S3 con parqueaderos, rampas, escaleras y ascensores."
     ></canvas>
     <div id="tags" aria-hidden="true"></div>
+    <div id="fade" aria-hidden="true"></div>
 
-    <header class="glass">
+    <!-- Marca compacta + modo activo -->
+    <header id="brand" class="glass">
       <div class="logo" aria-hidden="true">P</div>
-      <div>
-        <div class="kicker">PLANEX · Cocorná, Antioquia</div>
-        <h1>Edificio Parque — Modelo 3D</h1>
-        <div class="sub">Fase 1 · Nivel 1 (N+0.00 a N+4.20) y calles</div>
+      <div class="bt">
+        <div class="kicker">PLANEX · Edificio Parque<span class="kl"> · Cocorná, Antioquia</span></div>
+        <div id="modeChip" class="mode-chip" aria-live="polite"><i></i><span>Visualizar</span></div>
       </div>
     </header>
 
-    <button type="button" id="menuBtn" class="btn" aria-expanded="false" aria-controls="side">☰ Controles</button>
+    <!-- Indicador de nivel -->
+    <div id="levelBadge" class="glass" aria-live="polite">Nivel 1 · N +0.00</div>
 
+    <!-- Riel de iconos (panel recogido) -->
+    <nav id="rail" class="glass" aria-label="Herramientas">
+      <button type="button" id="railMenu" class="ri" data-tip="Panel" aria-controls="side" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+      <span class="rsep"></span>
+      <button type="button" class="ri" data-open="secViews" data-tip="Vistas"><svg viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
+      <button type="button" class="ri" data-open="secLevels" data-tip="Plantas y niveles"><svg viewBox="0 0 24 24"><path d="M12 3 2 8l10 5 10-5-10-5z"/><path d="m2 13 10 5 10-5"/><path d="m2 17.5 10 5 10-5"/></svg></button>
+      <button type="button" class="ri" data-open="secCirc" data-tip="Escaleras y ascensores"><svg viewBox="0 0 24 24"><path d="M3 20h5v-5h5v-5h5V5h3"/></svg></button>
+      <button type="button" class="ri" data-open="secPoi" data-tip="Ir a…"><svg viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-12a7 7 0 0 1 14 0c0 5.8-7 12-7 12z"/><circle cx="12" cy="9" r="2.5"/></svg></button>
+      <span class="rsep"></span>
+      <button type="button" class="ri" data-open="secLayers" data-tip="Capas y elementos"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg></button>
+      <button type="button" class="ri" data-open="secSettings" data-tip="Ajustes"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+      <span class="rsep"></span>
+      <button type="button" class="ri" id="railTour" data-tip="Recorrido guiado"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></button>
+      <button type="button" class="ri" id="railWalk" data-tip="Recorrer a pie (F)"><svg viewBox="0 0 24 24"><circle cx="13" cy="4" r="2"/><path d="m9 22 3-8 3 3v5M12 14l-1-5 4 1 3 3M11 9 7 11l-1 4"/></svg></button>
+    </nav>
+
+    <button type="button" id="menuBtn" class="glass" aria-expanded="false" aria-controls="side" aria-label="Abrir el panel"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+
+    <!-- Panel completo (bajo demanda) -->
     <aside id="side" class="glass" aria-label="Controles del visor">
-      <button type="button" id="walk" class="btn w fpb" aria-pressed="false">Recorrer a pie</button>
-      <h2>Vistas</h2>
-      <div id="presets" class="btns" role="group" aria-label="Vistas predefinidas"></div>
-      <h2>Sótanos</h2>
-      <div id="presetsSotanos" class="btns" role="group" aria-label="Sótanos: vista de cada nivel y recorrido desde la calle posterior"></div>
-      <h2>Modo</h2>
-      <div class="btns" role="group" aria-label="Modo de cámara">
-        <button type="button" id="orbit" class="btn on" aria-pressed="true">Órbita</button>
-        <button type="button" id="walk2" class="btn" aria-pressed="false">Recorrido</button>
+      <div class="sh">
+        <div class="kicker">PLANEX · Edificio Parque</div>
+        <button type="button" id="sideClose" class="x" aria-label="Recoger el panel">×</button>
       </div>
-      <h2>Capas</h2>
-      <label class="sw"><span>Etiquetas de locales</span><input id="tTags" type="checkbox" checked /></label>
-      <label class="sw"><span>Niveles y puertas S1–S3</span><input id="levels" type="checkbox" /></label>
-      <label class="sw"><span>Losa N+4.20</span><input id="tRoof" type="checkbox" checked /></label>
-      <label class="sw"><span>Sombras</span><input id="tShadows" type="checkbox" checked /></label>
-      <h2>Calidad</h2>
-      <select id="quality" aria-label="Calidad de render">
-        <option value="auto">Automática</option>
-        <option value="high">Alta</option>
-        <option value="fast">Rápida (equipos modestos)</option>
-      </select>
-      <p class="hint" id="hint">Arrastra para girar · rueda o pellizco para acercar · clic derecho o dos dedos para desplazar · teclas 1–7 cambian la vista.</p>
+      <div class="seg" role="group" aria-label="Experiencia">
+        <button type="button" id="orbit" class="on" aria-pressed="true">Visualizar<small>órbita · vistas</small></button>
+        <button type="button" id="walk" aria-pressed="false">Recorrer<small>a pie · 1,65 m</small></button>
+      </div>
+
+      <h2>Navegación</h2>
+      <details id="secViews" open>
+        <summary>Vistas predefinidas</summary>
+        <div id="presets" class="list" role="group" aria-label="Vistas predefinidas"></div>
+      </details>
+      <details id="secLevels">
+        <summary>Plantas y niveles</summary>
+        <div id="levelNav"></div>
+        <div id="presetsPlantas" class="list" role="group" aria-label="Plantas, cortes y sótanos"></div>
+      </details>
+      <details id="secCirc">
+        <summary>Escaleras y ascensores</summary>
+        <div id="presetsCirc" class="list" role="group" aria-label="Circulación vertical"></div>
+      </details>
+      <details id="secPoi">
+        <summary>Ir a…</summary>
+        <div id="poi"></div>
+      </details>
+      <button type="button" id="tourBtn" class="btn w tourb">Recorrido guiado</button>
+
+      <h2>Visualización</h2>
+      <details id="secLayers">
+        <summary>Capas y elementos</summary>
+        <label class="sw"><span>Etiquetas de locales</span><input id="tTags" type="checkbox" checked /></label>
+        <label class="sw"><span>Niveles y puertas S1–S3</span><input id="levels" type="checkbox" /></label>
+        <label class="sw"><span>Losa N+4.20</span><input id="tRoof" type="checkbox" checked /></label>
+        <label class="sw"><span>Sombras</span><input id="tShadows" type="checkbox" checked /></label>
+        <label class="sw"><span>Minimapa (recorrido)</span><input id="tMini" type="checkbox" checked /></label>
+        <label class="sw"><span>Leyenda de materiales</span><input id="tLegend" type="checkbox" /></label>
+        <label class="sw"><span>Inspector (clic en un elemento)</span><input id="tInspect" type="checkbox" checked /></label>
+      </details>
+      <details id="secSettings">
+        <summary>Ajustes</summary>
+        <label class="fld"><span>Calidad gráfica</span>
+          <select id="quality" aria-label="Calidad gráfica">
+            <option value="auto">Automática</option>
+            <option value="high">Alta</option>
+            <option value="fast">Rápida (equipos modestos)</option>
+          </select>
+        </label>
+        <label class="sw"><span>Mostrar fps (depuración)</span><input id="tFps" type="checkbox" /></label>
+      </details>
+      <p class="hint" id="hint">WASD · Moverse · Ratón · Mirar</p>
     </aside>
 
-    <aside id="panel" class="glass" aria-live="polite" aria-label="Ficha del local"></aside>
+    <!-- Controles flotantes -->
+    <div id="tools">
+      <button type="button" id="infoBtn" class="glass tb" aria-haspopup="dialog" aria-controls="approx" data-tip="Información del proyecto"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg></button>
+      <button type="button" id="fsBtn" class="glass tb" data-tip="Pantalla completa"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+    </div>
+
+    <aside id="panel" class="glass" aria-live="polite" aria-label="Ficha"></aside>
 
     <div id="caption" class="glass" role="status" aria-live="polite"></div>
 
     <button type="button" id="doorHint" class="glass" hidden></button>
 
+    <div id="tour" class="glass" hidden>
+      <div class="tt"><b id="tourStep">1/8</b><span id="tourTitle"></span></div>
+      <div class="tc">
+        <button type="button" id="tourPrev" aria-label="Anterior"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button>
+        <button type="button" id="tourPlay" aria-label="Pausa"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button>
+        <button type="button" id="tourNext" aria-label="Siguiente"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
+        <button type="button" id="tourEnd" aria-label="Terminar el recorrido guiado"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+      </div>
+      <i id="tourBar"></i>
+    </div>
+
     <div id="fp" hidden>
       <div id="fpTop" class="glass">
         <div class="loc"><b id="fpWhere">Recorrido</b><span id="fpSub">N+0.00</span></div>
-        <span class="fh">W A S D o flechas · arrastra para mirar · Shift corre · <b>E</b> abre/cierra puertas · <b>Esc</b> sale</span>
+        <span class="fh">WASD · Moverse · Ratón · Mirar · Shift corre · <b>E</b> puertas y ascensores · <b>Esc</b> suelta el ratón</span>
         <span class="fm">Joystick para caminar · arrastra para mirar · botón E = puertas</span>
-        <button type="button" id="fpExit" class="btn">Salir <kbd>Esc</kbd></button>
+        <button type="button" id="fpOut" class="btn">Volver al exterior</button>
+        <button type="button" id="fpExit" class="btn">Visualizar <kbd>Esc</kbd></button>
       </div>
-      <canvas id="mini" width="300" height="420" aria-label="Minimapa del Nivel 1 con su posición"></canvas>
+      <div id="lockHint" class="glass" hidden>Clic para mirar con el ratón · <b>Esc</b> lo suelta</div>
+      <canvas id="mini" width="300" height="420" aria-label="Minimapa con su posición y dirección"></canvas>
       <div id="joy" aria-hidden="true"><i></i></div>
       <button type="button" id="doorBtn" aria-label="Abrir o cerrar la puerta (E)">E</button>
       <div id="cross" aria-hidden="true"></div>
     </div>
 
-    <footer class="glass">
-      <div class="lg" aria-label="Leyenda">
-        <span><b style="background:#e8d3cc"></b>Estuco rosa palo</span>
-        <span><b style="background:#7b8887"></b>Vitrina (PS-ARQ-PUERTAS)</span>
-        <span><b style="background:#8f593d"></b>Ladrillo tolete</span>
-        <span><b style="background:#ffd27a;box-shadow:0 0 8px #ffb547"></b>Local</span>
-      </div>
-      <div class="disc">Modelo informativo basado en el DWG y las láminas AR_02 y AR_06 (26-06-26). No apto para construcción. Sótanos S1–S3 del DWG (parqueaderos y rampas); pisos 2 a 7 no se modelan en esta fase.</div>
-      <button type="button" id="infoBtn" class="btn" aria-haspopup="dialog" aria-controls="approx">≈ Qué es aproximado</button>
-    </footer>
+    <div id="legend" class="glass" hidden aria-label="Leyenda de materiales">
+      <span><b style="background:#e8d3cc"></b>Estuco rosa palo</span>
+      <span><b style="background:#7b8887"></b>Vitrina (PS-ARQ-PUERTAS)</span>
+      <span><b style="background:#8f593d"></b>Ladrillo tolete</span>
+      <span><b style="background:#ffd27a;box-shadow:0 0 8px #ffb547"></b>Local</span>
+    </div>
 
-    <div id="perf" class="glass" aria-hidden="true"><span id="fps">–</span> fps</div>
+    <div id="perf" class="glass" aria-hidden="true" hidden><span id="fps">–</span> fps <span id="tier"></span></div>
 
     <div id="approx" role="dialog" aria-modal="true" aria-labelledby="approxTitle" hidden>
       <div class="glass">
         <button type="button" class="x" id="approxClose" aria-label="Cerrar">×</button>
-        <h2 id="approxTitle">Qué viene del plano y qué es aproximado</h2>
+        <h2 id="approxTitle">Información del proyecto</h2>
+        <p class="lead"><b>Edificio Parque</b> · PLANEX · Cocorná, Antioquia. Modelo informativo basado en el DWG y las láminas AR_02 y AR_06 (26-06-26). <b>No apto para construcción.</b> Incluye el Nivel 1 (N+0.00 a N+4.20) con sus fachadas y la plazuela, las calles y los sótanos S1–S3 del DWG (parqueaderos, rampas, escaleras y ascensores). Los pisos 2 a 7 y la cubierta son la siguiente fase.</p>
+        <h3>Controles</h3>
+        <ul>
+          <li><b>Visualizar:</b> arrastra para girar · rueda o pellizco para acercar · clic derecho o dos dedos para desplazar · teclas 1–8 vistas · clic en un elemento para ver su ficha.</li>
+          <li><b>Recorrer:</b> WASD o flechas · clic para mirar con el ratón (Esc lo suelta; Esc otra vez vuelve a Visualizar) · Shift corre · E abre puertas y llama ascensores · M minimapa.</li>
+        </ul>
+        <h3>Qué viene del plano y qué es aproximado</h3>
         <h3>Del plano</h3>
         <ul>
           <li><b>Muros:</b> solo lo que dibuja el DWG, en revoque liso (sin zócalos ni muretes de ladrillo o laja en la plazuela): todas las capas de muro del DWG en la planta Nivel 1 (A-MUROS, MUROS, PS-ARQ-MUROS) más las vitrinas y tabiques de PS-ARQ-PUERTAS. Las dos paredes de la escalera salen de la lámina AR_02 vectorial.</li>
@@ -126,7 +199,7 @@
         </ul>
         <h3>No incluido</h3>
         <ul>
-          <li>Pisos 2 a 7, cubierta e interiores de los parqueaderos.</li>
+          <li>Pisos 2 a 7 y cubierta (siguiente fase). Los sótanos S1–S3 sí están: parqueaderos, rampas, portones, escaleras y ascensores.</li>
           <li>El SketchUp (.skp) que mostró PLANEX (2-dic-2026) no se ha entregado (solo capturas y video); este modelo sigue el DWG (21-oct) y los PDF 26-06-26 (20-oct).</li>
         </ul>
       </div>
