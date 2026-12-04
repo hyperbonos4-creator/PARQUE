@@ -72,7 +72,7 @@ export function buildLifts(world: THREE.Object3D, sims: LiftSim[]): LiftView {
       g.add(mesh);
       return mesh;
     };
-    add(box(c.x0, -0.1, c.y0, c.x1, 0.0, c.y1), floorMat);
+    add(box(c.x0, -0.096, c.y0, c.x1, 0.0, c.y1), floorMat); // (t48) underside 4 mm above the sill's: not coplanar
     add(box(c.x0, 0, c.y0, c.x1, CAR_H, c.y0 + 0.06), steel);
     add(box(c.x0 + 0.2, 0.95, c.y0 + 0.06, c.x1 - 0.2, 2.15, c.y0 + 0.065), mirror);
     add(box(c.x0, 0, c.y0, c.x0 + 0.06, CAR_H, c.y1), steel);

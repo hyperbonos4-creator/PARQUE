@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { DOORS, DOOR_BY_ID, DoorState, LEAF_TO_DOOR, SWING_SECONDS, pickDoor } from "../src/doors.ts";
+const GATES_OPEN = ["S1-gate", "S2-gate", "S3-gate"];
+import { DOORS, DOOR_BY_ID, DoorState, GATE_SECONDS, LEAF_TO_DOOR, SWING_SECONDS, pickDoor } from "../src/doors.ts";
 import { wallPieces } from "../src/walls.ts";
 import { barrierRings, makeCollider, pointInRing, type CollisionGeom } from "../src/collision.ts";
 import { ANDEN_Y, ENTRY, FACADE_X0, FACADE_X1, FRONT_BARRIERS, FRONT_SOLID_ZONE, P0, P1, RAMP, DOOR_SHIFT, DWG_DOOR_Y, FLOOR_MATERIAL, RAMP_MATERIAL, RAMP_MID_X, RAMP_SLOPE_LABELLED, RECESS_WALL_INTO, frontGround, rampCorners, rampSlopeAt, rampVertices, rampVisualZ, rampZ, recessWallBottom, SIDEWALK_RUN, STEPS, STEP_RISER, STREET_DROP, sidewalkSlope, sidewalkZ } from "../src/front.ts";
@@ -10,7 +11,7 @@ import { ARRIVAL, REAR_CLEARANCES, STAIR_SETBACK, REAR_END_X, REAR_FACE_Y, REAR_
 import { SHOP_DOORS, SHOP_DOOR_WIDTH, VITRINA_GLASS_BOTTOM, VITRINA_BOTTOM_RAIL, gappedFronts } from "../src/shopDoors.ts";
 import { CORE, D as PD, W as PW, FLOOR_TO_FLOOR, GATE_HEAD, LEVELS, MIN_HEADROOM, PARKING_DOORS, SLAB_T, STALL_COUNTS, levelBarriers, levelCollision, levelGround, lowHeadroom, minHeadroom, nextWalkLevel, rampZ as parkRampZ, type Rect4 } from "../src/parking.ts";
 import { CORE_STAIR_WALLS } from "../src/parking.ts";
-import { FLOORS, FLOOR_Z, LIFT_ACCEL, LIFT_CARS, LIFT_SPEED, LiftSim, RISER, STAIR_CORES, coreAt, groundOf, levelOfHeight, levelPlate, stairSurfaces, walkMove, type FloorId, type WalkerEnv, type WalkerState } from "../src/vertical.ts";
+import { FLOORS, FLOOR_Z, LIFT_ACCEL, LIFT_CARS, LIFT_SPEED, LiftSim, RISER, STAIR_CORES, coreAt, groundOf, levelOfHeight, levelPlate, stairSurfaces, walkFrame, walkMove, type FloorId, type WalkerEnv, type WalkerState } from "../src/vertical.ts";
 import { BENCHES, CHAIRS, COURT, DECK, FIELD, FOUNTAIN, INLAY, PASSAGE, PLANTERS, STAIRS, TABLES, TABLE_STYLES, UMBRELLAS, VOID, TECH_ROOM, TECH_RACKS, plazaObstacles, walkablePartitions } from "../src/plaza.ts";
 
 const geom = JSON.parse(
@@ -1020,6 +1021,8 @@ console.log(`SKP pilares fachada parque (DWG → SKP): ${skpPierDeltas.join("; "
   // walk: from the rear street through each opening, along its ramp, into the level and back
   const N1ground = (x: number, y: number) => (y >= PD - 0.02 ? streetZ(Math.min(PW, Math.max(0, x))) : 0);
   const cols = Object.fromEntries(LEVELS.map((l) => [l.id, makeCollider(levelCollision(l))]));
+  // the vehicle gates start open (doors.ts), as in the app
+  for (const c of Object.values(cols)) c.setOpen(GATES_OPEN);
   const walkSim = (x0: number, y0: number, dy: number, steps: number) => {
     let x = x0;
     let y = y0;
@@ -1101,14 +1104,48 @@ console.log(`SKP pilares fachada parque (DWG → SKP): ${skpPierDeltas.join("; "
     if (!levelBarriers(l).length) fail(`${l.id}: sin barreras`);
   }
   // basement doors: same system (E, 0.6 s), closed at load, block closed and pass open
-  const want: Record<string, number> = { "S1:fire": 2, "S1:tech": 2, "S2:fire": 2, "S3:fire": 2 };
+  const want: Record<string, number> = { "S1:fire": 2, "S1:tech": 2, "S2:fire": 2, "S3:fire": 2, "S1:gate": 1, "S2:gate": 1, "S3:gate": 1 };
   const got: Record<string, number> = {};
   for (const d of PARKING_DOORS) got[`${d.id.slice(0, 2)}:${d.kind}`] = (got[`${d.id.slice(0, 2)}:${d.kind}`] ?? 0) + 1;
   checks++;
   if (JSON.stringify(Object.entries(got).sort()) !== JSON.stringify(Object.entries(want).sort())) fail(`puertas de sótano ${JSON.stringify(got)}, esperadas ${JSON.stringify(want)}`);
   const stP = new DoorState(PARKING_DOORS);
   checks++;
-  if (stP.openIds().length) fail("una puerta de sótano no arranca cerrada");
+  if (stP.openIds().some((id) => !id.endsWith("-gate"))) fail("una puerta de sótano no arranca cerrada");
+  // (t47) vehicle gates: open at load, E closes in GATE_SECONDS, blocked until fully open again
+  checks++;
+  if (["S1-gate", "S2-gate", "S3-gate"].some((id) => !stP.isOpen(id))) fail("portón vehicular: no arranca abierto");
+  stP.toggle("S2-gate");
+  stP.update(1.0);
+  checks++;
+  if (stP.isOpen("S2-gate") || stP.amount("S2-gate") <= 0 || stP.amount("S2-gate") >= 1) fail("portón vehicular: el cierre no es progresivo");
+  stP.update(GATE_SECONDS);
+  stP.toggle("S2-gate");
+  stP.update(GATE_SECONDS * 0.9);
+  checks++;
+  if (stP.isOpen("S2-gate")) fail("portón vehicular: deja pasar antes de abrir del todo");
+  stP.update(GATE_SECONDS * 0.2);
+  checks++;
+  if (!stP.isOpen("S2-gate")) fail("portón vehicular: no termina de abrir");
+  for (const l of LEVELS) {
+    const r = l.ramp;
+    // the closed gate spans wall to wall: a walker at either jamb cannot squeeze past
+    const c = cols[l.id];
+    c.setOpen([]);
+    for (const x of [r.gateX0 + 0.3, (r.gateX0 + r.gateX1) / 2, r.gateX1 - 0.3]) {
+      const m = c.move(x, r.gateY - 0.8, 0, 1.6, () => l.z);
+      checks++;
+      if (m.y > r.gateY) fail(`portón ${l.id} cerrado: se pasa en x ${x.toFixed(2)}`);
+    }
+    const inWall = (px: number) => l.walls.some((w) => {
+      const xs = w.map((p) => p[0]);
+      const ys = w.map((p) => p[1]);
+      return px >= Math.min(...xs) - 0.02 && px <= Math.max(...xs) + 0.02 && r.gateY >= Math.min(...ys) && r.gateY <= Math.max(...ys);
+    });
+    checks++;
+    if (!inWall(r.gateX0 - 0.05) || !inWall(r.gateX1 + 0.05)) fail(`portón ${l.id}: no queda entre muros (${r.gateX0.toFixed(3)}–${r.gateX1.toFixed(3)} en y ${r.gateY.toFixed(3)})`);
+    lines.push(`portón ${l.id}: enrollable de acero ${(r.gateX1 - r.gateX0).toFixed(2)} m de muro a muro en y ${r.gateY.toFixed(3)}, abierto al cargar, E en ${GATE_SECONDS} s, cerrado bloquea`);
+  }
   for (const d of PARKING_DOORS) {
     const l = LEVELS.find((q) => d.id.startsWith(q.id))!;
     const c = cols[l.id];
@@ -1133,6 +1170,33 @@ console.log(`SKP pilares fachada parque (DWG → SKP): ${skpPierDeltas.join("; "
   }
   // scene: the openings lead into the levels (no dark void boxes), basements built and routed
   const scnS = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../src/scene.ts"), "utf8");
+  {
+    // (t46) plain rectangular street openings (Andrea): no housing / posts / bar / hazard strip at
+    // the DWG door line, no protruding lintel, head and sill pieces not overlapping the sides
+    const pksS = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../src/parkingScene.ts"), "utf8");
+    checks++;
+    if (/door:parkHousing|door:hazard/.test(pksS) || /put\("concrete", box\(g\.x0 - 0\.12/.test(scnS) || /wallPiece\(g\.x0 - 0\.08/.test(scnS))
+      fail("posterior: siguen cajas/dinteles sobre los vanos vehiculares (deben ser vanos limpios)");
+    // (t46) every column standing over a ramp goes down to the ramp surface (no floating base)
+    for (const l of LEVELS) {
+      const r = l.ramp;
+      for (const c of l.columns) {
+        const over = c[2] > r.x0 + 0.01 && c[0] < r.x1 - 0.01 && c[3] > r.y0 + 0.01;
+        if (!over) continue;
+        const t = Math.max(0, (c[3] - r.y0) / (r.y1 - r.y0));
+        const zr = l.z + (Math.min(r.zJamb0, r.zJamb1) - l.z) * t;
+        checks++;
+        if (zr < l.z - 0.01 && !/put\("cols:parkCol", warpedSolid\(\[c\[0\], c\[2\]\], cys/.test(pksS)) fail(`${l.id}: columna ${c.join(",")} flota sobre la rampa`);
+        if (zr < l.z - 0.01) lines.push(`columna ${l.id} (${c[0].toFixed(2)}–${c[2].toFixed(2)}, ${c[1].toFixed(2)}–${c[3].toFixed(2)}) sobre la rampa: baja hasta la rampa siguiendo la pendiente (hasta ${(l.z - zr).toFixed(2)} m bajo el piso)`);
+      }
+    }
+    // (t48) depth: near plane 0.10, coplanar materials in fixed polygonOffset layers (main.ts),
+    // zscan hook + scripts/zscan.mjs (headless: 0 visible coplanar overlaps)
+    const mainS = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../src/main.ts"), "utf8");
+    checks++;
+    if (!/PerspectiveCamera\(48, window\.innerWidth \/ window\.innerHeight, 0\.1, 400\)/.test(mainS) || !/const Z_LAYERS/.test(mainS) || !/zscan: \(minArea/.test(mainS))
+      fail("z-fighting: falta el plano cercano 0.10, las capas de profundidad o el escaneo zscan");
+  }
   checks++;
   if (/put\("dark", box\(g\.x0/.test(scnS) || !/buildParking\(put/.test(scnS)) fail("posterior: los vanos siguen tapados con cajas oscuras o no se construyen los sótanos");
   checks++;
@@ -1147,6 +1211,7 @@ console.log(`SKP pilares fachada parque (DWG → SKP): ${skpPierDeltas.join("; "
 {
   const lines: string[] = [];
   const cols = Object.fromEntries(LEVELS.map((l) => [l.id, makeCollider(levelCollision(l))])) as Record<"S1" | "S2" | "S3", ReturnType<typeof makeCollider>>;
+  for (const c of Object.values(cols)) c.setOpen(GATES_OPEN);
   const open = new Set<string>();
   const lifts = LIFT_CARS.map((c) => new LiftSim(c, "N1"));
   const env: WalkerEnv = {
@@ -1338,10 +1403,10 @@ console.log(`SKP pilares fachada parque (DWG → SKP): ${skpPierDeltas.join("; "
     if (/stair:parkWall", box\(c\.n0/.test(pks) || /put\("stucco", box\(n\[0\], -0\.25, s\.divider/.test(scn) || !/stairEye\(put, box, c, z/.test(pks) || !/stairEye\(put, box, core, 0/.test(scn))
       fail("escaleras: muro divisorio entre tramos (debe ser ojo abierto con baranda)");
     checks++;
-    if (!/STAIR_CORES\.map\(\(c\) => \[c\.n0, c\.y0, c\.x1, c\.y1\]\)/.test(scn) || !/rectMinusHoles\(\[x0, y0, x1, y1\], N1_FLOOR_HOLES\)/.test(scn) || /put\("stone", box\(-0\.02, -0\.06, -0\.02, ENTRY\.x0/.test(scn))
+    if (!/STAIR_CORES\.map\(\(c\) => \(c\.id === "core" \? \[c\.n0, c\.y0 - 0\.03, c\.x1 \+ 0\.03, c\.y1 \+ 0\.03\] : \[c\.n0, c\.y0, c\.x1, c\.y1\]\)\)/.test(scn) || !/rectMinusHoles\(\[x0, y0, x1, y1\], N1_FLOOR_HOLES\)/.test(scn) || /put\("stone", box\(-0\.02, -0\.06, -0\.02, ENTRY\.x0/.test(scn))
       fail("escaleras: el piso N1 (adoquín/piedra) tapa el pozo de las escaleras o de los ascensores");
     checks++;
-    if (!/holes: Rect4\[\] = l\.id === "S3" \? \[CORE\.lifts\] : \[CORE\.stair, CORE\.lifts, CORE\.east\]/.test(pks) || !/slab\(ring, \[CORE\.stair, CORE\.lifts, CORE\.east\]/.test(pks))
+    if (!/holes: Rect4\[\] = l\.id === "S3" \? \[CORE\.lifts\] : \[CORE\.stair, CORE\.lifts, CORE\.east\]/.test(pks) || !/slab\(ring, \[grow\(CORE\.stair, 0\.03\), CORE\.lifts, grow\(CORE\.east, 0\.01\)\]/.test(pks))
       fail("escaleras: losas de S1/S2 o cielo de S1 sin el vano de las escaleras");
     let minHead = Infinity;
     for (const c of STAIR_CORES) {
@@ -1418,6 +1483,63 @@ console.log(`SKP pilares fachada parque (DWG → SKP): ${skpPierDeltas.join("; "
       open.delete("rear");
       setDoors();
       lines.push(`puerta posterior abierta → terraza N+0.00 sin caer (más bajo ${lowest.toFixed(2)}), terraza → escalera lateral → descanso N${sideStair.footZ.toFixed(2)}, salto máx ${maxDh.toFixed(3)} m`);
+    }
+    // t46: no jitter pressing into walls / railings; smooth sliding; same at 30, 60, 144 fps
+    {
+      const env3: WalkerEnv = { ...env, n1Ground: (x, y) => sideStairZ(x, y) ?? (y > PD ? streetZ(Math.min(PW, Math.max(0, x))) : 0) };
+      const cases: Array<{ name: string; level: FloorId; x: number; y: number; h: number; dir: number }> = [
+        { name: "muro este de S1", level: "S1", x: 24.6, y: 12.0, h: -3, dir: Math.PI / 2 },
+        { name: "baranda de la terraza posterior", level: "N1", x: 15.2, y: 43.7, h: 0, dir: 0 },
+        { name: "muro de la escalera común (S2)", level: "S2", x: 13.0, y: 26.6, h: -6, dir: 0 },
+      ];
+      let worstN = 0;
+      let flips = 0;
+      let worstSlide = 0;
+      const rows: string[] = [];
+      for (const cs of cases)
+        for (const fps of [30, 60, 144])
+          for (const da of [0, 0.5, -0.5, 1.0, -1.0]) {
+            const dt = 1 / fps;
+            const st: WalkerState = { x: cs.x, y: cs.y, h: cs.h, level: cs.level };
+            const v = { vx: 0, vy: 0 };
+            const a = cs.dir + da;
+            const ix = Math.sin(a);
+            const iy = Math.cos(a);
+            // 1 s to reach the wall, then 2 s pressed against it
+            for (let t = 0; t < 1; t += dt) walkFrame(env3, st, v, dt, ix, iy, 3.2);
+            // jitter = second difference of the position (a camera shaking back and forth has a
+            // large one every frame; resting or sliding along a wall has ~0)
+            const P: Array<[number, number]> = [[st.x, st.y]];
+            for (let t = 0; t < 2; t += dt) {
+              walkFrame(env3, st, v, dt, ix, iy, 3.2);
+              P.push([st.x, st.y]);
+            }
+            const sp: number[] = [];
+            const n0 = worstN;
+            const f0 = flips;
+            for (let i = 1; i + 1 < P.length; i++) {
+              const ax = P[i + 1][0] - 2 * P[i][0] + P[i - 1][0];
+              const ay = P[i + 1][1] - 2 * P[i][1] + P[i - 1][1];
+              const d0 = [P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]];
+              const d1 = [P[i + 1][0] - P[i][0], P[i + 1][1] - P[i][1]];
+              // resting against the wall: any residual motion is shake
+              if (i * dt > 1 && Math.hypot(...d0) < 0.0005 && Math.hypot(...d1) < 0.0005) worstN = Math.max(worstN, Math.hypot(ax, ay));
+              if (Math.hypot(...d0) > 1e-7 && Math.hypot(...d1) > 1e-7 && d0[0] * d1[0] + d0[1] * d1[1] < 0) {
+                flips++;
+              }
+              sp.push(Math.hypot(...d1) / dt);
+            }
+            // sliding: stutters = speed drops by half for one frame and comes back
+            for (let i = 1; i + 1 < sp.length; i++) if (sp[i - 1] > 0.2 && sp[i] < 0.5 * sp[i - 1] && sp[i + 1] > 0.8 * sp[i - 1]) worstSlide++;
+            if (fps === 60 && da === 0) rows.push(`${cs.name} (${st.x.toFixed(2)}, ${st.y.toFixed(2)})`);
+          }
+      checks++;
+      if (worstN > 1e-5) fail(`colisión: el caminante tiembla contra el muro (${(worstN * 1000).toFixed(3)} mm por cuadro²)`);
+      checks++;
+      if (flips > 0) fail(`colisión: ${flips} vaivenes al deslizar contra un muro`);
+      checks++;
+      if (worstSlide > 0) fail(`colisión: ${worstSlide} tirones al deslizar`);
+      lines.push(`colisión: empujando 2 s contra ${rows.join(", ")} a 0°, ±29°, ±57° y 30/60/144 fps: sacudida máx ${(worstN * 1000).toFixed(4)} mm/cuadro², ${flips} vaivenes, ${worstSlide} tirones al deslizar`);
     }
     // 8. no basement wall stands up through the side stair
     for (const l of LEVELS.filter((q) => q.id === "S1")) {

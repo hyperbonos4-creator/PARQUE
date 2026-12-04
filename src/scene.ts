@@ -12,7 +12,7 @@ import { ANDEN_X0, ANDEN_X1, ANDEN_Y, ENTRY, DOOR_SHIFT, FACADE_X1, FLOOR_MATERI
 import { GARDEN_MATERIAL_NAMES, benchStrip, gardenBed, gardenMaterials, jasmineHang, setSwayTime } from "./garden.ts";
 import { makePBR, makeTextures, type PBR, type PBRSet, type TexSet } from "./textures";
 import { LIFT_FRONT_Y0, RISER as STAIR_R, STAIR_CORES } from "./vertical.ts";
-import { stairEye, stairRails, buildParking, PARK_HINGES, PARK_LEVEL_GROUPS, PARK_SHADOWLESS, PARK_TILE, parkingMaterials } from "./parkingScene.ts";
+import { stairEye, stairRails, buildParking, PARK_GATES, PARK_HINGES, PARK_LEVEL_GROUPS, PARK_SHADOWLESS, PARK_TILE, parkingMaterials } from "./parkingScene.ts";
 import { PARKING_LEAF_TO_DOOR } from "./parking.ts";
 
 const SLAB = geom.levels.slab;
@@ -118,6 +118,7 @@ export function createScene(): ParqueScene {
 
   const roofs: THREE.Mesh[] = [];
   const leaves: THREE.Mesh[] = [];
+  const gates: THREE.Mesh[] = [];
   const casters: THREE.Mesh[] = [];
   for (const [name, geos] of bucket) {
     const [part0, matName] = name.includes(":") ? name.split(":") : [name, name];
@@ -135,6 +136,18 @@ export function createScene(): ParqueScene {
       mesh.userData.baseYaw = hinge[4] ?? 0;
       mesh.userData.doorId = level ? PARKING_LEAF_TO_DOOR[part] : LEAF_TO_DOOR[part];
       leaves.push(mesh);
+    }
+    const gate = level ? PARK_GATES[part] : undefined;
+    if (gate) {
+      // rolling gate: slides up into the slab; everything above the ceiling is clipped away
+      // (world y is plan height: the mirrored world group only flips z)
+      const m = (mats[matName] as THREE.MeshStandardMaterial).clone();
+      m.clippingPlanes = [new THREE.Plane(new THREE.Vector3(0, -1, 0), gate.top)];
+      m.clipShadows = true;
+      mesh.material = m;
+      mesh.userData.doorId = PARKING_LEAF_TO_DOOR[part];
+      mesh.userData.gateLift = gate.lift;
+      gates.push(mesh);
     }
     mesh.castShadow = !SHADOWLESS.has(matName);
     mesh.receiveShadow = name !== "glow" && name !== "wash" && name !== "halo";
@@ -203,6 +216,11 @@ export function createScene(): ParqueScene {
       for (const m of leaves) {
         const amt = doors[m.userData.doorId] ?? 0;
         m.rotation.y = (m.userData.baseYaw ?? 0) - m.userData.leafSign * amt * (Math.PI / 2);
+      }
+      for (const m of gates) {
+        const amt = doors[m.userData.doorId] ?? 1;
+        m.position.y = amt * m.userData.gateLift;
+        m.visible = amt < 0.999;
       }
       if (!shader) {
         const water = scene.getObjectByName("water") as THREE.Mesh | undefined;
@@ -1359,7 +1377,7 @@ function buildStructure(put: Put) {
   const cuts = [...geom.gates].sort((a, b) => a.x0 - b.x0);
   let cursor = 0;
   // Street face of the basements: painted render like the building, brick coping under the
-  // terrace railing (render-posterior), concrete lintels over the three garage doors.
+  // terrace railing (render-posterior); the three garage openings are plain rectangles (t46).
   const wallPiece = (x0: number, y0: number, x1: number, y1: number) => {
     if (x1 - x0 < 0.01 || y1 - y0 < 0.01) return;
     put("stucco", box(x0, y0, wallY0, x1, Math.min(y1, -0.3), wallY1));
@@ -1367,18 +1385,18 @@ function buildStructure(put: Put) {
   };
   for (const g of cuts) {
     wallPiece(cursor, -9.45, g.x0, 0.08);
-    wallPiece(g.x0 - 0.08, g.head, g.x1 + 0.08, 0.08);
+    // (t46/t48) Andrea's plain rectangular openings: the head and sill pieces span exactly the
+    // opening (they used to overlap the side pieces by 8 cm: coplanar faces that flickered),
+    // no jamb strips, no protruding concrete lintel
+    wallPiece(g.x0, g.head, g.x1, 0.08);
     // Andrea's SketchUp: open dark voids at the DWG positions and widths (parking interiors are
     // a later phase). Wall closed under the sill down to the footing.
     // video-t40 0:52–1:15: a short dark ramp in each opening from the street to the flat floor of
     // the level: up into S1 and S2 (street 1.15 / 1.00 m below), down into S3 (street 1.06 m above).
     const zLow = Math.min(g.sill, streetZ(g.x0), streetZ(g.x1));
-    wallPiece(g.x0 - 0.08, -9.45, g.x1 + 0.08, zLow - 0.02);
+    wallPiece(g.x0, -9.45, g.x1, zLow - 0.02);
     // The openings lead into the modelled basements (src/parkingScene.ts): ramp, rolling door
     // (open) and the level behind; the former dark void boxes are gone.
-    put("stucco", box(g.x0 - 0.02, zLow, wallY0, g.x0, g.head, wallY1));
-    put("stucco", box(g.x1, zLow, wallY0, g.x1 + 0.02, g.head, wallY1));
-    put("concrete", box(g.x0 - 0.12, g.head, wallY0 - 0.02, g.x1 + 0.12, g.head + 0.16, wallY1 + 0.04));
     cursor = g.x1;
   }
   wallPiece(cursor, -9.45, sideStair.xTop, 0.08);
@@ -1697,19 +1715,28 @@ function buildStairs(put: Put) {
     const up0 = s.divider + 0.05;
     const up1 = s.y1;
     const T = 0.25;
+    // (t47) flights 2 cm into the side walls (no slit along the wall)
+    const lo0x = lo0 - 0.02;
+    const up1x = up1 + 0.02;
+    if (core.id === "core") {
+      // stucco lining of the well through the N1 slab (S1 wall top −0.22 up to the N1 floor)
+      put("stucco", box(core.n0, -0.218, core.y0 - 0.03, core.x1 + 0.03, 0.03, core.y0));
+      put("stucco", box(core.n0, -0.218, core.y1, core.x1 + 0.03, 0.03, core.y1 + 0.03));
+      put("stucco", box(core.x1, -0.218, core.y0, core.x1 + 0.03, 0.03, core.y1));
+    }
     // concrete flights with a 4 cm stone tread on top (seen from the well below they read as
     // concrete, not as a tiled ceiling: t45)
     const step = (x0: number, top: number, y0: number, x1: number, y1: number) => {
       put("concrete", box(x0, top - T, y0, x1, top - 0.04, y1));
       put("stone", box(x0, top - 0.04, y0, x1, top, y1));
     };
-    for (let i = 0; i < n.length - 1; i++) step(n[i], (i + 1) * h, lo0, n[i + 1], lo1);
-    step(n[n.length - 1], n.length * h, s.y0, s.x1, s.y1);
+    for (let i = 0; i < n.length - 1; i++) step(n[i], (i + 1) * h, lo0x, n[i + 1], lo1);
+    step(n[n.length - 1], n.length * h, s.y0 - 0.02, s.x1 + 0.02, s.y1 + 0.02);
     for (let i = n.length - 1; i > 0; i--) {
       const k = n.length + (n.length - i);
-      step(n[i - 1], k * h, up0, n[i], up1);
+      step(n[i - 1], k * h, up0, n[i], up1x);
     }
-    step(s.x0, 16 * h, up0, n[0], up1);
+    step(s.x0, 16 * h, up0, n[0], up1x);
     // open well between the flights (t45: "hueco" as on the plans), balustrades on both edges
     stairEye(put, box, core, 0, core.kind === "emergency" ? "railRed" : "steelBrush");
     // chain across the flight up to floor 2 (floors 2–7 out of scope)
@@ -3137,7 +3164,10 @@ function buildTerrain(put: Put) {
 
 /** Openings of the N1 plate: each stair well past its floor landing, and the two lift shafts. */
 const N1_FLOOR_HOLES: number[][] = [
-  ...STAIR_CORES.map((c) => [c.n0, c.y0, c.x1, c.y1]),
+  // (t47) the core well opens 3 cm into its walls: the paving and slab edges hide behind the
+  // stucco lining of the well (buildStairs); before, slab, stone and wall met in one plane
+  // (z-fighting) with a grey slab band between the N1 wall and the S1 wall
+  ...STAIR_CORES.map((c) => (c.id === "core" ? [c.n0, c.y0 - 0.03, c.x1 + 0.03, c.y1 + 0.03] : [c.n0, c.y0, c.x1, c.y1])),
   [15.951, 27.729, 20.261, LIFT_FRONT_Y0],
 ];
 /** Rectangle minus rectangular holes, as a list of rectangles (grid cells merged along x). */

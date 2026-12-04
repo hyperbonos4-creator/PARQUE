@@ -60,6 +60,15 @@ export interface Ramp {
   slopeMid: number;
   /** Seen from the street: "sube" (the floor is above the street) or "baja". */
   dir: "sube" | "baja";
+  /**
+   * Vehicle gate (t47): plane y = gateY where the corridor walls begin (the DWG rolling-door line
+   * 39.889 has no walls beside it, so a gate there left walk-around gaps), spanning the clear
+   * width gateX0..gateX1 between the walls (S2: the cross wall 0.794–6.329 closes the part of
+   * the corridor west of its door).
+   */
+  gateY: number;
+  gateX0: number;
+  gateX1: number;
 }
 
 export interface Level {
@@ -126,6 +135,22 @@ function rampOf(raw: RawLevel, z: number): Ramp {
   }
   if (!Number.isFinite(x0)) x0 = gx0;
   if (!Number.isFinite(x1)) x1 = gx1;
+  // gate line: start of the corridor walls; clear span trimmed by walls crossing that line
+  let gateY = r[1];
+  for (const w of raw.walls) {
+    const [a, b, c, d] = rectOf(w.ring);
+    if (c - a > 0.3 || d - b < 2 || d < r[1] + 0.5 || b > D - 0.5) continue;
+    if (Math.abs(c - x0) < 0.02 || Math.abs(a - x1) < 0.02) gateY = Math.max(gateY, b);
+  }
+  gateY += 0.075;
+  let gateX0 = x0;
+  let gateX1 = x1;
+  for (const w of raw.walls) {
+    const [a, b, c, d] = rectOf(w.ring);
+    if (b > gateY || d < gateY || c <= x0 + 0.01 || a >= x1 - 0.01) continue;
+    if (a <= x0 + 0.01) gateX0 = Math.max(gateX0, c);
+    else if (c >= x1 - 0.01) gateX1 = Math.min(gateX1, a);
+  }
   const run = r[3] - r[1];
   const zJamb0 = streetZ(gx0);
   const zJamb1 = streetZ(gx1);
@@ -145,6 +170,9 @@ function rampOf(raw: RawLevel, z: number): Ramp {
     slope1: (z - zJamb1) / run,
     slopeMid: (z - zMid) / run,
     dir: zMid < z ? "sube" : "baja",
+    gateY,
+    gateX0,
+    gateX1,
   };
 }
 
@@ -380,6 +408,13 @@ function parkingDoors(): DoorDef[] {
       const cx = dbl.reduce((s, q) => s + (q.leaf.rect.x0 + q.leaf.rect.x1) / 2, 0) / 2;
       const cy = dbl.reduce((s, q) => s + (q.leaf.rect.y0 + q.leaf.rect.y1) / 2, 0) / 2;
       out.push({ id, kind: "tech", label: `Cuarto de contenedores de los shuts (${l.id})`, leaves: dbl.map((q) => q.leaf), center: [cx, cy] });
+    }
+    // vehicle gate of the ramp corridor (t47): a rolling steel gate, E opens/closes it
+    {
+      const r = rampOf(l.raw, l.z);
+      const id = `${l.id}-gate`;
+      const rect = { x0: r.gateX0 - 0.03, x1: r.gateX1 + 0.03, y0: r.gateY - 0.03, y1: r.gateY + 0.03 };
+      out.push({ id, kind: "gate", label: `Portón vehicular (${l.id})`, leaves: [{ id, pivot: [r.gateX0, r.gateY], baseYaw: 0, sign: 1, len: r.gateX1 - r.gateX0, rect, height: 2.6 }], center: [(r.gateX0 + r.gateX1) / 2, r.gateY] });
     }
     for (const q of leaves.filter((q) => q.block === "*U830")) {
       const id = `${l.id}-tech`;

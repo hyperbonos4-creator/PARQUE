@@ -105,7 +105,7 @@ export const PARK_SHADOWLESS = ["parkLine", "parkNum", "parkLed", "parkYellowPai
 
 /** Hinge of every basement door leaf: plan x, plan y, sign, length, base yaw, floor height. */
 export const PARK_HINGES: Record<string, [number, number, number, number, number, number]> = Object.fromEntries(
-  PARKING_DOORS.flatMap((d) => {
+  PARKING_DOORS.filter((d) => d.kind !== "gate").flatMap((d) => {
     const z = LEVELS.find((l) => d.id.startsWith(l.id))!.z;
     return d.leaves.map((l) => [l.id, [l.pivot[0], l.pivot[1], l.sign, l.len, l.baseYaw, z]]);
   }),
@@ -132,6 +132,8 @@ export function parkingMaterials(concrete: { map: THREE.Texture; normalMap: THRE
     parkCol: std("#f1f0ec", 0.75),
     parkCap: std("#3b3d40", 0.9),
     hazard: std("#ffffff", 0.6, { map: hazardTex() }),
+    // rolling steel gate of the ramp corridors (t47): galvanised slats
+    gateSteel: std("#a9b0b6", 0.42, { metalness: 0.55 }),
     parkLine: std("#f7f7f2", 0.55, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
     parkYellowPaint: std("#f2c200", 0.55, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
     parkYellow: std("#f2c200", 0.6),
@@ -405,6 +407,9 @@ function rampTop(l: Level, x: number, y: number) {
   return l.z + (zs - l.z) * t;
 }
 
+/** Vehicle gates built by buildParking: ceiling height (clip plane) and full travel (m). */
+export const PARK_GATES: Record<string, { top: number; lift: number }> = {};
+
 export function buildParking(put0: Put, H: ParkingHelpers, front: FrontRampCut, pending: Array<[string, THREE.Object3D]>) {
   const { box } = H;
   for (const l of LEVELS) {
@@ -480,9 +485,21 @@ export function buildParking(put0: Put, H: ParkingHelpers, front: FrontRampCut, 
       // flush with the stucco of the cut and showed through it)
       const caps = l.id === "S1" && c[3] > SZ.y0 ? [c[0], (c[0] + c[2]) / 2, c[2]].map(sideStairWallCap).filter((v): v is number => v !== null) : [];
       const ctop = caps.length ? Math.min(top, ...caps) : top;
-      put("cols:parkCol", box(c[0], z, c[1], c[2], ctop, c[3]));
+      // (t46) a column standing partly over the ramp (S2: 5.025–5.475 over the corridor that
+      // starts at 5.175) goes down to the ramp surface, following its slope, instead of
+      // stopping at the floor level in the air
+      const onRamp = c[2] > r.x0 + 0.01 && c[0] < r.x1 - 0.01 && c[3] > r.y0 + 0.01 && rampTop(l, (c[0] + c[2]) / 2, c[3]) < z - 0.01;
+      if (onRamp) {
+        const base = (x: number, y: number) => Math.min(z, rampTop(l, x, y)) - (r.dir === "sube" ? 0.01 : 0);
+        const cys = Array.from({ length: 5 }, (_, i) => c[1] + ((c[3] - c[1]) * i) / 4);
+        put("cols:parkCol", warpedSolid([c[0], c[2]], cys, () => ctop, (x, y) => base(x, y) - 0.05));
+        const hys = Array.from({ length: 5 }, (_, i) => c[1] - 0.006 + ((c[3] - c[1] + 0.012) * i) / 4);
+        put("cols:hazard", warpedSolid([c[0] - 0.006, c[2] + 0.006], hys, (x, y) => base(x, y) + 1.0, (x, y) => base(x, y) - 0.05));
+      } else {
+        put("cols:parkCol", box(c[0], z, c[1], c[2], ctop, c[3]));
+        put("cols:hazard", box(c[0] - 0.006, z, c[1] - 0.006, c[2] + 0.006, z + 1.0, c[3] + 0.006));
+      }
       if (ctop === top) put("caps:parkCap", box(c[0], top, c[1], c[2], top + 0.002, c[3]));
-      put("cols:hazard", box(c[0] - 0.006, z, c[1] - 0.006, c[2] + 0.006, z + 1.0, c[3] + 0.006));
     }
 
     // ---------------------------------------------------------------- stalls: lines, stops, numbers
@@ -546,14 +563,27 @@ export function buildParking(put0: Put, H: ParkingHelpers, front: FrontRampCut, 
       put("walls:parkSlab", warpedSolid([wx0, wx1], wys, () => z - SLAB_T, (x, y) => Math.min(z - SLAB_T, rampTop(l, x, y) - SLAB_T)));
     }
 
-    // ---------------------------------------------------------------- rolling door, rolled up
-    const rd = l.raw.rollingDoor as Rect4;
-    const hx0 = r.gx0 - 0.05;
-    const hx1 = r.gx1 + 0.05;
-    put("door:parkHousing", box(hx0, top - 0.42, rd[1] - 0.42, hx1, top, rd[1]));
-    put("door:parkHousing", box(r.gx0, top - 0.5, rd[1], r.gx1, top - 0.42, rd[3])); // bottom bar
-    for (const xg of [r.gx0, r.gx1 - 0.09]) put("door:parkHousing", box(xg, z, rd[1], xg + 0.09, top - 0.42, rd[3]));
-    put("door:hazard", box(r.gx0, top - 0.42 - 0.12, rd[1] - 0.43, r.gx1, top - 0.42, rd[1] - 0.41));
+    // ---------------------------------------------------------------- vehicle gate (t47)
+    // (t46: the rolling-door housing, posts, bottom bar and hazard strip of the DWG door line are
+    // gone; the street openings are Andrea's plain rectangles.) A rolling steel gate closes the
+    // ramp corridor wall to wall where its walls begin (parking.ts Ramp.gateY): the curtain runs
+    // 4 cm into both walls, its bottom bar follows the ramp, and it rolls up into the slab
+    // (clipped at the ceiling, scene.ts), so open it is invisible. E opens/closes it (doors.ts).
+    {
+      const gput: Put = (n, g) => put0(`${l.id}@${l.id}-gate:${n}`, g);
+      const gy = r.gateY;
+      const ga = r.gateX0 - 0.04;
+      const gb = r.gateX1 + 0.04;
+      const gxs = Array.from({ length: 9 }, (_, i) => ga + ((gb - ga) * i) / 8);
+      const foot = (x: number) => rampTop(l, Math.min(r.x1, Math.max(r.x0, x)), gy);
+      const hi = Math.max(...gxs.map(foot));
+      PARK_GATES[`${l.id}-gate`] = { top, lift: top + 0.08 - Math.min(...gxs.map(foot)) };
+      // rubber seal, hazard-striped bottom bar, slats (ribbed) on a backing sheet
+      gput("steelFire", warpedSolid(gxs, [gy - 0.02, gy + 0.02], (x) => foot(x) + 0.015, (x) => foot(x)));
+      gput("hazard", warpedSolid(gxs, [gy - 0.035, gy + 0.035], (x) => foot(x) + 0.12, (x) => foot(x) + 0.015));
+      gput("gateSteel", warpedSolid(gxs, [gy - 0.012, gy + 0.012], () => top + 0.05, (x) => foot(x) + 0.12));
+      for (let hz = hi + 0.12 + 0.02; hz < top + 0.05; hz += 0.1) gput("gateSteel", box(ga, hz, gy - 0.025, gb, Math.min(top + 0.05, hz + 0.075), gy + 0.025));
+    }
 
     // ---------------------------------------------------------------- stairs (U, 16 x 0.1875)
     // The storey z..z+3 of both U stairs (src/vertical.ts STAIR_CORES); the flights hang
@@ -563,14 +593,16 @@ export function buildParking(put0: Put, H: ParkingHelpers, front: FrontRampCut, 
     for (const c of STAIR_CORES) {
       const T = (c.n7 - c.n0) / 7;
       const em = c.kind === "emergency";
-      const yA: [number, number] = [c.y0, c.yd - 0.05];
-      const yB: [number, number] = [c.yd + 0.05, c.y1];
+      // (t47) flights and landing run 2 cm into the enclosure walls: no slit between the
+      // stringer side and the wall seen from the landing above
+      const yA: [number, number] = [c.y0 - 0.02, c.yd - 0.05];
+      const yB: [number, number] = [c.yd + 0.05, c.y1 + 0.02];
       for (let i = 1; i <= 7; i++) {
         const xa = c.n0 + (i - 1) * T;
         put("stair:parkSlab", box(xa, z + i * R - 0.25, yA[0], xa + T, z + i * R, yA[1]));
         if (em) put("stair:parkYellowPaint", box(xa, z + i * R, yA[0] + 0.05, xa + 0.05, z + i * R + 0.003, yA[1] - 0.05));
       }
-      put("stair:parkSlab", box(c.n7, z + 8 * R - 0.25, c.y0, c.x1, z + 8 * R, c.y1));
+      put("stair:parkSlab", box(c.n7, z + 8 * R - 0.25, c.y0 - 0.02, c.x1 + 0.02, z + 8 * R, c.y1 + 0.02));
       for (let j = 9; j <= 15; j++) {
         const xb = c.n7 - (j - 8) * T;
         put("stair:parkSlab", box(xb, z + j * R - 0.25, yB[0], xb + T, z + j * R, yB[1]));
@@ -653,7 +685,7 @@ export function buildParking(put0: Put, H: ParkingHelpers, front: FrontRampCut, 
     }
 
     // ---------------------------------------------------------------- doors (doors.ts system)
-    for (const d of PARKING_DOORS.filter((q) => q.id.startsWith(l.id))) {
+    for (const d of PARKING_DOORS.filter((q) => q.id.startsWith(l.id) && q.kind !== "gate")) {
       for (const leaf of d.leaves) {
         const lput: Put = (n, g) => put0(`${l.id}@${leaf.id}:${n}`, g);
         if (d.kind === "fire") H.fireLeaf(lput, leaf);
@@ -703,7 +735,10 @@ export function buildParking(put0: Put, H: ParkingHelpers, front: FrontRampCut, 
     // rear side stair of N1 (video-t40): cut below N+0.00 at x 21.858.. east, y 43.239..D
     const i = ring.findIndex((p) => p[0] === 26.18 && p[1] === D);
     if (i >= 0) ring.splice(i, 1, [21.858, D], [21.858, 43.239], [26.147, 43.239]);
-    const g = slab(ring, [CORE.stair, CORE.lifts, CORE.east], -SLAB_T, -0.005);
+    // (t47) stair holes 3 cm (core) / 1 cm (east) larger than the wells: the slab edge sits
+    // behind the stucco lining of the well (scene.ts) instead of coplanar with the paving edge
+    const grow = (r: Rect4, d: number): Rect4 => [r[0], r[1] - d, r[2] + d, r[3] + d];
+    const g = slab(ring, [grow(CORE.stair, 0.03), CORE.lifts, grow(CORE.east, 0.01)], -SLAB_T, -0.005);
     put0("S1c@ceil:parkSlab", g);
     // drop under the front entrance ramp (the ramp fill stops at front.bottom)
     put0("S1c@ceil:parkSlab", box(front.x0 - 0.15, front.bottom - SLAB_T, 0, front.x1 + 0.15, front.bottom, front.y1 + 0.15));

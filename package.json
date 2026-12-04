@@ -8,7 +8,8 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "verify": "node --experimental-strip-types scripts/verify.ts",
-    "shots": "node scripts/shots.mjs"
+    "shots": "node scripts/shots.mjs",
+    "zscan": "node scripts/zscan.mjs"
   },
   "dependencies": {
     "three": "^0.170.0"

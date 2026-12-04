@@ -282,8 +282,34 @@ function bump(x: number, y: number, s: Seg, r = WALK_RADIUS): [number, number] {
   const ox = x - px;
   const oy = y - py;
   const d = Math.hypot(ox, oy);
-  if (d < r && d > 1e-7) return [px + (ox / d) * r, py + (oy / d) * r];
+  if (d < r && d > 1e-7) return [px + (ox / d) * (r + WALK_SKIN), py + (oy / d) * (r + WALK_SKIN)];
   return [x, y];
+}
+/** Contact skin (as collision.ts SKIN): resolved to radius + skin, tested at the radius. */
+const WALK_SKIN = 0.002;
+/** Contact band for the slide normals (same as collision.ts). */
+const CONTACT = 0.02;
+/** Deepest-first resolution against a list of segments until nothing penetrates (fixed point). */
+function solveSegs(x: number, y: number, segs: Seg[], r = WALK_RADIUS): [number, number, boolean] {
+  for (let iter = 0; iter < 12; iter++) {
+    let best = -1;
+    let bi = -1;
+    for (let i = 0; i < segs.length; i++) {
+      const s = segs[i];
+      const dx = s[2] - s[0];
+      const dy = s[3] - s[1];
+      const L2 = dx * dx + dy * dy;
+      const t = L2 > 0 ? Math.max(0, Math.min(1, ((x - s[0]) * dx + (y - s[1]) * dy) / L2)) : 0;
+      const d = Math.hypot(x - (s[0] + dx * t), y - (s[1] + dy * t));
+      if (d < r && d > 1e-7 && r - d > best) {
+        best = r - d;
+        bi = i;
+      }
+    }
+    if (bi < 0) return [x, y, true];
+    [x, y] = bump(x, y, segs[bi], r);
+  }
+  return [x, y, false];
 }
 const rectSegs = (x0: number, y0: number, x1: number, y1: number): Seg[] => [
   [x0, y0, x1, y0],
@@ -349,7 +375,8 @@ function landingSegs(lifts: LiftSim[], lvl: FloorId): Seg[] {
 }
 
 export interface Collider {
-  pushOut(x: number, y: number, feet: number): { x: number; y: number };
+  pushOut(x: number, y: number, feet: number): { x: number; y: number; ok?: boolean };
+  contacts?(x: number, y: number, feet: number): Array<[number, number]>;
 }
 export interface WalkerEnv {
   n1: Collider;
@@ -389,23 +416,75 @@ export function groundOf(env: WalkerEnv, lvl: FloorId, x: number, y: number, h: 
 /** One move of the walker by (mx, my) metres, in sub-steps, with collisions and level changes. */
 export function walkMove(env: WalkerEnv, s: WalkerState, mx: number, my: number) {
   const n = Math.max(1, Math.ceil(Math.hypot(mx, my) / STEP));
-  for (let k = 0; k < n; k++) {
-    let x = s.x + mx / n;
-    let y = s.y + my / n;
-    for (let pass = 0; pass < 2; pass++) {
+  // resolve a position until stable: the level collider and the core / car / landing segments
+  const resolve = (x: number, y: number): { x: number; y: number; ok: boolean; normals: Array<[number, number]> } => {
+    let settled = false;
+    let segs: Seg[] = [];
+    let col: Collider | null = null;
+    for (let pass = 0; pass < 4; pass++) {
+      const x0 = x;
+      const y0 = y;
       const w = where(env, x, y);
-      let segs: Seg[];
+      col = null;
       if (w.kind === "core") segs = coreSegs(w.core, s.h, env.doorOpen(w.core.doorId[levelOfHeight(s.h)]));
       else if (w.kind === "lift") segs = carSegs(w.lift.car, w.lift.door > 0.85 && w.lift.at() !== null);
       else {
-        const col = s.level === "N1" ? env.n1 : env.levels[s.level];
+        col = s.level === "N1" ? env.n1 : env.levels[s.level];
         const p = col.pushOut(x, y, s.h);
         x = p.x;
         y = p.y;
         segs = landingSegs(env.lifts, s.level);
+        if (p.ok === false) continue;
       }
-      for (const sg of segs) [x, y] = bump(x, y, sg);
+      const r = solveSegs(x, y, segs);
+      x = r[0];
+      y = r[1];
+      if (r[2] && Math.hypot(x - x0, y - y0) < 1e-9) {
+        settled = true;
+        break;
+      }
     }
+    const normals: Array<[number, number]> = col?.contacts ? col.contacts(x, y, s.h) : [];
+    for (const sg of segs) {
+      const dx = sg[2] - sg[0];
+      const dy = sg[3] - sg[1];
+      const L2 = dx * dx + dy * dy;
+      const t = L2 > 0 ? Math.max(0, Math.min(1, ((x - sg[0]) * dx + (y - sg[1]) * dy) / L2)) : 0;
+      const ox = x - (sg[0] + dx * t);
+      const oy = y - (sg[1] + dy * t);
+      const d = Math.hypot(ox, oy);
+      if (d < WALK_RADIUS + CONTACT && d > 1e-9) normals.push([ox / d, oy / d]);
+    }
+    return { x, y, ok: settled, normals };
+  };
+  for (let k = 0; k < n; k++) {
+    // collide and slide: move, take the contact normals there, clip the move against them
+    // (the part into a wall is removed, two opposing walls stop it), then move again
+    let ux = mx / n;
+    let uy = my / n;
+    const first = resolve(s.x + ux, s.y + uy);
+    // 2D: clip against the most opposing contact; if the result still goes into another
+    // contact the walker is in a corner and the move is zero (no creeping, no hopping)
+    let worst = 0;
+    let wn: [number, number] | null = null;
+    for (const nn of first.normals) {
+      const d = ux * nn[0] + uy * nn[1];
+      if (d < worst) {
+        worst = d;
+        wn = nn;
+      }
+    }
+    if (wn) {
+      ux -= worst * wn[0];
+      uy -= worst * wn[1];
+      if (first.normals.some((nn) => ux * nn[0] + uy * nn[1] < -1e-9)) ux = uy = 0;
+    }
+    if (Math.hypot(ux, uy) < 1e-7) continue;
+    const res = resolve(s.x + ux, s.y + uy);
+    // still wedged in a tight corner: stay put (no hopping between faces = no camera shake)
+    if (!res.ok) continue;
+    const x = res.x;
+    const y = res.y;
     const w = where(env, x, y);
     const g = groundOf(env, s.level, x, y, s.h);
     // never drop or climb more than a stair riser + a curb in one sub-step (no falling through)
@@ -432,4 +511,24 @@ export function levelPlate(c: StairCore, lvl: Exclude<FloorId, "N1">): { x: numb
   const hgt = 0.5;
   if (lvl === "S3") return { x: c.x0 + 0.012, h: z + 2.2 + 0.3 / 2 + 0.02, y: (c.gapB[0] + c.gapB[1]) / 2, w, hgt: 0.3 };
   return { x: c.x0 + 0.012, h: z + 1.55, y: (c.yd + 0.05 + c.y1) / 2, w, hgt };
+}
+
+/**
+ * One frame of the walk controller (main.ts walkStep and verify use the same code): velocity in
+ * m/s eased toward the input (about 0.15 s), moved with collisions (walkMove), then projected on
+ * what the walls let through, so a walker pressing into a wall or railing stays exactly still
+ * and slides smoothly along it, at any frame rate.
+ */
+export function walkFrame(env: WalkerEnv, s: WalkerState, v: { vx: number; vy: number }, dt: number, ix: number, iy: number, speed: number) {
+  const len = Math.hypot(ix, iy);
+  const k = len > 0.01 ? (Math.min(1, len) / len) * speed : 0;
+  const ease = 1 - Math.exp(-dt * 14);
+  v.vx += (ix * k - v.vx) * ease;
+  v.vy += (iy * k - v.vy) * ease;
+  if (!(Math.hypot(v.vx, v.vy) > 1e-3 && dt > 0)) return;
+  const x0 = s.x;
+  const y0 = s.y;
+  walkMove(env, s, v.vx * dt, v.vy * dt);
+  v.vx = (s.x - x0) / dt;
+  v.vy = (s.y - y0) / dt;
 }

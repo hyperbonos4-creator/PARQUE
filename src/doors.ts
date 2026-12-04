@@ -14,7 +14,7 @@ import audit from "./data/nivel1.audit.json" with { type: "json" };
 import { SHOP_DOORS, shopDoorClosedRect, type Rect } from "./shopDoors.ts";
 import { DOOR_SHIFT } from "./front.ts";
 
-export type DoorKind = "park" | "rear" | "shop" | "fire" | "tech" | "bath";
+export type DoorKind = "park" | "rear" | "shop" | "fire" | "tech" | "bath" | "gate";
 
 export interface DoorLeaf {
   /** Mesh part name in the scene (the scene names every leaf mesh `${id}:${material}`). */
@@ -38,6 +38,8 @@ export interface DoorDef {
 }
 
 export const SWING_SECONDS = 0.6;
+/** Vehicle gates (t47): a rolling steel gate runs up or down in 3.2 s. */
+export const GATE_SECONDS = 3.2;
 /** E opens/closes the door under the crosshair or, failing that, the nearest one within this range (m). */
 export const DOOR_RANGE = 2.0;
 /** Range of the crosshair raycast (m). */
@@ -191,10 +193,15 @@ export class DoorState {
   progress: Record<string, number> = {};
   /** Wanted state per door id: 0 closed, 1 open. */
   target: Record<string, number> = {};
+  /** Vehicle gates: open at load (the street openings read as Andrea's plain openings), slower,
+   * and passable only once fully up. */
+  gates = new Set<string>();
   constructor(defs: DoorDef[] = DOORS) {
     for (const d of defs) {
-      this.progress[d.id] = 0;
-      this.target[d.id] = 0;
+      const gate = d.kind === "gate";
+      if (gate) this.gates.add(d.id);
+      this.progress[d.id] = gate ? 1 : 0;
+      this.target[d.id] = gate ? 1 : 0;
     }
   }
   toggle(id: string) {
@@ -202,8 +209,8 @@ export class DoorState {
     this.target[id] = this.target[id] > 0.5 ? 0 : 1;
   }
   update(dt: number) {
-    const step = dt / SWING_SECONDS;
     for (const id in this.progress) {
+      const step = dt / (this.gates.has(id) ? GATE_SECONDS : SWING_SECONDS);
       const t = this.target[id];
       const p = this.progress[id];
       this.progress[id] = t > p ? Math.min(t, p + step) : Math.max(t, p - step);
@@ -216,7 +223,7 @@ export class DoorState {
   }
   /** A door lets the walker through once it is more than half open. */
   isOpen(id: string) {
-    return (this.progress[id] ?? 0) > 0.5;
+    return (this.progress[id] ?? 0) > (this.gates.has(id) ? 0.999 : 0.5);
   }
   openIds() {
     return Object.keys(this.progress).filter((id) => this.isOpen(id));
