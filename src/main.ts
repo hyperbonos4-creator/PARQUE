@@ -276,7 +276,9 @@ const walkEnv: WalkerEnv = {
   levels: levelColliders,
   n1Ground: sampleGround,
   levelGround: (l, x, y) => levelGround(LEVEL_BY_ID[l], x, y),
-  nextLevel: (l, x, y) => nextWalkLevel(l, x, y, sampleGround(x, D + 0.1) < -0.3),
+  // only from the street (feet below the terrace): stepping out of the rear door onto the
+  // terrace over the ramp openings must not drop the walker into S1 (t45)
+  nextLevel: (l, x, y, h) => nextWalkLevel(l, x, y, h < -0.3),
   doorOpen: (id) => doorState.isOpen(id),
   lifts,
 };
@@ -1263,7 +1265,7 @@ function restoreTop() {
 }
 
 // Hooks for the headless screenshot script (scripts/shots.mjs).
-(window as unknown as { __parque: unknown }).__parque = {
+const hooks = {
   /** Walk physics without rendering: `seconds` of input (forward f, strafe s) at 20 steps/s. */
   simulate: (f: number, s: number, seconds: number, yaw?: number) => {
     if (yaw !== undefined) walk.yaw = yaw;
@@ -1337,6 +1339,11 @@ function restoreTop() {
     walk.yaw = yaw;
     walk.pitch = pitch;
     setMode("walk");
+  },
+  /** Walk with the feet at height h (on a stair flight). */
+  walkH: (level: "N1" | LevelId, x: number, y: number, h: number, yaw: number, pitch = -0.05) => {
+    hooks.walkLevel(level, x, y, yaw, pitch);
+    walk.h = h;
   },
   /** Exact top view of a basement (or null = everything) for the plan overlays: ortho camera over [x0..x1] x [y0..y1]. */
   topView: (level: LevelId | null, x0: number, y0: number, x1: number, y1: number, shadows = false) => {
@@ -1416,6 +1423,8 @@ function restoreTop() {
     doorState.progress[id] = on ? 1 : 0;
   },
 };
+
+(window as unknown as { __parque: unknown }).__parque = hooks;
 
 // Ready once the generated textures are in (they load asynchronously from ./tex/).
 // ------------------------------------------------------------------ robustness

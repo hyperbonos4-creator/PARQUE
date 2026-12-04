@@ -357,7 +357,8 @@ export interface WalkerEnv {
   n1Ground: (x: number, y: number) => number;
   levelGround: (lvl: "S1" | "S2" | "S3", x: number, y: number) => number;
   /** ramp / street level switching outside the cores and cars (parking.nextWalkLevel) */
-  nextLevel: (lvl: FloorId, x: number, y: number) => FloorId;
+  /** h: feet height before the step (on the street, not on the terrace above the openings) */
+  nextLevel: (lvl: FloorId, x: number, y: number, h: number) => FloorId;
   doorOpen: (id: string) => boolean;
   lifts: LiftSim[];
 }
@@ -409,11 +410,26 @@ export function walkMove(env: WalkerEnv, s: WalkerState, mx: number, my: number)
     const g = groundOf(env, s.level, x, y, s.h);
     // never drop or climb more than a stair riser + a curb in one sub-step (no falling through)
     if (w.kind !== "lift" && Math.abs(g - s.h) > 0.45 && w.kind === "core") continue;
+    const h0 = s.h;
     s.x = x;
     s.y = y;
     s.h = g;
-    s.level = w.kind === "level" ? env.nextLevel(s.level, x, y) : levelOfHeight(g);
+    s.level = w.kind === "level" ? env.nextLevel(s.level, x, y, h0) : levelOfHeight(g);
     if (w.kind === "level" && s.level !== "N1") s.h = env.levelGround(s.level, x, y);
     else if (w.kind === "level") s.h = env.n1Ground(x, y);
   }
+}
+
+/**
+ * Level plate inside a stair well (t45: it hung in the door opening and "hit you in the face"):
+ * flat on the door wall x0, never in the door gap. S1/S2: on the band-B side of the floor
+ * landing at eye height; S3 (band B is closed under the flight): over the door head.
+ * Returns the plate centre (plan x on the wall face, height, plan y) and its size.
+ */
+export function levelPlate(c: StairCore, lvl: Exclude<FloorId, "N1">): { x: number; h: number; y: number; w: number; hgt: number } {
+  const z = FLOOR_Z[lvl];
+  const w = 0.5;
+  const hgt = 0.5;
+  if (lvl === "S3") return { x: c.x0 + 0.012, h: z + 2.2 + 0.3 / 2 + 0.02, y: (c.gapB[0] + c.gapB[1]) / 2, w, hgt: 0.3 };
+  return { x: c.x0 + 0.012, h: z + 1.55, y: (c.yd + 0.05 + c.y1) / 2, w, hgt };
 }

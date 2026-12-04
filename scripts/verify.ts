@@ -5,11 +5,12 @@ import { DOORS, DOOR_BY_ID, DoorState, LEAF_TO_DOOR, SWING_SECONDS, pickDoor } f
 import { wallPieces } from "../src/walls.ts";
 import { barrierRings, makeCollider, pointInRing, type CollisionGeom } from "../src/collision.ts";
 import { ANDEN_Y, ENTRY, FACADE_X0, FACADE_X1, FRONT_BARRIERS, FRONT_SOLID_ZONE, P0, P1, RAMP, DOOR_SHIFT, DWG_DOOR_Y, FLOOR_MATERIAL, RAMP_MATERIAL, RAMP_MID_X, RAMP_SLOPE_LABELLED, RECESS_WALL_INTO, frontGround, rampCorners, rampSlopeAt, rampVertices, rampVisualZ, rampZ, recessWallBottom, SIDEWALK_RUN, STEPS, STEP_RISER, STREET_DROP, sidewalkSlope, sidewalkZ } from "../src/front.ts";
+import { SIDE_STAIR_WALL_ZONE, sideStairWallCap } from "../src/rear.ts";
 import { ARRIVAL, REAR_CLEARANCES, STAIR_SETBACK, REAR_END_X, REAR_FACE_Y, REAR_STREET_PTS, STAIR_RISER, STAIR_STEPS, STAIR_TREAD, rearGrades, sideStair, sideStairZ, streetZ } from "../src/rear.ts";
 import { SHOP_DOORS, SHOP_DOOR_WIDTH, VITRINA_GLASS_BOTTOM, VITRINA_BOTTOM_RAIL, gappedFronts } from "../src/shopDoors.ts";
 import { CORE, D as PD, W as PW, FLOOR_TO_FLOOR, GATE_HEAD, LEVELS, MIN_HEADROOM, PARKING_DOORS, SLAB_T, STALL_COUNTS, levelBarriers, levelCollision, levelGround, lowHeadroom, minHeadroom, nextWalkLevel, rampZ as parkRampZ, type Rect4 } from "../src/parking.ts";
 import { CORE_STAIR_WALLS } from "../src/parking.ts";
-import { FLOORS, FLOOR_Z, LIFT_ACCEL, LIFT_CARS, LIFT_SPEED, LiftSim, RISER, STAIR_CORES, coreAt, groundOf, levelOfHeight, stairSurfaces, walkMove, type FloorId, type WalkerEnv, type WalkerState } from "../src/vertical.ts";
+import { FLOORS, FLOOR_Z, LIFT_ACCEL, LIFT_CARS, LIFT_SPEED, LiftSim, RISER, STAIR_CORES, coreAt, groundOf, levelOfHeight, levelPlate, stairSurfaces, walkMove, type FloorId, type WalkerEnv, type WalkerState } from "../src/vertical.ts";
 import { BENCHES, CHAIRS, COURT, DECK, FIELD, FOUNTAIN, INLAY, PASSAGE, PLANTERS, STAIRS, TABLES, TABLE_STYLES, UMBRELLAS, VOID, TECH_ROOM, TECH_RACKS, plazaObstacles, walkablePartitions } from "../src/plaza.ts";
 
 const geom = JSON.parse(
@@ -1033,7 +1034,7 @@ console.log(`SKP pilares fachada parque (DWG → SKP): ${skpPierDeltas.join("; "
       const n = c.move(x, y, 0, dy, (px, py) => ground(px, py) + 0.4);
       x = n.x;
       y = n.y;
-      level = nextWalkLevel(level as "N1", x, y, N1ground(x, PD + 0.1) < -0.3);
+      level = nextWalkLevel(level as "N1", x, y, prev < -0.3);
       const lv2 = LEVELS.find((q) => q.id === level);
       const g = lv2 ? levelGround(lv2, x, y) : N1ground(x, y);
       maxJump = Math.max(maxJump, Math.abs(g - prev));
@@ -1153,7 +1154,7 @@ console.log(`SKP pilares fachada parque (DWG → SKP): ${skpPierDeltas.join("; "
     levels: cols,
     n1Ground: (x, y) => (y > PD ? streetZ(Math.min(PW, Math.max(0, x))) : 0),
     levelGround: (l, x, y) => levelGround(LEVELS.find((q) => q.id === l)!, x, y),
-    nextLevel: (l, x, y) => nextWalkLevel(l, x, y, y > PD - 1 && x > 0),
+    nextLevel: (l, x, y, h) => nextWalkLevel(l, x, y, h < -0.3),
     doorOpen: (id) => open.has(id),
     lifts,
   };
@@ -1329,6 +1330,113 @@ console.log(`SKP pilares fachada parque (DWG → SKP): ${skpPierDeltas.join("; "
   // scene: N1 plate open over the wells and shafts; S3 floor under the stairs; no static landing leaves
   const scn = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../src/scene.ts"), "utf8");
   const pks = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../src/parkingScene.ts"), "utf8");
+  // ---------------------------------------------------------------- t45 (owner review, 3-dic-2026)
+  {
+    const rearSrc = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../src/liftScene.ts"), "utf8");
+    // 1. open well: no wall between the flights, no paving/plate over the wells, headroom
+    checks++;
+    if (/stair:parkWall", box\(c\.n0/.test(pks) || /put\("stucco", box\(n\[0\], -0\.25, s\.divider/.test(scn) || !/stairEye\(put, box, c, z/.test(pks) || !/stairEye\(put, box, core, 0/.test(scn))
+      fail("escaleras: muro divisorio entre tramos (debe ser ojo abierto con baranda)");
+    checks++;
+    if (!/STAIR_CORES\.map\(\(c\) => \[c\.n0, c\.y0, c\.x1, c\.y1\]\)/.test(scn) || !/rectMinusHoles\(\[x0, y0, x1, y1\], N1_FLOOR_HOLES\)/.test(scn) || /put\("stone", box\(-0\.02, -0\.06, -0\.02, ENTRY\.x0/.test(scn))
+      fail("escaleras: el piso N1 (adoquín/piedra) tapa el pozo de las escaleras o de los ascensores");
+    checks++;
+    if (!/holes: Rect4\[\] = l\.id === "S3" \? \[CORE\.lifts\] : \[CORE\.stair, CORE\.lifts, CORE\.east\]/.test(pks) || !/slab\(ring, \[CORE\.stair, CORE\.lifts, CORE\.east\]/.test(pks))
+      fail("escaleras: losas de S1/S2 o cielo de S1 sin el vano de las escaleras");
+    let minHead = Infinity;
+    for (const c of STAIR_CORES) {
+      for (let x = c.n0 + 0.05; x < c.x1; x += 0.1)
+        for (const y of [(c.y0 + c.yd) / 2, (c.yd + c.y1) / 2]) {
+          const ss = stairSurfaces(c, x, y).sort((a, b) => a - b);
+          const all = [...ss, ss[ss.length - 1] + 3]; // the N1 -> N2 flight over the top storey
+          for (let i = 0; i + 1 < all.length; i++) minHead = Math.min(minHead, all[i + 1] - 0.25 - all[i]);
+        }
+    }
+    checks++;
+    if (minHead < 2.0) fail(`escaleras: altura libre ${minHead.toFixed(2)} m sobre un tramo`);
+    lines.push(`ojo de escalera abierto (sin muro divisorio, baranda a ambos lados), losas y piso N1 abiertos sobre los dos pozos, altura libre mínima ${minHead.toFixed(2)} m sobre huellas y descansos`);
+    // 3. signs never in a door path: level plates on the wall beside / over the door, flat
+    for (const c of STAIR_CORES)
+      for (const lvl of ["S1", "S2", "S3"] as const) {
+        const lp = levelPlate(c, lvl);
+        const below = lp.h - lp.hgt / 2 < FLOOR_Z[lvl] + 2.1;
+        const inGap = lp.y + lp.w / 2 > c.gapB[0] && lp.y - lp.w / 2 < c.gapB[1];
+        checks++;
+        if ((below && inGap) || Math.abs(lp.x - c.x0) > 0.03) fail(`${c.name} ${lvl}: el letrero de nivel invade la puerta (y ${lp.y.toFixed(2)}, h ${lp.h.toFixed(2)})`);
+        checks++;
+        if (lp.y - lp.w / 2 < c.y0 || lp.y + lp.w / 2 > c.y1) fail(`${c.name} ${lvl}: letrero fuera del muro`);
+      }
+    checks++;
+    if (/\(c\.y0 \+ c\.yd\) \/ 2 \+ 0\.05, 1, 0, 0\.5, 0\.5/.test(pks)) fail("escaleras: letrero de nivel en el vano de la puerta");
+    lines.push("letreros de nivel planos en el muro, fuera del vano de las puertas (S1/S2 al lado, S3 sobre el dintel)");
+    // 2. lift: car sill, returns and fascia up to the landing wall; landing sill on every stop
+    checks++;
+    if (!/const front = LIFT_FRONT_Y0 - 0\.004;/.test(rearSrc) || !/landing sill in the wall opening/.test(rearSrc)) fail("ascensor: queda vacío entre la cabina y el muro de piso");
+    for (const c of LIFT_CARS) {
+      checks++;
+      if (c.y1 > 30.129 || 30.129 - c.y1 > 0.2) fail(`ascensor ${c.id}: frente de cabina ${c.y1} vs muro 30.129`);
+    }
+    // 4/5. S2 cuartos técnicos front (not a black slab); no rectangular downstand under the ramps
+    checks++;
+    if (/panel:steelFire/.test(pks) || !/panel:techGrille/.test(pks)) fail("S2: el frente de cuartos técnicos es una placa negra");
+    checks++;
+    if (/put\("walls:parkSlab", box\(wx0, lo/.test(pks)) fail("sótanos: muro colgante rectangular bajo la rampa del nivel superior");
+    // 6. rear double door: no post in the clear opening
+    checks++;
+    if (!/jc > lx0 \+ 0\.05 && jc < lx1 - 0\.05\) continue;/.test(scn)) fail("puerta posterior: queda el parral central");
+    // 7. out of the rear door onto the terrace: stays on N1 at N+0.00
+    {
+      open.add("rear");
+      setDoors();
+      const r = DOOR_BY_ID.rear;
+      const cx = (r.leaves[0].rect.x0 + r.leaves[r.leaves.length - 1].rect.x1) / 2;
+      const env2: WalkerEnv = { ...env, n1Ground: (x, y) => sideStairZ(x, y) ?? (y > PD ? streetZ(Math.min(PW, Math.max(0, x))) : 0) };
+      const st: WalkerState = { x: cx, y: 42.6, h: 0, level: "N1" };
+      let lowest = 0;
+      for (let i = 0; i < 40; i++) {
+        walkMove(env2, st, 0, 0.05);
+        lowest = Math.min(lowest, st.h);
+      }
+      checks++;
+      if (st.level !== "N1" || lowest < -0.01 || st.y < 43.5) fail(`puerta posterior: al salir a la terraza el caminante cae (${st.level}, h ${lowest.toFixed(2)}, y ${st.y.toFixed(2)})`);
+      // walk along the terrace to the side stair and down to the street, and back up
+      const path: Array<[number, number]> = [[cx, 43.9], [sideStair.xTop - 0.4, 43.9], [sideStair.footX0 + 0.5, 43.9], [sideStair.xFoot - 0.45, 43.9]];
+      let maxDh = 0;
+      for (const [x, y] of path) {
+        for (let i = 0; i < 200 && Math.hypot(x - st.x, y - st.y) > 0.03; i++) {
+          const d = Math.hypot(x - st.x, y - st.y);
+          const k = Math.min(0.05, d) / d;
+          const h0 = st.h;
+          walkMove(env2, st, (x - st.x) * k, (y - st.y) * k);
+          maxDh = Math.max(maxDh, Math.abs(st.h - h0));
+        }
+      }
+      checks++;
+      if (Math.abs(st.x - (sideStair.xFoot - 0.45)) > 0.1 || Math.abs(st.h - sideStair.footZ) > 0.01 || st.level !== "N1") fail(`escalera posterior: no se baja de la terraza al descanso (${st.x.toFixed(2)}, h ${st.h.toFixed(2)}, ${st.level})`);
+      checks++;
+      if (maxDh > STAIR_RISER + 1e-6) fail(`escalera posterior: salto ${maxDh.toFixed(3)} m`);
+      open.delete("rear");
+      setDoors();
+      lines.push(`puerta posterior abierta → terraza N+0.00 sin caer (más bajo ${lowest.toFixed(2)}), terraza → escalera lateral → descanso N${sideStair.footZ.toFixed(2)}, salto máx ${maxDh.toFixed(3)} m`);
+    }
+    // 8. no basement wall stands up through the side stair
+    for (const l of LEVELS.filter((q) => q.id === "S1")) {
+      for (const w of [...l.walls, ...l.sheetWalls]) {
+        const xs = w.map((p) => p[0]);
+        const ys = w.map((p) => p[1]);
+        if (Math.max(...ys) <= SIDE_STAIR_WALL_ZONE.y0 || Math.min(...xs) >= SIDE_STAIR_WALL_ZONE.x1 || Math.max(...xs) <= SIDE_STAIR_WALL_ZONE.x0) continue;
+        for (let x = Math.max(Math.min(...xs), sideStair.xTop + 0.01); x < Math.min(Math.max(...xs), sideStair.xFoot); x += 0.05) {
+          const cap = sideStairWallCap(x);
+          const tread = sideStairZ(x, sideStair.y0 + 0.5);
+          checks++;
+          if (cap === null || tread === null || cap > tread - 0.04) fail(`escalera posterior: muro de S1 sobre la huella en x ${x.toFixed(2)} (${cap} vs ${tread})`);
+        }
+      }
+    }
+    checks++;
+    if (!/sideStairWallCap\(/.test(pks)) fail("escalera posterior: los muros de S1 no se recortan bajo la escalera");
+    lines.push("muros de S1 bajo la escalera posterior recortados a la cara inferior de las huellas (paso libre calle ↔ terraza)");
+  }
   checks++;
   if (!/N1_FLOOR_HOLES/.test(scn) || /put\("stainless", box\(cx - 0\.48/.test(scn) || /lifts:stainlessP/.test(pks)) fail("escena: losa N1 sin vanos de escaleras/ascensores o puertas de piso estáticas");
   checks++;

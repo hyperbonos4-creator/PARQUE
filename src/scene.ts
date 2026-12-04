@@ -12,7 +12,7 @@ import { ANDEN_X0, ANDEN_X1, ANDEN_Y, ENTRY, DOOR_SHIFT, FACADE_X1, FLOOR_MATERI
 import { GARDEN_MATERIAL_NAMES, benchStrip, gardenBed, gardenMaterials, jasmineHang, setSwayTime } from "./garden.ts";
 import { makePBR, makeTextures, type PBR, type PBRSet, type TexSet } from "./textures";
 import { LIFT_FRONT_Y0, RISER as STAIR_R, STAIR_CORES } from "./vertical.ts";
-import { stairRails, buildParking, PARK_HINGES, PARK_LEVEL_GROUPS, PARK_SHADOWLESS, PARK_TILE, parkingMaterials } from "./parkingScene.ts";
+import { stairEye, stairRails, buildParking, PARK_HINGES, PARK_LEVEL_GROUPS, PARK_SHADOWLESS, PARK_TILE, parkingMaterials } from "./parkingScene.ts";
 import { PARKING_LEAF_TO_DOOR } from "./parking.ts";
 
 const SLAB = geom.levels.slab;
@@ -1250,7 +1250,15 @@ function buildStructure(put: Put) {
     const lput: Put = (n, g) => put(`${leaf.id}:${n}`, g);
     if (rear) {
       rearLeaf(lput, leaf);
-      for (const j of d.jambs) put("frame", box(j[0], 0.0, j[1], j[2], h + 0.05, j[3]));
+      // double door: only the outer jambs; the two DWG blocks meet in the middle and their inner
+      // jambs made a post in the clear opening when both leaves are open (t45)
+      const lx0 = Math.min(...door.leaves.map((q) => q.rect.x0));
+      const lx1 = Math.max(...door.leaves.map((q) => q.rect.x1));
+      for (const j of d.jambs) {
+        const jc = (j[0] + j[2]) / 2;
+        if (door.leaves.length > 1 && jc > lx0 + 0.05 && jc < lx1 - 0.05) continue;
+        put("frame", box(j[0], 0.0, j[1], j[2], h + 0.05, j[3]));
+      }
     } else if (door.kind === "fire") {
       fireLeaf(lput, leaf);
       for (const j of d.jambs) put("steelFire", box(j[0], 0.0, j[1], j[2], h + 0.06, j[3]));
@@ -1689,15 +1697,21 @@ function buildStairs(put: Put) {
     const up0 = s.divider + 0.05;
     const up1 = s.y1;
     const T = 0.25;
-    for (let i = 0; i < n.length - 1; i++) put("stone", box(n[i], (i + 1) * h - T, lo0, n[i + 1], (i + 1) * h, lo1));
-    put("stone", box(n[n.length - 1], n.length * h - T, s.y0, s.x1, n.length * h, s.y1));
+    // concrete flights with a 4 cm stone tread on top (seen from the well below they read as
+    // concrete, not as a tiled ceiling: t45)
+    const step = (x0: number, top: number, y0: number, x1: number, y1: number) => {
+      put("concrete", box(x0, top - T, y0, x1, top - 0.04, y1));
+      put("stone", box(x0, top - 0.04, y0, x1, top, y1));
+    };
+    for (let i = 0; i < n.length - 1; i++) step(n[i], (i + 1) * h, lo0, n[i + 1], lo1);
+    step(n[n.length - 1], n.length * h, s.y0, s.x1, s.y1);
     for (let i = n.length - 1; i > 0; i--) {
       const k = n.length + (n.length - i);
-      put("stone", box(n[i - 1], k * h - T, up0, n[i], k * h, up1));
+      step(n[i - 1], k * h, up0, n[i], up1);
     }
-    put("stone", box(s.x0, 16 * h - T, up0, n[0], 16 * h, up1));
-    // divider wall between the flights (continues the one of the S1 storey below)
-    put("stucco", box(n[0], -0.25, s.divider - 0.05, n[n.length - 1], 16 * h + 0.9, s.divider + 0.05));
+    step(s.x0, 16 * h, up0, n[0], up1);
+    // open well between the flights (t45: "hueco" as on the plans), balustrades on both edges
+    stairEye(put, box, core, 0, core.kind === "emergency" ? "railRed" : "steelBrush");
     // chain across the flight up to floor 2 (floors 2–7 out of scope)
     const chain = core.kind === "emergency" ? "railRed" : "steelBrush";
     put("steelBrush", box(n[0] - 0.03, 0.03, s.y0 + 0.06, n[0] + 0.03, 0.95, s.y0 + 0.12));
@@ -3034,11 +3048,16 @@ function platesForRooms() {
 function buildDressing(put: Put) {
   // Ground under the whole plate (patio west of 101 and the strips outside the slab outline).
   // (open over the entrance ramp: the ramp runs below N+0.00 there)
-  put("stone", box(-0.02, -0.06, -0.02, ENTRY.x0, 0.0, D + 0.02));
-  put("stone", box(ENTRY.x1, -0.06, -0.02, W + 0.02, 0.0, sideStair.y0));
-  put("stone", box(ENTRY.x1, -0.06, sideStair.y0, sideStair.xTop, 0.0, D + 0.02));
-  put("stone", box(sideStair.xFoot + 0.22, -0.06, sideStair.y0, W + 0.02, 0.0, D + 0.02)); // open over the rear stair cut
-  put("stone", box(ENTRY.x0, -0.06, RAMP.y1, ENTRY.x1, 0.0, D + 0.02));
+  // (holed over the stair wells and the lift shafts: t45, the paving capped the wells seen from
+  // below and showed through the open lift doors)
+  const ground = (x0: number, y0: number, x1: number, y1: number) => {
+    for (const r of rectMinusHoles([x0, y0, x1, y1], N1_FLOOR_HOLES)) put("stone", box(r[0], -0.06, r[1], r[2], 0.0, r[3]));
+  };
+  ground(-0.02, -0.02, ENTRY.x0, D + 0.02);
+  ground(ENTRY.x1, -0.02, W + 0.02, sideStair.y0);
+  ground(ENTRY.x1, sideStair.y0, sideStair.xTop, D + 0.02);
+  ground(sideStair.xFoot + 0.22, sideStair.y0, W + 0.02, D + 0.02); // open over the rear stair cut
+  ground(ENTRY.x0, RAMP.y1, ENTRY.x1, D + 0.02);
 
   // Park street as in the renders (dark asphalt, brick gutter line, white edge line, no furniture,
   // trees or cars) is built with the andén in buildSidewalk, sloped like the park.
@@ -3121,6 +3140,30 @@ const N1_FLOOR_HOLES: number[][] = [
   ...STAIR_CORES.map((c) => [c.n0, c.y0, c.x1, c.y1]),
   [15.951, 27.729, 20.261, LIFT_FRONT_Y0],
 ];
+/** Rectangle minus rectangular holes, as a list of rectangles (grid cells merged along x). */
+function rectMinusHoles(r: number[], holes: number[][]): number[][] {
+  const hs = holes.filter((h) => h[0] < r[2] && h[2] > r[0] && h[1] < r[3] && h[3] > r[1]);
+  if (!hs.length) return [r];
+  const xs = [...new Set([r[0], r[2], ...hs.flatMap((h) => [h[0], h[2]]).filter((v) => v > r[0] && v < r[2])])].sort((a, b) => a - b);
+  const ys = [...new Set([r[1], r[3], ...hs.flatMap((h) => [h[1], h[3]]).filter((v) => v > r[1] && v < r[3])])].sort((a, b) => a - b);
+  const out: number[][] = [];
+  for (let j = 0; j + 1 < ys.length; j++) {
+    let run: number[] | null = null;
+    for (let i = 0; i + 1 < xs.length; i++) {
+      const cx = (xs[i] + xs[i + 1]) / 2;
+      const cy = (ys[j] + ys[j + 1]) / 2;
+      const holed = hs.some((h) => cx > h[0] && cx < h[2] && cy > h[1] && cy < h[3]);
+      if (holed) {
+        if (run) out.push(run);
+        run = null;
+      } else if (run) run[2] = xs[i + 1];
+      else run = [xs[i], ys[j], xs[i + 1], ys[j + 1]];
+    }
+    if (run) out.push(run);
+  }
+  return out;
+}
+
 /** Horizontal plate over a plan ring with rectangular holes, y0..y1 (world up). */
 function holedPlate(ring: number[][], holes: number[][], y0: number, y1: number) {
   const shape = new THREE.Shape(ring.map((p) => new THREE.Vector2(p[0], -p[1])));

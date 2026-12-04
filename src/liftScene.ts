@@ -4,7 +4,7 @@
  * The cars stop at S3, S2, S1 and Nivel 1; buttons 2–7 are drawn and disabled (out of scope).
  */
 import * as THREE from "three";
-import { FLOORS, LIFT_BUTTONS, LIFT_DOOR_HALF, LIFT_FRONT_Y1, type FloorId, type LiftSim } from "./vertical.ts";
+import { FLOORS, LIFT_BUTTONS, LIFT_DOOR_HALF, LIFT_FRONT_Y0, LIFT_FRONT_Y1, type FloorId, type LiftSim } from "./vertical.ts";
 
 const CAR_H = 2.4;
 const DOOR_H = 2.1;
@@ -46,7 +46,7 @@ export function buildLifts(world: THREE.Object3D, sims: LiftSim[]): LiftView {
   const steel = new THREE.MeshStandardMaterial({ color: "#c9ced3", metalness: 0.85, roughness: 0.32 });
   const steelDark = new THREE.MeshStandardMaterial({ color: "#8d949b", metalness: 0.8, roughness: 0.38 });
   const mirror = new THREE.MeshStandardMaterial({ color: "#e8edf2", metalness: 1, roughness: 0.06 });
-  const floorMat = new THREE.MeshStandardMaterial({ color: "#2d2f33", roughness: 0.35, metalness: 0.1 });
+  const floorMat = new THREE.MeshStandardMaterial({ color: "#5d6064", roughness: 0.3, metalness: 0.1 });
   const ceilMat = new THREE.MeshStandardMaterial({ color: "#f1f1ef", roughness: 0.6 });
   const ledMat = new THREE.MeshStandardMaterial({ color: "#ffffff", emissive: "#fff6e8", emissiveIntensity: 1.6 });
   const targets: THREE.Object3D[] = [];
@@ -85,8 +85,16 @@ export function buildLifts(world: THREE.Object3D, sims: LiftSim[]): LiftView {
     // hand rail on the back wall and kick plates
     add(box(c.x0 + 0.25, 0.88, c.y0 + 0.1, c.x1 - 0.25, 0.92, c.y0 + 0.14), steelDark);
     add(box(c.x0 + 0.06, 0, c.y0 + 0.06, c.x1 - 0.06, 0.1, c.y0 + 0.07), steelDark);
-    // threshold
-    add(box(a - 0.02, -0.002, c.y1 - 0.08, b + 0.02, 0.004, c.y1 + 0.12), steelDark);
+    // car sill out to the shaft front wall, door returns and fascia over the door: the 0.13 m
+    // between the car front (DWG block y1) and the landing wall is closed, no shaft is seen
+    // through the open doors (t45)
+    const front = LIFT_FRONT_Y0 - 0.004;
+    add(box(a - 0.02, -0.1, c.y1 - 0.08, b + 0.02, 0.004, front), steelDark);
+    add(box(a - 0.08, 0, c.y1, a, CAR_H, front), steel);
+    add(box(b, 0, c.y1, b + 0.08, CAR_H, front), steel);
+    add(box(a - 0.08, DOOR_H, c.y1, b + 0.08, CAR_H, front), steel);
+    // toe guard under the sill
+    add(box(a - 0.02, -0.8, front - 0.01, b + 0.02, -0.1, front), steelDark);
     const carL = add(box(a, 0.004, c.y1 - 0.045, c.cx, DOOR_H, c.y1 - 0.02), steel);
     const carR = add(box(c.cx, 0.004, c.y1 - 0.045, b, DOOR_H, c.y1 - 0.02), steel);
     const light = new THREE.PointLight("#fff4e6", 7, 4.5, 2);
@@ -128,6 +136,8 @@ export function buildLifts(world: THREE.Object3D, sims: LiftSim[]): LiftView {
       L.name = R.name = `lift-landing-${c.id}-${f.id}`;
       world.add(L, R);
       landing.push({ f: f.id, L, R });
+      // landing sill in the wall opening (the basement slab holes run to the wall face)
+      world.add(new THREE.Mesh(box(a - 0.03, z - 0.12, LIFT_FRONT_Y0, b + 0.03, z + 0.004, y + 0.06), steelDark));
       world.add(plate(dispMat, 0.3, 0.15, c.cx, z + 2.36, y + 0.045, 0, 1));
       const ct = tex(128, 256);
       const cm = new THREE.MeshStandardMaterial({ map: ct.t, emissive: "#ffffff", emissiveMap: ct.t, emissiveIntensity: 0.4, metalness: 0.5, roughness: 0.35 });

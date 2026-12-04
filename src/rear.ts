@@ -100,3 +100,29 @@ export function sideStairZ(x: number, y: number): number | null {
   const i = Math.min(STAIR_STEPS - 2, Math.floor((x - s.xTop) / STAIR_TREAD) + 1);
   return -STAIR_RISER * i;
 }
+
+/**
+ * S1 walls under the side stair (t45: "elimina ese muro que obstruye las escalas"). The DWG walls
+ * of S1 at the street face (21.256–26.026 × 44.238–D), the back of the cut (21.858–25.692 ×
+ * 43.238–43.389) and the east wall (MUROS, x 25.547–26.176) were built up to the S1 ceiling
+ * (N−0.22) and stood up through the stair, which is cut into the terrace over S1. Inside this
+ * zone their top follows the underside of the stair (6 cm under the stone of each tread).
+ */
+export const SIDE_STAIR_WALL_ZONE = { x0: sideStair.xTop - 0.05, x1: sideStair.xFoot + 0.25, y0: sideStair.y0 - 0.16, y1: sideStair.yOut + 0.05 };
+/** Highest top allowed to a basement wall under the side stair at plan x (null: no limit). */
+export function sideStairWallCap(x: number): number | null {
+  const s = sideStair;
+  const z = SIDE_STAIR_WALL_ZONE;
+  if (x < z.x0 || x > z.x1) return null;
+  if (x >= s.xFoot) return null; // end wall of the cut (stucco, x xFoot..+0.22) hides it
+  const top = sideStairZ(Math.max(x, s.xTop + 1e-6), s.y0 + 0.5) ?? 0;
+  return top - 0.06;
+}
+/** Plan x breakpoints of the stair profile (treads and foot landing). */
+export function sideStairBreaks(): number[] {
+  const s = sideStair;
+  const out = [s.xTop];
+  for (let i = 1; i <= STAIR_STEPS - 2; i++) out.push(s.xTop + i * STAIR_TREAD);
+  out.push(s.footX0, s.xFoot);
+  return [...new Set(out.map((v) => +v.toFixed(6)))].sort((a, b) => a - b);
+}
