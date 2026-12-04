@@ -93,6 +93,32 @@ export const TOWER_VOID: Rect = (() => {
 /** Lift shafts (both cars, between the PS-ARQ-MUROS shaft walls) and the lift lobby line. */
 export const SHAFTS: Rect = { x0: 15.951, y0: 27.729, x1: 20.261, y1: 30.129 };
 
+/**
+ * Park-front balconies (Luisa 4-dic-2026, renders): one small cantilevered balcony per window on
+ * Pisos 2-4, each with its own wooden railing. Plan positions and the 1.00 m depth of the N3/N4
+ * hollow railing outlines (architect: follow the plan); the N2 plan draws one continuous
+ * balcony, the renders one per window: Piso 2 takes the N3 outlines (same windows above).
+ */
+export const PARK_BALCONY_FLOORS: TowerId[] = ["P2", "P3", "P4"];
+export const isParkBalconyRing = (r: Rect) => r.y1 <= 0.01 && r.y0 < -0.5;
+const ringRect = (ring: Ring): Rect => {
+  const xs = ring.map((p) => p[0]);
+  const ys = ring.map((p) => p[1]);
+  return { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) };
+};
+export function parkBalconies(id: TowerId): Rect[] {
+  if (!PARK_BALCONY_FLOORS.includes(id)) return [];
+  const src = id === "P2" ? "P3" : id;
+  return plan(src)
+    .walls.filter((w) => w.railing)
+    .map((w) => ringRect(w.ring))
+    .filter(isParkBalconyRing)
+    .sort((a, b) => a.x0 - b.x0);
+}
+/** Park-front windows (the MUROS window blocks on the y = 0 wall) of a floor. */
+export const parkWindows = (id: TowerId): TowerWindow[] =>
+  plan(id).windows.filter((w) => w.axis === "x" && w.y0 < 0.2 && w.y1 < 0.3).sort((a, b) => a.x0 - b.x0);
+
 /** Floor openings of a tower slab: the void, the two stair wells past their landing, the shafts. */
 export function slabHoles(): Rect[] {
   return [
@@ -257,6 +283,19 @@ export function towerCollision(id: TowerId): CollisionGeom {
   for (const g of p.glazing ?? []) obstacles.push(rectRing(g));
   for (const o of p.openings) if (o.kind === "window?") obstacles.push(o.ring);
   for (const f of furnitureOf(id)) if (BLOCKING.has(f.kind)) obstacles.push(rectRing(f));
+  // Piso 2: the N2 outline is one continuous balcony; between the per-window balconies there
+  // is no slab (air over the N1 cornice)
+  if (id === "P2") {
+    const ring = p.walls.filter((w) => w.railing).map((w) => ringRect(w.ring)).find(isParkBalconyRing);
+    const bs = parkBalconies(id);
+    if (ring && bs.length) {
+      let x = ring.x0;
+      for (const b of [...bs, { x0: ring.x1, y0: 0, x1: ring.x1, y1: 0 }]) {
+        if (b.x0 - x > 0.02) obstacles.push(rectRing({ x0: x, y0: ring.y0 - 0.02, x1: b.x0, y1: 0 }));
+        x = Math.max(x, b.x1);
+      }
+    }
+  }
   return {
     footprint: { width: W, depth: D },
     walls,

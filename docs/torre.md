@@ -73,3 +73,23 @@ vacío, subida N1 → P7 y bajada a pie, paradas del ascensor).
 Hojas y marcos de puertas, muebles de cocina/baño de los bloques, mesones (`H-251`), rótulos en el
 inspector; cornisa con teja a N+14.10, bandas y pilastras de ladrillo, arcos del N3, faroles,
 pretil de la terraza del N5, ajuste fino contra los renders y tiers de calidad.
+
+## Fachada hacia el parque (Luisa, 4-dic-2026)
+
+- **Franja blanca sobre el Nivel 1**: entre la cabeza de las vitrinas / arcos y el piso 2 el muro es
+  revoque blanco liso, no una banda de ladrillo. Alturas de la FACHADA FRONTAL (AR_06): cabeza de
+  vitrinas N+3.503, franja blanca 3.503 → 4.001 (0.498 m), cornisa delgada terracota en el borde de
+  losa 4.001 → 4.20 con un filete debajo; ahí arrancan los balcones (`fachadas/parque.ts`).
+- **Un balcón por ventana** en los pisos 2, 3 y 4 (`fachadas/balcones.ts`): ventana-puerta alta
+  con marco de madera oscura y retícula 3 × 4; balcón en voladizo con losa delgada y borde moldurado
+  terracota, baranda de MADERA café (balaustres torneados, pasamanos, laterales que se abren hacia el
+  frente), una matera pequeña en cada extremo; muro blanco entre balcones y un aplique de pared con
+  luz arriba/abajo entre ventanas.
+- Posición y fondo de los balcones: los contornos de baranda del plano N3/N4 (1.00 m de fondo,
+  confirmado por la arquitecta): 10.83–15.15, 16.36–20.56, 21.56–25.11. **Duda**: el plano N2 (y el
+  AR_06) dibujan en el piso 2 un solo balcón corrido de 10.63 a 25.05; los renders y Luisa piden uno
+  por ventana, así que el piso 2 toma los mismos tres balcones del N3 (el caminante no puede salir
+  entre ellos). **Duda**: en AR_06 la ventana central del piso 4 no tiene baranda, pero el plano N4
+  sí dibuja su balcón; se sigue el plano (tres balcones).
+- Los balcones de los pisos 6–7 (retroceso) siguen con baranda metálica negra corrida, como en el
+  render.

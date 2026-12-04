@@ -12,7 +12,7 @@ import { SHOP_DOORS, SHOP_DOOR_WIDTH, VITRINA_GLASS_BOTTOM, VITRINA_BOTTOM_RAIL,
 import { CORE, D as PD, W as PW, FLOOR_TO_FLOOR, GATE_HEAD, LEVELS, MIN_HEADROOM, PARKING_DOORS, SLAB_T, STALL_COUNTS, levelBarriers, levelCollision, levelGround, lowHeadroom, minHeadroom, nextWalkLevel, rampZ as parkRampZ, type Rect4 } from "../src/parking.ts";
 import { CORE_STAIR_WALLS } from "../src/parking.ts";
 import { FLOORS, FLOOR_Z, LIFT_ACCEL, LIFT_BUTTONS, LIFT_CARS, LIFT_SPEED, LiftSim, RISER, ROOF_Z, STAIR_CORES, TOWER_IDS, coreAt, groundOf, isTower, levelOfHeight, levelPlate, riserOf, stairSurfaces, walkFrame, walkMove, type FloorId, type WalkerEnv, type WalkerState } from "../src/vertical.ts";
-import { TOWER_LOBBY, TOWER_SLAB, TOWER_VOID, apartmentAt, apartments, furnitureOf, plan as towerPlan, slabHoles, towerCollision } from "../src/torre.ts";
+import { PARK_BALCONY_FLOORS, TOWER_LOBBY, TOWER_SLAB, TOWER_VOID, apartmentAt, apartments, furnitureOf, parkBalconies, parkWindows, plan as towerPlan, slabHoles, towerCollision } from "../src/torre.ts";
 import { BENCHES, CHAIRS, COURT, DECK, FIELD, FOUNTAIN, INLAY, PASSAGE, PLANTERS, STAIRS, TABLES, TABLE_STYLES, UMBRELLAS, VOID, TECH_ROOM, TECH_RACKS, plazaObstacles, walkablePartitions } from "../src/plaza.ts";
 
 // Source-level checks: the scene builders (src/scene/**, formerly src/scene.ts) and the app
@@ -1800,6 +1800,40 @@ console.log(`SKP pilares fachada parque (DWG → SKP): ${skpPierDeltas.join("; "
     if (/future: true/.test(ui) || !/id: `P\$\{n\}`/.test(ui)) fail("torre: pisos 2–7 no habilitados en el navegador");
     checks++;
     if (!/id: `piso-\$\{id\}`/.test(pre) || !/towerCut: id/.test(pre)) fail("torre: faltan las vistas Piso 2–7");
+    // park front (Luisa 4-dic-2026): one balcony per window on Pisos 2-4, 1.00 m deep (plan),
+    // each covering its window; white stucco strip over N1 (AR_06 3.503-4.001), no brick band
+    {
+      const out: string[] = [];
+      for (const id of PARK_BALCONY_FLOORS) {
+        const ws = parkWindows(id);
+        const bs = parkBalconies(id);
+        checks++;
+        if (ws.length !== 3 || bs.length !== ws.length) fail(`torre: ${id} fachada parque: ${ws.length} ventanas / ${bs.length} balcones`);
+        ws.forEach((w, i) => {
+          const b = bs[i];
+          checks++;
+          if (!b || b.x0 > w.x0 + 0.01 || b.x1 < w.x1 - 0.01) fail(`torre: ${id} ventana ${i + 1} sin su balcón`);
+          checks++;
+          if (b && Math.abs(-b.y0 - 1.0) > 0.01) fail(`torre: ${id} balcón ${i + 1} fondo ${(-b.y0).toFixed(2)} ≠ 1.00`);
+        });
+        for (let i = 1; i < bs.length; i++) {
+          checks++;
+          if (bs[i].x0 - bs[i - 1].x1 < 0.5) fail(`torre: ${id} balcones ${i}/${i + 1} no separados`);
+        }
+        // walker on Piso 2 stops between balconies (no slab there)
+        if (id === "P2") {
+          const cg = towerCollision(id);
+          const gx = (bs[0].x1 + bs[1].x0) / 2;
+          checks++;
+          if (!cg.obstacles.some((r) => pointInRing(gx, -0.5, r))) fail("torre: P2 se puede caminar entre balcones");
+        }
+        out.push(`${id} ${bs.map((b) => `${b.x0.toFixed(2)}–${b.x1.toFixed(2)}`).join(" / ")}`);
+      }
+      const park = readFileSync(join(root, "src/scene/fachadas/parque.ts"), "utf8");
+      checks++;
+      if (/put\("brick", box\(X0, PARK\.band0/.test(park) || !/put\("stucco", box\(X0, PARK\.band0/.test(park)) fail("fachada parque: la franja sobre N1 debe ser revoque blanco");
+      lines.push(`fachada parque: un balcón de madera por ventana (1.00 m, plano N3/N4; P2 toma los del N3): ${out.join(" · ")}; franja blanca N+3.50–4.00 y cornisa terracota 4.00–4.20 (AR_06)`);
+    }
     for (const s of lines) console.log(`torre: ${s}`);
     console.log(`torre: cubierta N+${ROOF_Z.toFixed(2)}; escaleras y ascensores N1 → piso 7; vistas Ir a… Piso 2–7 con corte de los pisos de encima`);
   }

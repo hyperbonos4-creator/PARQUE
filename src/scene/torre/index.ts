@@ -8,6 +8,7 @@
  *  - doors: lintel at 2.10 over each door gap; windows: the MUROS window blocks, sill 0 onto a
  *    balcony or terrace, 1.00 otherwise, head 2.40, brown frame and glass;
  *  - balcony railings (black steel) on the hollow balcony outlines and the N6/N7 parapet line;
+ *    the park front of Pisos 2-4 has one wooden balcony per window (fachadas/balcones.ts);
  *  - the void parapet on the three corridor sides; the two stairs continue to Piso 7;
  *  - roof: slab at N+24.00, parapet, stair and lift penthouses.
  */
@@ -26,6 +27,8 @@ import {
   glazingSill,
   nextZ,
   floorZ,
+  isParkBalconyRing,
+  PARK_BALCONY_FLOORS,
   plan,
   pointInRingT,
   slabHoles,
@@ -33,6 +36,7 @@ import {
 } from "../../torre.ts";
 import { type Put, box, holedPlate, prism } from "../core/geometry.ts";
 import { stairEye, stairRails } from "../sotanos/parkingScene.ts";
+import { isParkWindow, parkFront } from "../fachadas/balcones.ts";
 import { buildInteriors, interiorGroup } from "./interiores.ts";
 
 export const TOWER_GROUPS = [...TOWER_IDS, "CUB", ...TOWER_IDS.map(interiorGroup)] as const;
@@ -179,7 +183,8 @@ function buildFloor(put0: Put, id: TowerId) {
   // ---- walls
   for (const w of p.walls) {
     if (w.railing) {
-      if (id === "P2" && bbox(w.ring).y1 <= 0.01) continue; // park-side N2 balcony: fachadas/parque.ts
+      // park-front balconies of Pisos 2-4: one wooden balcony per window (fachadas/balcones.ts)
+      if (PARK_BALCONY_FLOORS.includes(id) && isParkBalconyRing(bbox(w.ring))) continue;
       for (const [a, b] of railingSides(p, w.ring)) railing(put, a, b, z);
       continue;
     }
@@ -217,8 +222,9 @@ function buildFloor(put0: Put, id: TowerId) {
     ];
     if (sill > 0) put("stucco", prism(ring, z, z + sill));
     put("stucco", prism(ring, z + WINDOW_HEAD, ceil));
-    windowFrame(put, wd, z + sill, z + WINDOW_HEAD);
+    if (!isParkWindow(id, wd)) windowFrame(put, wd, z + sill, z + WINDOW_HEAD);
   }
+  parkFront(put, id);
 
   // ---- glazing (thin window blocks of the DWG in wall gaps: light wells, court, rear)
   for (const gw of p.glazing ?? []) {

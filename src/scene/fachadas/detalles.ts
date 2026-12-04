@@ -332,4 +332,4 @@ function ceilingLight(put: Put, x: number, z: number) {
   put("halo", pool);
 }
 
-export { QUOIN_TOOTH, brickRing, downlight, quoinCourse, steppedPlanter, shrub, pottedPalm, archWindow, wallLantern, lanternAt, ceilingLight };
+export { QUOIN_TOOTH, brickRing, downlight, lightCard, quoinCourse, steppedPlanter, shrub, pottedPalm, archWindow, wallLantern, lanternAt, ceilingLight };

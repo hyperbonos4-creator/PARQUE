@@ -10,6 +10,7 @@ import { W } from "../../site";
 import { type Put, archSurround, box, extrudeZ, lifted, pending, plinth, rng, slopedSlab, spandrel } from "../core/geometry.ts";
 import { EL, PARK, SLAB, SOFFIT } from "../core/levels.ts";
 import { numberPlate } from "../core/signs.ts";
+import { parkBalconies } from "../../torre.ts";
 import { QUOIN_TOOTH, archWindow, brickRing, downlight, pottedPalm, quoinCourse, steppedPlanter, wallLantern } from "./detalles.ts";
 
 /** Glass shop front on a 0.15 m door-layer rectangle. Client 3-dic-2026: no masonry
@@ -60,8 +61,8 @@ function vitrina(put: Put, f: { x0: number; y0: number; x1: number; y1: number; 
  * stucco, shop fronts as one tall glass with a single vertical mullion to the floor (client 3-dic-2026: no sill),
  * arched windows with a soldier brick ring and a thin dark grid, the open entry
  * arch with a recessed vestibule and a solid wood arched door, laja base on the piers,
- * black coach lanterns, the white soffit of the N2 slab with downlights, the brick band at
- * the N2 floor line and two balconies (massing hint), low brick planters and cream bowls.
+ * black coach lanterns, a white stucco strip over the shop fronts and a thin terracotta cornice
+ * at the N2 floor line (the per-window balconies are in balcones.ts), low brick planters and cream bowls.
  */
 function buildParkFront(put: Put) {
   const ops = geom.parkOpenings;
@@ -103,44 +104,16 @@ function buildParkFront(put: Put) {
     put("brick", box(a, 0, faceY - 0.03, b, PARK.wainscot - 0.03, faceY + 0.01));
     put("concrete", box(a, PARK.wainscot - 0.03, faceY - 0.05, b, PARK.wainscot, faceY + 0.01));
   });
-  // Band between the 3.503 and 4.001 lines of AR_06 over the whole front (brick, renders).
-  put("brick", box(X0, PARK.band0, faceY - 0.04, X1, PARK.band1, faceY + 0.01));
-
-  // N+4.20 slab: white soffit cantilevering 0.75 m over the shop fronts with downlights
-  // washing the wall, and the brick band on the slab edge (renders). Nothing above the slab:
-  // the apartments (pisos 2–7) are a later phase.
-  // N2 plan: balcony slab 1.00 m deep from x 10.63 to 25.05 (A-MUROS of N2), and the slab
-  // edge line of AR_06 at 4.001 running 0.10 m past both ends of the front.
-  const BAL = { x0: 10.63, x1: 25.05, depth: 1.0 };
-  put("slabEdge", box(X0 - 0.1, PARK.band1, faceY - 0.1, X1 + 0.1, SLAB, faceY));
-  put("slabEdge", box(BAL.x0, PARK.band1, faceY - BAL.depth, BAL.x1, SLAB - 0.06, faceY - 0.1));
-  put("brick", box(BAL.x0 - 0.02, PARK.band1 + 0.02, faceY - BAL.depth - 0.02, BAL.x1 + 0.02, SLAB, faceY - BAL.depth + 0.04));
-  // N2 balcony fronts (render frontal + AR_06): five bays between the AR_06 verticals at
-  // −7.115 / −4.110 / −1.499 / +1.499 / +4.315 / +7.313 m from the door axis (pt 2006.4 of
-  // AR_06 = entry axis; jambs ±1.001 symmetric). Bays 1, 3, 5 (with the N2 windows) carry a
-  // solid brick parapet, bays 2 and 4 a black iron railing; top at 5.164 (AR_06). The middle
-  // brick piece is centred exactly on the entry arch. End bays clipped to the N2 slab
-  // (10.63 / 25.05: plan governs; AR_06 gives 10.595 / 25.023).
-  const ent = ops.find((o) => o.kind === "entry");
-  const doorAxis = ent ? (ent.x0 + ent.x1) / 2 : 17.71;
-  const bayEdges = EL.n2BayOffsets.map((d: number) => doorAxis + d);
-  bayEdges[0] = Math.max(bayEdges[0], BAL.x0);
-  bayEdges[5] = Math.min(bayEdges[5], BAL.x1);
-  const parTop = EL.n2RailTop;
-  const pz0 = faceY - BAL.depth - 0.02;
-  for (let i = 0; i < 5; i++) {
-    const a = bayEdges[i] + (i === 0 ? 0 : 0.005);
-    const b = bayEdges[i + 1] - (i === 4 ? 0 : 0.005);
-    if (i % 2 === 0) {
-      put("brick", box(a, SLAB, pz0, b, parTop - 0.04, pz0 + 0.12));
-      put("concrete", box(a - 0.01, parTop - 0.04, pz0 - 0.01, b + 0.01, parTop, pz0 + 0.13));
-    } else {
-      put("frameBlack", box(a, parTop - 0.05, pz0 + 0.03, b, parTop, pz0 + 0.08)); // handrail
-      put("frameBlack", box(a, SLAB + 0.08, pz0 + 0.04, b, SLAB + 0.12, pz0 + 0.07)); // bottom rail
-      for (let x = a + 0.06; x < b - 0.03; x += 0.12) put("frameBlack", box(x - 0.008, SLAB + 0.08, pz0 + 0.047, x + 0.008, parTop - 0.05, pz0 + 0.063));
-    }
-  }
-
+  // Luisa 4-dic-2026 (render fachada parque): between the head of the shop fronts / arches and
+  // the N2 balconies the wall is plain WHITE stucco, not a brick band: AR_06 3.503 -> 4.001
+  // (0.498 m). Above it a thin terracotta cornice on the slab edge, 4.001 -> 4.20 (AR_06),
+  // with a small fillet under it; the balconies start on it.
+  put("stucco", box(X0, PARK.band0, faceY - 0.006, X1, PARK.band1, faceY + 0.01));
+  put("brick", box(X0 - 0.1, PARK.band1, faceY - 0.1, X1 + 0.1, SLAB, faceY));
+  put("brick", box(X0 - 0.06, PARK.band1 - 0.05, faceY - 0.05, X1 + 0.06, PARK.band1, faceY));
+  // N2: one small balcony per window (fachadas/balcones.ts, Piso 2 group), not one continuous
+  // balcony: the renders override the continuous N2 outline of the plan (docs/torre.md).
+  const BALS = parkBalconies("P2");
   const lights: Array<[number, number]> = [];
   for (const op of ops) {
     const cx = (op.x0 + op.x1) / 2;
@@ -148,7 +121,8 @@ function buildParkFront(put: Put) {
       lights.push([op.x0 + 0.6, faceY - 0.45], [op.x1 - 0.6, faceY - 0.45]);
     } else lights.push([cx, faceY - 0.45]);
   }
-  for (const [x, z] of lights) if (x > BAL.x0 + 0.1 && x < BAL.x1 - 0.1) downlight(put, x, PARK.band1, z);
+  // downlights only under the balcony soffits (Piso 2 balconies, underside at N+4.00)
+  for (const [x] of lights) if (BALS.some((b) => x > b.x0 + 0.15 && x < b.x1 - 0.15)) downlight(put, x, SLAB - 0.2, faceY - 0.5);
 
   // Coach lanterns: either side of the entry arch, outer side of each arched window, and on
   // the narrow pier at the right of the first shop (renders (2) and (3)).
