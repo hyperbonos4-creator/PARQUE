@@ -4,6 +4,8 @@ import { fileURLToPath } from "node:url";
 const GATES_OPEN = ["S1-gate", "S2-gate", "S3-gate"];
 import { DOORS, DOOR_BY_ID, DoorState, GATE_SECONDS, LEAF_TO_DOOR, SWING_SECONDS, pickDoor } from "../src/doors.ts";
 import { wallPieces } from "../src/walls.ts";
+import { aptPaintPieces, aptSolids, inGap as aptInGap, isIndoorPoint as aptIndoor } from "../src/scene/torre/aptPaint.ts";
+import { ceilingZ as ceilingZOf, roomAt as towerRoomAt, WINDOW_HEAD as T_WIN_HEAD, glazingSill as tGlazingSill } from "../src/torre.ts";
 import { stairRailPlan } from "../src/scene/circulacion/stairDraw.ts";
 import { barrierRings, makeCollider, pointInRing, type CollisionGeom } from "../src/collision.ts";
 import { ANDEN_Y, ENTRY, FACADE_X0, FACADE_X1, FRONT_BARRIERS, FRONT_SOLID_ZONE, P0, P1, RAMP, DOOR_SHIFT, DWG_DOOR_Y, FLOOR_MATERIAL, RAMP_MATERIAL, RAMP_MID_X, RAMP_SLOPE_LABELLED, RECESS_WALL_INTO, frontGround, rampCorners, rampSlopeAt, rampVertices, rampVisualZ, rampZ, recessWallBottom, SIDEWALK_RUN, STEPS, STEP_RISER, STREET_DROP, sidewalkSlope, sidewalkZ } from "../src/front.ts";
@@ -2338,6 +2340,79 @@ console.log(`SKP pilares fachada parque (DWG → SKP): ${skpPierDeltas.join("; "
 
 function fmtTower(z: number) {
   return `N+${z.toFixed(2)}`;
+}
+
+// ---- Apartment paint sweep: every face visible from inside a unit's rooms is warm white, never corridor stucco
+{
+  let probes = 0;
+  let missed = 0;
+  const outdoor = /balc|terraza|patio|vac[ií]o|jard/;
+  for (const id of TOWER_IDS) {
+    const p = towerPlan(id);
+    const pieces = aptPaintPieces(id);
+    const solids: Array<{ ring: number[][]; bands: Array<[number, number]>; wall: boolean; win?: { axis: "x" | "y"; ins: number[] } }> = aptSolids(id).map((o) => ({ ring: o.ring, bands: o.bands, wall: o.wall }));
+    const z = floorZOf(id);
+    // window sill / head prisms
+    for (const w of [...p.windows, ...p.glazing]) {
+      const ring = [[w.x0, w.y0], [w.x1, w.y0], [w.x1, w.y1], [w.x0, w.y1]];
+      const mxw = (w.x0 + w.x1) / 2;
+      const myw = (w.y0 + w.y1) / 2;
+      const ins = [-1, 1].filter((sg) => aptIndoor(id, mxw + (w.axis === "x" ? 0 : sg * 0.5), myw + (w.axis === "x" ? sg * 0.5 : 0)));
+      solids.push({ ring, bands: [[0, Math.max(0, tGlazingSill(w) - 0.02)], [T_WIN_HEAD + 0.02, Math.min(2.5, ceilingZOf(id) - z - 0.03)]], wall: false, win: { axis: w.axis, ins } });
+    }
+    const gaps = p.doors.filter((d) => d.gap).map((d) => d.gap!);
+    const aptDoorsHere = aptBuilt().filter((b) => b.floor === id);
+    const covered = (x: number, y: number, h: number) =>
+      pieces.some((b) => {
+        if (h < b.z0 - 0.012 || h > b.z1 + 0.012) return false;
+        const dx = x - b.cx;
+        const dy = y - b.cy;
+        return Math.abs(dx * b.ux + dy * b.uy) <= b.len / 2 + 0.012 && Math.abs(dx * b.uy - dy * b.ux) <= b.T / 2 + 0.012;
+      });
+    const room = (x: number, y: number) => {
+      if (!apartmentAt(id, x, y)) return false;
+      const n = (towerRoomAt(id, x, y) ?? "").toLowerCase();
+      if (!n || outdoor.test(n)) return false;
+      return !solids.some((o) => o.wall && pointInRing(x, y, o.ring)) && !gaps.some((g) => pointInRing(x, y, g));
+    };
+    let shown = 0;
+    for (const sol of solids) {
+      const r = sol.ring;
+      for (let i = 0; i < r.length; i++) {
+        const a = r[i];
+        const b = r[(i + 1) % r.length];
+        const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        if (L < 0.03) continue;
+        const ux = (b[0] - a[0]) / L;
+        const uy = (b[1] - a[1]) / L;
+        for (let t = Math.min(0.06, L / 2); t < L - 0.02 || t === L / 2; t += 0.2) {
+          const mx = a[0] + ux * t;
+          const my = a[1] + uy * t;
+          for (const sg of [1, -1]) {
+            const nx = sg * uy;
+            const ny = -sg * ux;
+            if (pointInRing(mx + nx * 0.02, my + ny * 0.02, r)) continue;
+            if (solids.some((o) => o.ring !== r && (o.wall || L < 0.2) && (pointInRing(mx + nx * 0.02, my + ny * 0.02, o.ring) || (L < 0.2 && pointInRing(mx + nx * 0.045, my + ny * 0.045, o.ring))))) continue;
+            if (sol.win && Math.abs(sol.win.axis === "x" ? ny : nx) > 0.5 && !sol.win.ins.includes(Math.sign(sol.win.axis === "x" ? ny : nx))) continue;
+            if (!room(mx + nx * 0.25, my + ny * 0.25) || (!sol.wall && (!room(mx + nx * 0.6, my + ny * 0.6) || !aptIndoor(id, mx + nx * 0.5, my + ny * 0.5)))) continue;
+            if (sol.wall && aptInGap(mx, my, aptDoorsHere, 0.03)) continue;
+            for (const [h0, h1] of sol.bands)
+              for (const f of [0.15, 0.5, 0.85]) {
+                const h = z + h0 + (h1 - h0) * f;
+                probes++;
+                if (!covered(mx + nx * 0.008, my + ny * 0.008, h)) {
+                  missed++;
+                  if (process.env.PAINT_DUMP) console.log(`MISS ${id} ${sol.wall ? "wall" : "other"} L${L.toFixed(2)} (${mx.toFixed(2)},${my.toFixed(2)}) n(${nx.toFixed(0)},${ny.toFixed(0)}) h${(h - z).toFixed(2)} ${towerRoomAt(id, mx + nx * 0.25, my + ny * 0.25)}`);
+                  if (shown++ < 4) fail(`pintura apto: ${id} cara en estuco de corredor dentro de ${towerRoomAt(id, mx + nx * 0.25, my + ny * 0.25)} (${mx.toFixed(2)}, ${my.toFixed(2)}) h ${(h - z).toFixed(2)}`);
+                }
+              }
+          }
+        }
+      }
+    }
+  }
+  checks++;
+  console.log(`pintura apto: ${probes} muestras de caras interiores (muros, dinteles, antepechos, vanos), ${missed} sin pintura`);
 }
 
 console.log(`plan audit: ${checks} checks, DWG walls ${audit.walls.length} (worst ${(wallWorst * 1000).toFixed(1)} mm), doors ${doors.length}, WCs ${fx.wc.length}, tables ${TABLES.length}, chairs ${CHAIRS.length}`);

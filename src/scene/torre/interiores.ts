@@ -6,9 +6,10 @@
  */
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
-import { DOOR_HEAD, WINDOW_HEAD, apartmentAt, ceilingZ, floorZ, furnitureOf, glazingSill, plan, pointInRingT, roomAt, type FurnitureItem, type FurnitureKind } from "../../torre.ts";
+import { DOOR_HEAD, WINDOW_HEAD, apartmentAt, ceilingZ, floorZ, furnitureOf, plan, pointInRingT, roomAt, type FurnitureItem, type FurnitureKind } from "../../torre.ts";
 import { type TowerId } from "../../vertical.ts";
-import { aptBuiltOf, aptSwingHits, type AptBuilt } from "../../apartmentDoors.ts";
+import { aptBuiltOf, aptSwingHits } from "../../apartmentDoors.ts";
+import { aptPaintPieces, inGap, isIndoorPoint } from "./aptPaint.ts";
 import { aptLeaf } from "../core/doorLeaves.ts";
 import { type Put, box, prism } from "../core/geometry.ts";
 
@@ -640,16 +641,6 @@ function roomFloors(put: Put, id: TowerId, z: number) {
   }
 }
 
-function inGap(x: number, y: number, doors: AptBuilt[]) {
-  for (const b of doors) {
-    const l = b.def.leaves[0];
-    const px = l.pivot[0] + b.ux * (l.len / 2);
-    const py = l.pivot[1] + b.uy * (l.len / 2);
-    if (Math.abs((x - px) * b.ux + (y - py) * b.uy) < l.len / 2 + 0.08 && Math.abs((x - px) * b.nx + (y - py) * b.ny) < 0.2) return true;
-  }
-  return false;
-}
-
 function baseboards(put: Put, id: TowerId, z: number) {
   const doors = aptBuiltOf(id);
   const H = 0.08;
@@ -751,116 +742,6 @@ function bathWainscot(put: Put, id: TowerId, z: number) {
   }
 }
 
-function isOutdoorName(n: string) {
-  return /balcon|terraza|patio|vacio|vacío/.test(n);
-}
-
-function segHitsRect(x0: number, y0: number, x1: number, y1: number, r: { x0: number; y0: number; x1: number; y1: number }) {
-  for (let i = 0; i <= 8; i++) {
-    const t = i / 8;
-    const x = x0 + (x1 - x0) * t;
-    const y = y0 + (y1 - y0) * t;
-    if (x >= r.x0 - 0.04 && x <= r.x1 + 0.04 && y >= r.y0 - 0.04 && y <= r.y1 + 0.04) return true;
-  }
-  return false;
-}
-
-/** Indoor side of an apartment wall (a nearby 'balcón' label must not win through a window). */
-function isIndoorPoint(id: TowerId, x: number, y: number) {
-  const apt = apartmentAt(id, x, y);
-  if (!apt) return false;
-  let indoor: { x: number; y: number } | null = null;
-  let idist = 9;
-  let outdoor: { x: number; y: number } | null = null;
-  let odist = 9;
-  for (const r of plan(id).rooms) {
-    if (!pointInRingT(r.x, r.y, apt.ring)) continue;
-    const d = Math.hypot(r.x - x, r.y - y);
-    if (isOutdoorName(r.name.toLowerCase())) {
-      if (d < odist) { odist = d; outdoor = r; }
-    } else if (d < idist) { idist = d; indoor = r; }
-  }
-  if (!indoor) return false;
-  if (!outdoor || odist > idist) return true;
-  const p = plan(id);
-  return [...p.windows, ...p.glazing].some((w) => segHitsRect(x, y, outdoor!.x, outdoor!.y, w));
-}
-
-function isAptPainted(id: TowerId, x: number, y: number) {
-  // bath walls get tile on top (further out), so paint goes everywhere indoors
-  if (isIndoorPoint(id, x, y)) return true;
-  return !!apartmentAt(id, x, y) && !isOutdoorName((roomAt(id, x, y) ?? "").toLowerCase());
-}
-
-function windowAt(id: TowerId, x: number, y: number) {
-  const hit = (w: { x0: number; y0: number; x1: number; y1: number }) =>
-    x >= w.x0 - 0.06 && x <= w.x1 + 0.06 && y >= w.y0 - 0.06 && y <= w.y1 + 0.06;
-  const p = plan(id);
-  return p.windows.find(hit) ?? p.glazing.find(hit) ?? null;
-}
-
-/** Warm-white paint on apartment-facing wall sides (façade / corridor stucco is unchanged). */
-function aptPaintWalls(put: Put, id: TowerId, z: number) {
-  const doors = aptBuiltOf(id);
-  const H = ceilingZ(id) - z - 0.02;
-  const T = 0.01;
-  const SEG = 0.4;
-  for (const w of plan(id).walls) {
-    if (w.railing) continue;
-    const r = w.ring;
-    for (let i = 0; i < r.length; i++) {
-      const a = r[i];
-      const b = r[(i + 1) % r.length];
-      const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
-      if (L < 0.25) continue;
-      const ux = (b[0] - a[0]) / L;
-      const uy = (b[1] - a[1]) / L;
-      const px = uy;
-      const py = -ux;
-      const n = Math.max(1, Math.round(L / SEG));
-      const sl = L / n;
-      for (let k = 0; k < n; k++) {
-        const s0 = k * sl;
-        const s1 = (k + 1) * sl;
-        const mx = a[0] + ux * ((s0 + s1) / 2);
-        const my = a[1] + uy * ((s0 + s1) / 2);
-        if (inGap(mx, my, doors)) continue;
-        for (const s of [1, -1] as const) {
-          const qx = mx + s * px * 0.1;
-          const qy = my + s * py * 0.1;
-          if (pointInRingT(qx, qy, r)) continue;
-          if (plan(id).walls.some((o) => o !== w && pointInRingT(mx + s * px * 0.02, my + s * py * 0.02, o.ring))) continue;
-          if (!isAptPainted(id, qx, qy) && !isAptPainted(id, mx + s * px * 0.3, my + s * py * 0.3)) continue;
-          const win = windowAt(id, mx, my) ?? windowAt(id, a[0] + ux * (s0 + 0.02), a[1] + uy * (s0 + 0.02)) ?? windowAt(id, a[0] + ux * (s1 - 0.02), a[1] + uy * (s1 - 0.02));
-          // pieces along the edge: [s0,s1,bands]; only the part over the glass gets sill/head bands
-          const pieces: Array<[number, number, Array<[number, number]>]> = [];
-          if (!win) pieces.push([s0, s1, [[0, H]]]);
-          else {
-            const proj = (x: number, y: number) => (x - a[0]) * ux + (y - a[1]) * uy;
-            const cs = [proj(win.x0, win.y0), proj(win.x1, win.y1), proj(win.x0, win.y1), proj(win.x1, win.y0)];
-            const w0 = Math.max(s0, Math.min(...cs));
-            const w1 = Math.min(s1, Math.max(...cs));
-            if (w0 > s0 + 0.01) pieces.push([s0, w0, [[0, H]]]);
-            if (w1 > w0) pieces.push([w0, w1, [[0, glazingSill(win)], [WINDOW_HEAD, H]]]);
-            if (s1 > w1 + 0.01) pieces.push([Math.max(w1, s0), s1, [[0, H]]]);
-          }
-          for (const [a0, a1, bands] of pieces)
-            for (const [h0, h1] of bands) {
-              if (h1 - h0 < 0.08 || a1 - a0 < 0.005) continue;
-              const cm = (a0 + a1) / 2;
-              const cx = a[0] + ux * cm;
-              const cy = a[1] + uy * cm;
-              const g = new THREE.BoxGeometry(a1 - a0 + 0.008, h1 - h0, T);
-              g.rotateY(-Math.atan2(uy, ux));
-              g.translate(cx + s * px * (T / 2 + 0.003), z + (h0 + h1) / 2, cy + s * py * (T / 2 + 0.003));
-              put("aptPaint", g);
-            }
-        }
-      }
-    }
-  }
-}
-
 function aptCeilings(put: Put, id: TowerId, z: number) {
   const S = 0.4;
   const ceil = ceilingZ(id);
@@ -901,51 +782,6 @@ function aptCeilings(put: Put, id: TowerId, z: number) {
   void z;
 }
 
-
-function paintWindowReveals(put: Put, id: TowerId, z: number) {
-  const p = plan(id);
-  const ceil = ceilingZ(id);
-  const T = 0.016;
-  for (const w of [...p.windows, ...p.glazing]) {
-    const alongX = w.axis === "x";
-    const midX = (w.x0 + w.x1) / 2;
-    const midY = (w.y0 + w.y1) / 2;
-    const sill = glazingSill(w);
-    for (const s of [-1, 1] as const) {
-      const qx = midX + (alongX ? 0 : s * 0.5);
-      const qy = midY + (alongX ? s * 0.5 : 0);
-      if (!isIndoorPoint(id, qx, qy)) continue;
-      if (alongX) {
-        const face = s > 0 ? w.y1 + 0.004 : w.y0 - 0.004 - T;
-        const y0 = face;
-        const y1 = face + T;
-        put("aptPaint", box(w.x0 - 0.02, z + WINDOW_HEAD - 0.01, y0, w.x1 + 0.02, ceil, y1));
-        if (sill > 0.08) put("aptPaint", box(w.x0 - 0.02, z, y0, w.x1 + 0.02, z + sill + 0.01, y1));
-        put("aptPaint", box(w.x0 - 0.07, z + Math.max(0, sill - 0.01), y0, w.x0 + 0.03, z + WINDOW_HEAD + 0.02, y1));
-        put("aptPaint", box(w.x1 - 0.03, z + Math.max(0, sill - 0.01), y0, w.x1 + 0.07, z + WINDOW_HEAD + 0.02, y1));
-      } else {
-        const face = s > 0 ? w.x1 + 0.004 : w.x0 - 0.004 - T;
-        const x0 = face;
-        const x1 = face + T;
-        put("aptPaint", box(x0, z + WINDOW_HEAD - 0.01, w.y0 - 0.02, x1, ceil, w.y1 + 0.02));
-        if (sill > 0.08) put("aptPaint", box(x0, z, w.y0 - 0.02, x1, z + sill + 0.01, w.y1 + 0.02));
-        put("aptPaint", box(x0, z + Math.max(0, sill - 0.01), w.y0 - 0.07, x1, z + WINDOW_HEAD + 0.02, w.y0 + 0.03));
-        put("aptPaint", box(x0, z + Math.max(0, sill - 0.01), w.y1 - 0.03, x1, z + WINDOW_HEAD + 0.02, w.y1 + 0.07));
-      }
-      // jambs, sill and head of the opening itself (the reveal depth), warm white
-      const lo = z + Math.max(0, sill - 0.005);
-      const hi = z + WINDOW_HEAD + 0.005;
-      if (alongX) {
-        put("aptPaint", box(w.x0 - 0.004, lo, w.y0 - 0.002, w.x0 + 0.006, hi, w.y1 + 0.002));
-        put("aptPaint", box(w.x1 - 0.006, lo, w.y0 - 0.002, w.x1 + 0.004, hi, w.y1 + 0.002));
-      } else {
-        put("aptPaint", box(w.x0 - 0.002, lo, w.y0 - 0.004, w.x1 + 0.002, hi, w.y0 + 0.006));
-        put("aptPaint", box(w.x0 - 0.002, lo, w.y1 - 0.006, w.x1 + 0.002, hi, w.y1 + 0.004));
-      }
-      break;
-    }
-  }
-}
 
 function curtains(put: Put, id: TowerId, z: number) {
   const p = plan(id);
@@ -1025,8 +861,12 @@ export function buildInteriors(put0: Put, id: TowerId) {
   doorsAndFrames(put, putLeaf, id, z);
   roomFloors(put, id, z);
   aptCeilings(put, id, z);
-  aptPaintWalls(put, id, z);
-  paintWindowReveals(put, id, z);
+  for (const b of aptPaintPieces(id)) {
+    const g = new THREE.BoxGeometry(b.len, b.z1 - b.z0, b.T);
+    g.rotateY(-Math.atan2(b.uy, b.ux));
+    g.translate(b.cx, (b.z0 + b.z1) / 2, b.cy);
+    put("aptPaint", g);
+  }
   baseboards(put, id, z);
   bathWainscot(put, id, z);
   furniture(put, putD, id, z);
