@@ -1,7 +1,9 @@
 /**
  * Park-front balconies and windows of Pisos 2-4 (Luisa 4-dic-2026, render fachada parque):
  *  - every window is a tall French window, dark wood frame with a grid of mullions (3 x 4);
- *  - each window has its own small cantilevered balcony (plan outline, 1.00 m deep): a thin
+ *  - Pisos 3-4: each window has its own small cantilevered balcony (plan outline, 1.00 m deep);
+ *    Piso 2: one shared balcony along the three windows (N2 plan, 10.63-25.05; three siblings).
+ *    Every balcony: a thin
  *    terracotta slab with a moulded edge, a brown WOOD railing of turned balusters with a top
  *    handrail whose sides flare outward toward the front, and a small potted plant at each end;
  *  - white wall between balconies with a small wall sconce (up / down glow) between windows.
@@ -229,8 +231,11 @@ export function parkFront(put: Put, id: TowerId, putD: Put = put) {
     pot(putD, b.x0 + 0.3, b.y0 + 0.28, z, i * 2 + 1);
     pot(putD, b.x1 - 0.3, b.y0 + 0.28, z, i * 2 + 2);
   });
-  // sconces: between neighbouring balconies and just outside the two end ones
-  const xs = [bs[0].x0 - 0.45, ...bs.slice(1).map((b, i) => (bs[i].x1 + b.x0) / 2), bs[bs.length - 1].x1 + 0.45];
+  // sconces: between neighbouring windows and just outside the two end balconies
+  const ws = parkWindows(id);
+  const xs = [bs[0].x0 - 0.45, ...ws.slice(1).map((w, i) => (ws[i].x1 + w.x0) / 2), bs[bs.length - 1].x1 + 0.45];
+  // shared balcony (Piso 2): pots also in front of the piers between the windows
+  if (bs.length === 1) ws.slice(1).forEach((w, i) => pot(putD, (ws[i].x1 + w.x0) / 2, bs[0].y0 + 0.28, z, 11 + i));
   for (const x of xs) sconce(put, x, z + 1.75, putD);
 }
 

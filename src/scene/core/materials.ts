@@ -95,6 +95,11 @@ function materials(tex: TexSet, P: PBRSet): Record<string, THREE.Material> {
     concrete: pbr(P.concreto, 0.88, 0.7),
     vado: pbr(P.concreto, 0.92, 0.9), // broom-finished driveway concrete (t52)
     roof: std("#e7e2da", 0.88),
+    // Clay canal-tile roof (Luisa 4-dic-2026): procedural courses of barrel tiles, bump from the same canvas.
+    roofTile: (() => {
+      const t = roofTileTex();
+      return std("#ffffff", 0.78, { map: t, bumpMap: t, bumpScale: 2.5 });
+    })(),
     slabEdge: std("#efe9e3", 0.85),
     wood: std("#ffffff", 0.62, { map: tex.wood }),
     woodDark: std("#5a3826", 0.55),
@@ -180,6 +185,54 @@ function materials(tex: TexSet, P: PBRSet): Record<string, THREE.Material> {
     cableBlue: std("#2a5fa8", 0.55),
     cableYellow: std("#d7b53a", 0.55),
   };
+}
+
+/** 8 canal tiles across x 4 courses: rounded covers (light crown, dark flanks), course shadows. */
+function roofTileTex() {
+  const W = 256;
+  const c = document.createElement("canvas");
+  c.width = c.height = W;
+  const g = c.getContext("2d");
+  if (!g) throw new Error("2d");
+  g.fillStyle = "#6e2f1c";
+  g.fillRect(0, 0, W, W);
+  const cols = 8;
+  const rows = 4;
+  const cw = W / cols;
+  const rh = W / rows;
+  let seed = 7;
+  const rnd = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280);
+  for (let r = 0; r < rows; r++) {
+    for (let i = 0; i < cols; i++) {
+      const x = i * cw + (r % 2 ? cw / 2 : 0);
+      const tint = 0.85 + rnd() * 0.3;
+      const col = (k: number) => {
+        const R = Math.round(178 * tint * k), G2 = Math.round(88 * tint * k), B = Math.round(52 * tint * k);
+        return `rgb(${Math.min(255, R)},${Math.min(255, G2)},${Math.min(255, B)})`;
+      };
+      for (const dx of [0, -W]) {
+        const gr = g.createLinearGradient(x + dx, 0, x + dx + cw, 0);
+        gr.addColorStop(0, col(0.45));
+        gr.addColorStop(0.3, col(0.95));
+        gr.addColorStop(0.5, col(1.12));
+        gr.addColorStop(0.75, col(0.85));
+        gr.addColorStop(1, col(0.4));
+        g.fillStyle = gr;
+        g.fillRect(x + dx + 1, r * rh, cw - 2, rh);
+      }
+    }
+    // overlap shadow at the lower end of each course
+    const sh = g.createLinearGradient(0, (r + 1) * rh - 10, 0, (r + 1) * rh);
+    sh.addColorStop(0, "rgba(0,0,0,0)");
+    sh.addColorStop(1, "rgba(30,10,5,0.55)");
+    g.fillStyle = sh;
+    g.fillRect(0, (r + 1) * rh - 10, W, 10);
+  }
+  const map = new THREE.CanvasTexture(c);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.anisotropy = 4;
+  return map;
 }
 
 function grateTex() {

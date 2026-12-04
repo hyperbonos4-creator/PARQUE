@@ -36,6 +36,8 @@ const PARK = {
  * N1 floor plate with the entrance ramp cut out: the ramp climbs from the andén to N+0.00 through the
  * arch and the vestibule (to RAMP.y1), so there is no slab under it. The DWG ring is otherwise untouched.
  */
+/** Rear edge of the N1 plate: the street face of the retaining wall (estructura.ts wallY1). */
+const REAR_PLATE_EDGE = +(geom.footprint.depth + 0.22).toFixed(4);
 const SLAB_RING: number[][] = (() => {
   const out: number[][] = [];
   for (const p of geom.slab as number[][]) {
@@ -52,7 +54,22 @@ const SLAB_RING: number[][] = (() => {
     const yl = ay + ((by - ay) * (sideStair.xTop - ax)) / (bx - ax);
     out.splice(i0 + 1, i1 - i0 - 1, [sideStair.xTop, yl], [sideStair.xTop, sideStair.y0], [26.25, sideStair.y0]);
   }
-  return out;
+  // (Luisa 4-dic-2026) Rear terrace: the DWG plate edge ran up to 1.1 m past the retaining wall
+  // (y 45.51 at the west end), a bare tiled strip sticking out over and past the hanging planters.
+  // The plate now stops at the street face of the wall (D + 0.22); outside it only the planters
+  // and their brick corbels (fachadas/posterior.ts), whose outer face is the edge.
+  const yMax = REAR_PLATE_EDGE;
+  const clipped: number[][] = [];
+  for (let i = 0; i < out.length; i++) {
+    const p = out[i];
+    const q = out[(i + 1) % out.length];
+    if (p[1] <= yMax) clipped.push(p);
+    if (p[1] <= yMax !== q[1] <= yMax) {
+      const t = (yMax - p[1]) / (q[1] - p[1]);
+      clipped.push([+(p[0] + (q[0] - p[0]) * t).toFixed(4), yMax]);
+    }
+  }
+  return clipped;
 })();
 
 /** Openings of the N1 plate: each stair well past its floor landing, and the two lift shafts. */
@@ -64,4 +81,4 @@ const N1_FLOOR_HOLES: number[][] = [
   [15.951, 27.729, 20.261, LIFT_FRONT_Y0],
 ];
 
-export { SLAB, SOFFIT, TOILET_WALL, EL, PARK, SLAB_RING, N1_FLOOR_HOLES };
+export { SLAB, SOFFIT, TOILET_WALL, EL, PARK, SLAB_RING, N1_FLOOR_HOLES, REAR_PLATE_EDGE };

@@ -12,7 +12,7 @@ import { SHOP_DOORS, SHOP_DOOR_WIDTH, VITRINA_GLASS_BOTTOM, VITRINA_BOTTOM_RAIL,
 import { CORE, D as PD, W as PW, FLOOR_TO_FLOOR, GATE_HEAD, LEVELS, MIN_HEADROOM, PARKING_DOORS, SLAB_T, STALL_COUNTS, levelBarriers, levelCollision, levelGround, lowHeadroom, minHeadroom, nextWalkLevel, rampZ as parkRampZ, type Rect4 } from "../src/parking.ts";
 import { CORE_STAIR_WALLS } from "../src/parking.ts";
 import { FLOORS, FLOOR_Z, LIFT_ACCEL, LIFT_BUTTONS, LIFT_CARS, LIFT_SPEED, LiftSim, RISER, ROOF_Z, STAIR_CORES, TOWER_IDS, coreAt, groundOf, isTower, levelOfHeight, levelPlate, riserOf, stairSurfaces, walkFrame, walkMove, type FloorId, type WalkerEnv, type WalkerState } from "../src/vertical.ts";
-import { PARK_BALCONY_FLOORS, TERRACE_PARAPET_H, TERRACE_Y, floorZ as floorZOf, terraceParapet, TOWER_LOBBY, TOWER_SLAB, TOWER_VOID, apartmentAt, apartments, furnitureOf, parkBalconies, parkWindows, plan as towerPlan, slabHoles, towerCollision } from "../src/torre.ts";
+import { PARK_BALCONY_FLOORS, ROOF_GUTTER_RECT, TERRACE_DIVIDERS, TERRACE_DIVIDER_H, VENTILADEROS, grilleRect, roofFacets, roofTileZ, TERRACE_PARAPET_H, TERRACE_Y, floorZ as floorZOf, terraceParapet, TOWER_LOBBY, TOWER_SLAB, TOWER_VOID, apartmentAt, apartments, furnitureOf, parkBalconies, parkWindows, plan as towerPlan, slabHoles, towerCollision } from "../src/torre.ts";
 import { BENCHES, CHAIRS, COURT, DECK, FIELD, FOUNTAIN, INLAY, PASSAGE, PLANTERS, STAIRS, TABLES, TABLE_STYLES, UMBRELLAS, VOID, TECH_ROOM, TECH_RACKS, plazaObstacles, walkablePartitions } from "../src/plaza.ts";
 
 // Source-level checks: the scene builders (src/scene/**, formerly src/scene.ts) and the app
@@ -1800,39 +1800,43 @@ console.log(`SKP pilares fachada parque (DWG → SKP): ${skpPierDeltas.join("; "
     if (/future: true/.test(ui) || !/id: `P\$\{n\}`/.test(ui)) fail("torre: pisos 2–7 no habilitados en el navegador");
     checks++;
     if (!/id: `piso-\$\{id\}`/.test(pre) || !/towerCut: id/.test(pre)) fail("torre: faltan las vistas Piso 2–7");
-    // park front (Luisa 4-dic-2026): one balcony per window on Pisos 2-4, 1.00 m deep (plan),
-    // each covering its window; white stucco strip over N1 (AR_06 3.503-4.001), no brick band
+    // park front (Luisa 4-dic-2026): Piso 2 one SHARED balcony (N2 plan 10.63-25.05, three
+    // siblings); Pisos 3-4 one balcony per window; all 1.00 m deep and covering their windows
     {
       const out: string[] = [];
       for (const id of PARK_BALCONY_FLOORS) {
         const ws = parkWindows(id);
         const bs = parkBalconies(id);
+        const want = id === "P2" ? 1 : ws.length;
         checks++;
-        if (ws.length !== 3 || bs.length !== ws.length) fail(`torre: ${id} fachada parque: ${ws.length} ventanas / ${bs.length} balcones`);
-        ws.forEach((w, i) => {
-          const b = bs[i];
+        if (ws.length !== 3 || bs.length !== want) fail(`torre: ${id} fachada parque: ${ws.length} ventanas / ${bs.length} balcones (esperado ${want})`);
+        for (const [i, w] of ws.entries()) {
+          const b = bs.find((q) => q.x0 <= w.x0 + 0.01 && q.x1 >= w.x1 - 0.01);
           checks++;
-          if (!b || b.x0 > w.x0 + 0.01 || b.x1 < w.x1 - 0.01) fail(`torre: ${id} ventana ${i + 1} sin su balcón`);
-          checks++;
-          if (b && Math.abs(-b.y0 - 1.0) > 0.01) fail(`torre: ${id} balcón ${i + 1} fondo ${(-b.y0).toFixed(2)} ≠ 1.00`);
-        });
-        for (let i = 1; i < bs.length; i++) {
-          checks++;
-          if (bs[i].x0 - bs[i - 1].x1 < 0.5) fail(`torre: ${id} balcones ${i}/${i + 1} no separados`);
+          if (!b) fail(`torre: ${id} ventana ${i + 1} sin su balcón`);
         }
-        // walker on Piso 2 stops between balconies (no slab there)
-        if (id === "P2") {
-          const cg = towerCollision(id);
-          const gx = (bs[0].x1 + bs[1].x0) / 2;
+        for (const [i, b] of bs.entries()) {
           checks++;
-          if (!cg.obstacles.some((r) => pointInRing(gx, -0.5, r))) fail("torre: P2 se puede caminar entre balcones");
+          if (Math.abs(-b.y0 - 1.0) > 0.01) fail(`torre: ${id} balcón ${i + 1} fondo ${(-b.y0).toFixed(2)} ≠ 1.00`);
+        }
+        if (id === "P2") {
+          checks++;
+          if (bs[0] && (Math.abs(bs[0].x0 - 10.63) > 0.01 || Math.abs(bs[0].x1 - 25.05) > 0.01)) fail(`torre: P2 balcón compartido ${bs[0].x0}–${bs[0].x1} ≠ 10.63–25.05`);
+          const cg = towerCollision(id);
+          checks++;
+          if (cg.obstacles.some((r) => pointInRing(15.75, -0.5, r) && !(r.length > 20))) fail("torre: P2 balcón compartido cortado entre ventanas");
+        } else {
+          for (let i = 1; i < bs.length; i++) {
+            checks++;
+            if (bs[i].x0 - bs[i - 1].x1 < 0.5) fail(`torre: ${id} balcones ${i}/${i + 1} no separados`);
+          }
         }
         out.push(`${id} ${bs.map((b) => `${b.x0.toFixed(2)}–${b.x1.toFixed(2)}`).join(" / ")}`);
       }
       const park = readFileSync(join(root, "src/scene/fachadas/parque.ts"), "utf8");
       checks++;
       if (/put\("brick", box\(X0, PARK\.band0/.test(park) || !/put\("stucco", box\(X0, PARK\.band0/.test(park)) fail("fachada parque: la franja sobre N1 debe ser revoque blanco");
-      lines.push(`fachada parque: un balcón de madera por ventana (1.00 m, plano N3/N4; P2 toma los del N3): ${out.join(" · ")}; franja blanca N+3.50–4.00 y cornisa terracota 4.00–4.20 (AR_06)`);
+      lines.push(`fachada parque: balcones de madera (1.00 m): P2 uno compartido (plano N2), P3–P4 uno por ventana (plano N3/N4): ${out.join(" · ")}; franja blanca N+3.50–4.00 y cornisa terracota 4.00–4.20 (AR_06)`);
     }
     // milestone 3: tile cornice N+14.10, Piso 5 terrace parapet, N3 arches, pilasters, detail tier
     {
@@ -1857,6 +1861,66 @@ console.log(`SKP pilares fachada parque (DWG → SKP): ${skpPierDeltas.join("; "
       checks++;
       if (!/DETAIL_MAX_TIER/.test(mainSrc) || !/!detail \|\| quality\.tier <= DETAIL_MAX_TIER/.test(mainSrc)) fail("torre: el detalle fino no depende del nivel de calidad");
       lines.push(`fachada parque arriba: cornisa de teja N+14.10 (vuelo 0.45, 0.18 a cada lado), antepecho terraza P5 hasta N+${(floorZOf("P5") + TERRACE_PARAPET_H).toFixed(2)} (${par.length} tramos, retroceso y = ${TERRACE_Y}), ventanas del P3 en arco rebajado, 2 pilastras de ladrillo P5→cubierta; balaustres/tejas/materas/apliques fuera desde calidad "baja"`);
+    }
+    // Luisa 4-dic-2026 (ajustes): terrace dividers, ventiladero grilles, tile roof, no lámina, rear plate
+    {
+      const inObs = (id: TowerId, x: number, y: number) => towerCollision(id).obstacles.some((r) => pointInRing(x, y, r));
+      // P5 terrace dividers on the party-wall / pilaster lines, from the parapet to the set-back front
+      checks++;
+      if (TERRACE_DIVIDERS.length !== 2 || TERRACE_DIVIDER_H < 1.0 || TERRACE_DIVIDER_H > 1.2) fail("torre: muritos de la terraza P5");
+      for (const d of TERRACE_DIVIDERS) {
+        checks++;
+        if (d.y0 > 0.16 || d.y1 < TERRACE_Y - 0.01 || !inObs("P5", (d.x0 + d.x1) / 2, 1.6)) fail(`torre: murito P5 x ${d.x0} no separa la terraza`);
+      }
+      // ventiladeros: grille closes the whole corridor side on every floor; shafts open (slab hole)
+      for (const v of VENTILADEROS) {
+        for (const id of TOWER_IDS) {
+          const p = towerPlan(id);
+          const g = grilleRect(v);
+          checks++;
+          for (const x of [g.x0 + 0.03, (g.x0 + g.x1) / 2, g.x1 - 0.03]) if (!inObs(id, x, v.grille.y)) fail(`torre: ${id} reja del ventiladero (${v.hole.x0}) no bloquea en x ${x.toFixed(2)}`);
+          // the grille meets a wall at both ends (no gap beside it)
+          const wallAt = (x: number) => p.walls.some((w) => pointInRing(x, v.grille.y, w.ring));
+          checks++;
+          if (!wallAt(g.x0 - 0.04) || !wallAt(g.x1 + 0.04)) fail(`torre: ${id} reja del ventiladero (${v.hole.x0}) sin muro en un extremo`);
+        }
+        checks++;
+        if (!slabHoles().some((h) => h.x0 === v.hole.x0 && h.y0 === v.hole.y0)) fail("torre: ventiladero tapado por la losa");
+      }
+      // tile roof: four inward planes, none over the void (all facet points outside the gutter rectangle)
+      const facets = roofFacets();
+      const I = ROOF_GUTTER_RECT;
+      checks++;
+      if (facets.length !== 4) fail(`torre: cubierta de teja con ${facets.length} faldones`);
+      let area = 0;
+      for (const f of facets) {
+        for (const [x, y] of f.ring) {
+          checks++;
+          if (x > I.x0 + 0.001 && x < I.x1 - 0.001 && y > I.y0 + 0.001 && y < I.y1 - 0.001) fail(`torre: teja sobre el vacío en (${x.toFixed(2)}, ${y.toFixed(2)})`);
+        }
+        let a = 0;
+        for (let i = 0; i < f.ring.length; i++) a += f.ring[i][0] * f.ring[(i + 1) % f.ring.length][1] - f.ring[(i + 1) % f.ring.length][0] * f.ring[i][1];
+        area += Math.abs(a) / 2;
+      }
+      checks++;
+      if (roofTileZ((TOWER_VOID.x0 + TOWER_VOID.x1) / 2, 3.3) <= roofTileZ((TOWER_VOID.x0 + TOWER_VOID.x1) / 2, I.y0 - 0.1)) fail("torre: la teja no cae hacia el vacío");
+      checks++;
+      if (area < 600) fail(`torre: cubierta de teja cubre solo ${area.toFixed(0)} m²`);
+      const roofSrc = readFileSync(join(root, "src/scene/torre/cubierta.ts"), "utf8");
+      checks++;
+      if (!/put\("roofTile", g\)/.test(roofSrc) || !/holedPlate\(top\.slab, \[r\(TOWER_VOID\)/.test(roofSrc)) fail("torre: cubierta sin teja o con el vacío tapado");
+      // P5: no party-wall panel ("lámina") on the terrace
+      const idx = readFileSync(join(root, "src/scene/torre/index.ts"), "utf8");
+      checks++;
+      if (!/id === "P5" \? clipAboveY\(a, b, TERRACE_Y\)/.test(idx)) fail("torre: la lámina de medianera sigue sobre la terraza del P5");
+      // rear N1 terrace: plate ends at the street face of the wall, planters to the west end
+      const lv = readFileSync(join(root, "src/scene/core/levels.ts"), "utf8");
+      const post = readFileSync(join(root, "src/scene/fachadas/posterior.ts"), "utf8");
+      checks++;
+      if (!/REAR_PLATE_EDGE = \+\(geom\.footprint\.depth \+ 0\.22\)/.test(lv) || !/return clipped;/.test(lv)) fail("terraza posterior: la placa sobresale de las jardineras");
+      checks++;
+      if (!/PLANTER_X0 = 0;/.test(post) || !/hangingPlanters\(put, pRuns, skip\)/.test(post)) fail("terraza posterior: las jardineras no terminan el voladizo");
+      lines.push(`ajustes Luisa: P5 terraza con 2 muritos (h ${TERRACE_DIVIDER_H}) en las pilastras; ${VENTILADEROS.length} ventiladeros × ${TOWER_IDS.length} pisos con reja negra de piso a techo que bloquea al caminante (abiertos al aire); cubierta de teja hacia el vacío ${facets.length} faldones ${area.toFixed(0)} m², vacío sin tapar; sin lámina en la terraza del P5; placa posterior N1 hasta la cara del muro (D + 0.22), jardineras hasta x = 0`);
     }
     for (const s of lines) console.log(`torre: ${s}`);
     console.log(`torre: cubierta N+${ROOF_Z.toFixed(2)}; escaleras y ascensores N1 → piso 7; vistas Ir a… Piso 2–7 con corte de los pisos de encima`);

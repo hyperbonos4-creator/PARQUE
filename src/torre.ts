@@ -108,8 +108,9 @@ const ringRect = (ring: Ring): Rect => {
 };
 export function parkBalconies(id: TowerId): Rect[] {
   if (!PARK_BALCONY_FLOORS.includes(id)) return [];
-  const src = id === "P2" ? "P3" : id;
-  return plan(src)
+  // Piso 2 (Luisa 4-dic-2026: the three apartments are for three siblings): ONE shared balcony,
+  // the continuous outline of the N2 plan / AR_06 (10.63-25.05, 1.00 m)
+  return plan(id)
     .walls.filter((w) => w.railing)
     .map((w) => ringRect(w.ring))
     .filter(isParkBalconyRing)
@@ -152,14 +153,114 @@ export function terraceParapet(id: TowerId): Ring[] {
   return out;
 }
 
+/**
+ * Tile roof over N. CUBIERTA +24.00 (Luisa 4-dic-2026): clay canal tiles sloping INWARD to the
+ * central void (impluvium), the void left open with a box gutter round it. The roof is four planes,
+ * one per side of the void, h = ROOF_TILE_Z0 + ROOF_PITCH * (distance to the gutter rectangle along
+ * that side's normal); the planes meet in valleys on the diagonals from the gutter corners, so every
+ * eave on the outer perimeter is level per side. Pure data so verify can check it under node.
+ */
+export const ROOF_PITCH = 0.15;
+export const ROOF_TILE_Z0 = ROOF_Z + 0.12;
+export const ROOF_GUTTER = 0.3;
+export const ROOF_GUTTER_RECT: Rect = {
+  x0: TOWER_VOID.x0 - ROOF_GUTTER,
+  y0: TOWER_VOID.y0 - ROOF_GUTTER,
+  x1: TOWER_VOID.x1 + ROOF_GUTTER,
+  y1: TOWER_VOID.y1 + ROOF_GUTTER,
+};
+/** Height of the tile surface at (x, y). */
+export function roofTileZ(x: number, y: number) {
+  const I = ROOF_GUTTER_RECT;
+  const d = Math.max(I.x0 - x, x - I.x1, I.y0 - y, y - I.y1, 0);
+  return ROOF_TILE_Z0 + ROOF_PITCH * d;
+}
+type HalfPlane = [number, number, number]; // a x + b y + c >= 0
+function clipConvex(poly: Ring, planes: HalfPlane[]): Ring {
+  let out = poly;
+  for (const [a, b, c] of planes) {
+    const inp = out;
+    out = [];
+    const f = (p: number[]) => a * p[0] + b * p[1] + c;
+    for (let i = 0; i < inp.length; i++) {
+      const P = inp[i];
+      const Q = inp[(i + 1) % inp.length];
+      const fp = f(P);
+      const fq = f(Q);
+      if (fp >= 0) out.push(P);
+      if ((fp >= 0) !== (fq >= 0)) {
+        const t = fp / (fp - fq);
+        out.push([P[0] + (Q[0] - P[0]) * t, P[1] + (Q[1] - P[1]) * t]);
+      }
+    }
+    if (!out.length) break;
+  }
+  return out;
+}
+export interface RoofFacet {
+  side: "N" | "S" | "E" | "W";
+  ring: Ring;
+  holes: Ring[];
+  /** unit vector pointing down the slope (toward the void) */
+  down: [number, number];
+}
+export function roofFacets(): RoofFacet[] {
+  const ring = ROOF_PLAN_RING();
+  const I = ROOF_GUTTER_RECT;
+  const regions: Array<[RoofFacet["side"], HalfPlane[], [number, number]]> = [
+    ["N", [[0, 1, -I.y1], [1, 1, -I.y1 - I.x0], [-1, 1, -I.y1 + I.x1]], [0, -1]],
+    ["S", [[0, -1, I.y0], [1, -1, I.y0 - I.x0], [-1, -1, I.y0 + I.x1]], [0, 1]],
+    ["E", [[1, 0, -I.x1], [1, -1, -I.x1 + I.y1], [1, 1, -I.x1 - I.y0]], [-1, 0]],
+    ["W", [[-1, 0, I.x0], [-1, -1, I.x0 + I.y1], [-1, 1, I.x0 - I.y0]], [1, 0]],
+  ];
+  const out: RoofFacet[] = [];
+  for (const [side, planes, down] of regions) {
+    const r = clipConvex(ring, planes);
+    if (r.length < 3) continue;
+    const holes = VENTILADEROS.map((v) => rectRing(v.hole)).filter((h) => h.every((p) => planes.every(([a, b, c]) => a * p[0] + b * p[1] + c > 0.01)));
+    out.push({ side, ring: r, holes, down });
+  }
+  return out;
+}
+const ROOF_PLAN_RING = (): Ring => (plan("P7").slab ?? []) as Ring;
+
 /** Floor openings of a tower slab: the void, the two stair wells past their landing, the shafts. */
 export function slabHoles(): Rect[] {
   return [
     TOWER_VOID,
     ...STAIR_CORES.map((c) => ({ x0: c.n0, y0: c.y0, x1: c.x1, y1: c.y1 })),
     SHAFTS,
+    ...VENTILADEROS.map((v) => v.hole),
   ];
 }
+
+/**
+ * Ventiladeros (Luisa 4-dic-2026): the two small "vacío" light / vent shafts of the plans next to
+ * the laundry rooms (glazing at y 16.07-16.23), stacked N2-N7 and open on their north side onto
+ * the corridor. They stay open to the air (hole in every slab and in the roof); a black steel
+ * grille, floor to ceiling, closes each one from the corridor so nobody walks in.
+ */
+export interface Ventiladero {
+  hole: Rect;
+  /** grille line on the corridor side (x0 -> x1 at y), 0.05 m thick */
+  grille: { x0: number; x1: number; y: number };
+}
+export const VENTILADEROS: Ventiladero[] = [
+  { hole: { x0: 10.28, y0: 16.23, x1: 11.59, y1: 17.82 }, grille: { x0: 10.31, x1: 11.59, y: 17.855 } },
+  { hole: { x0: 15.86, y0: 16.23, x1: 17.26, y1: 17.62 }, grille: { x0: 15.86, x1: 17.26, y: 17.65 } },
+];
+export const grilleRect = (v: Ventiladero): Rect => ({ x0: v.grille.x0, y0: v.grille.y - 0.03, x1: v.grille.x1, y1: v.grille.y + 0.03 });
+
+/**
+ * Piso 5 terrace dividers (Luisa 4-dic-2026): low walls across the 0-3.30 terrace on the lines of
+ * the two party walls / brick pilasters (x 15.71-15.86 and 21.56-21.71), from the parapet to the
+ * set-back front, so each apartment has its own terrace. 1.10 m, stucco with a concrete cap.
+ */
+export const TERRACE_DIVIDER_H = 1.1;
+export const TERRACE_DIVIDERS: Rect[] = [
+  { x0: 15.71, y0: 0.15, x1: 15.86, y1: 3.3 },
+  { x0: 21.56, y0: 0.15, x1: 21.71, y1: 3.3 },
+];
 
 /** Apartment number (floor digit + the two digits of the sheet label; see docs/torre.md). */
 export function apartments(id: TowerId): Array<TowerApartment & { id: string; floor: TowerId }> {
@@ -317,19 +418,8 @@ export function towerCollision(id: TowerId): CollisionGeom {
   for (const o of p.openings) if (o.kind === "window?") obstacles.push(o.ring);
   for (const f of furnitureOf(id)) if (BLOCKING.has(f.kind)) obstacles.push(rectRing(f));
   for (const q of terraceParapet(id)) obstacles.push(q);
-  // Piso 2: the N2 outline is one continuous balcony; between the per-window balconies there
-  // is no slab (air over the N1 cornice)
-  if (id === "P2") {
-    const ring = p.walls.filter((w) => w.railing).map((w) => ringRect(w.ring)).find(isParkBalconyRing);
-    const bs = parkBalconies(id);
-    if (ring && bs.length) {
-      let x = ring.x0;
-      for (const b of [...bs, { x0: ring.x1, y0: 0, x1: ring.x1, y1: 0 }]) {
-        if (b.x0 - x > 0.02) obstacles.push(rectRing({ x0: x, y0: ring.y0 - 0.02, x1: b.x0, y1: 0 }));
-        x = Math.max(x, b.x1);
-      }
-    }
-  }
+  if (id === "P5") for (const d of TERRACE_DIVIDERS) obstacles.push(rectRing(d));
+  for (const v of VENTILADEROS) obstacles.push(rectRing(grilleRect(v)));
   return {
     footprint: { width: W, depth: D },
     walls,

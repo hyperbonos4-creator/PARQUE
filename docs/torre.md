@@ -118,3 +118,35 @@ pretil de la terraza del N5, ajuste fino contra los renders y tiers de calidad.
   baja 445 / 215 k.
 - Dudas: en el render aparecen ventanitas angostas entre las ventanas de los pisos 3–4 que no
   están en planta ni en AR_06; no se modelaron (manda el plano).
+
+## Ajustes de Luisa (4-dic-2026, rama `torre/ajustes-luisa`)
+
+1. **Balcón compartido en el piso 2**: los tres apartamentos son para tres hermanos; un solo
+   balcón corrido con la medida del plano N2 / AR_06 (10.63–25.05, 1.00 m), la misma baranda de
+   madera, materas en los extremos y frente a los machones entre ventanas. Pisos 3–4 siguen con un
+   balcón por ventana.
+2. **Terraza del piso 5 con muritos**: dos muros bajos de 1.10 m (revoque blanco, remate de
+   concreto) en las líneas de las pilastras / muros medianeros (x 15.71–15.86 y 21.56–21.71), del
+   antepecho a la fachada retrocedida: cada apartamento con su terraza. Bloquean al caminante.
+3. **Cubierta de teja hacia el vacío** (`scene/torre/cubierta.ts`, datos en `torre.ts`
+   `roofFacets`): cuatro faldones de teja de barro que caen hacia el vacío central (pendiente
+   15 %, `ROOF_PITCH`), con limahoyas en las diagonales; el vacío queda abierto con canal (zinc)
+   alrededor, remate de tejas y cuatro bajantes en sus esquinas. Los muros del perímetro suben con
+   la cubierta y terminan 0.25 m sobre la teja con remate de ladrillo; casetas de escaleras y
+   ascensor se conservan. **Ojo**: con luces de hasta 17.6 m desde el vacío, la cumbrera del
+   perímetro queda ~2.4 m (frente) a 2.6 m (fondo) sobre la losa; con menor pendiente baja ese
+   muro (p. ej. 12 % → ~1.9–2.1 m). Pendiente a confirmar con la arquitecta.
+4. **Ventiladeros**: los dos "vacío" de las plantas junto a las zonas de ropas (x 10.28–11.59 y
+   15.86–17.26, y 16.23–17.8), abiertos hacia el corredor en N2–N7. Quedan abiertos al aire (vano en
+   cada losa y en la cubierta, con brocal) y una reja negra de piso a techo los cierra desde el
+   corredor; el caminante no puede entrar.
+5–6. **Lámina eliminada**: el revestimiento de medianera del piso 5 se dibujaba también a lo largo
+   de la terraza (0–3.30) y sobresalía como un plano beige de piso a techo sobre el extremo de la
+   cornisa. Ahora la medianera del piso 5 empieza en el retroceso (y = 3.30); la terraza termina con
+   su antepecho.
+7. **Terraza posterior N1**: la placa del DWG llegaba hasta 1.1 m afuera del muro (y 45.51 en el
+   extremo oeste), una franja enchapada que sobresalía de las jardineras. La placa ahora termina en
+   la cara del muro hacia la calle (D + 0.22); afuera solo las jardineras colgadas y sus ménsulas de
+   ladrillo, que llegan hasta el extremo oeste del muro (x = 0) y rematan con jardinera + ménsula.
+- La cornisa de teja termina en dos cabezales de revoque con el remate inclinado: ninguna teja
+  asoma por los extremos.
