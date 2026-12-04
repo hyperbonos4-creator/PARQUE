@@ -105,8 +105,51 @@ function openCommonArrival(p: TowerPlan): TowerPlan {
     doors: p.doors.filter((d) => !core.some((c) => isStairArrivalDoor(d, c))),
   };
 }
+/**
+ * Luisa 4-dic-2026 (2nd catch): next to the emergency door, in the L-corner north of the core,
+ * the DWG leaves a full-height slot between the door-wall stub and the north enclosure wall,
+ * through which the red flights show from the corridor. Close it with a wall (floor to soffit).
+ */
+function closeEmergencyCorner(p: TowerPlan): TowerPlan {
+  const c = STAIR_CORES.find((q) => q.kind === "emergency")!;
+  const bb = (w: TowerWall) => {
+    const xs = w.ring.map((q) => q[0]);
+    const ys = w.ring.map((q) => q[1]);
+    return { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) };
+  };
+  const walls = p.walls.filter((w) => !w.railing).map(bb);
+  // stub west of the slot: starts at the core's west face, sits just north of the core
+  const stub = walls.find((b) => Math.abs(b.x0 - (c.x0 - 0.1)) < 0.06 && Math.abs(b.y0 - c.y1) < 0.03 && b.x1 - b.x0 < 0.8);
+  // north enclosure wall: horizontal, east of the stub, a little north of the core
+  const north = walls
+    .filter((b) => b.x1 - b.x0 > 1.5 && b.y0 > c.y1 && b.y0 < c.y1 + 0.6 && b.x0 > c.x0 && b.x0 < c.x0 + 1.5)
+    .sort((a, b) => a.x0 - b.x0)[0];
+  const ref0 = p.walls.find((w) => !w.railing)!;
+  const extra: TowerWall[] = [];
+  // east face: the DWG leaves a 0.3 m duct strip between the core and the next wall, open to the
+  // stair (seen from hab ppl / shut). Close it solid between the core's south and north walls.
+  const eastWall = walls.filter((b) => b.x0 > c.x1 + 0.1 && b.x0 < c.x1 + 0.5 && b.y1 - b.y0 > 2).sort((a, b) => a.x0 - b.x0)[0];
+  const covered = walls.some((b) => b.x0 <= c.x1 + 0.02 && b.x1 >= c.x1 + 0.05 && b.y0 <= c.y0 + 0.2 && b.y1 >= c.y1 - 0.2);
+  if (eastWall && !covered && north) {
+    const ex0 = c.x1;
+    const ex1 = eastWall.x0;
+    extra.push({ ...ref0, holes: undefined, ring: [[ex0, c.y0 - 0.1], [Math.min(ex1, ex0 + 0.1), c.y0 - 0.1], [Math.min(ex1, ex0 + 0.1), north.y0], [ex0, north.y0]] });
+  }
+  // north: the flights end at the core line (y1); the DWG north wall stands 0.35 m further out,
+  // leaving a dead strip where the wall handrail had nothing to hang on. Build the enclosure wall
+  // tight to the flight (the strip is filled solid, floor to soffit).
+  if (north && north.y0 - c.y1 > 0.05) extra.push({ ...ref0, holes: undefined, ring: [[c.x0 - 0.1, c.y1], [c.x1, c.y1], [c.x1, north.y0 + 0.01], [c.x0 - 0.1, north.y0 + 0.01]] });
+  if (!stub || !north || north.x0 - stub.x1 < 0.05) return { ...p, walls: [...p.walls, ...extra] };
+  const x0 = stub.x1;
+  const x1 = north.x0;
+  const y0 = c.y1;
+  const y1 = north.y1;
+  const ring = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+  const ref = p.walls.find((w) => !w.railing)!;
+  return { ...p, walls: [...p.walls, ...extra, { ...ref, ring, holes: undefined } as TowerWall] };
+}
 const OPEN_PLANS: Record<TowerId, TowerPlan> = Object.fromEntries(
-  TOWER_IDS.map((id) => [id, closeEmergencyDoorWall(openCommonArrival(LV[DWG_OF[id]]))]),
+  TOWER_IDS.map((id) => [id, closeEmergencyCorner(closeEmergencyDoorWall(openCommonArrival(LV[DWG_OF[id]])))]),
 ) as Record<TowerId, TowerPlan>;
 export const plan = (id: TowerId): TowerPlan => OPEN_PLANS[id];
 export const ROOF_PLAN: TowerPlan = LV.CUB;

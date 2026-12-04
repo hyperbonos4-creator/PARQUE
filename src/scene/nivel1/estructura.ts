@@ -90,7 +90,7 @@ function buildStructure(put: Put) {
       const jx1 = Math.max(...d.jambs.map((j) => j[2]));
       const jy0 = Math.min(...d.jambs.map((j) => j[1]));
       const jy1 = Math.max(...d.jambs.map((j) => j[3]));
-      put("lacquer", box(jx0, h, jy0, jx1, h + 0.05, jy1)); // slim head
+      void jx0; void jx1; void jy0; void jy1;
     }
     const js = d.jambs;
     const ox0 = Math.min(...js.map((j) => j[0]));
@@ -98,7 +98,13 @@ function buildStructure(put: Put) {
     const oy0 = Math.min(...js.map((j) => j[1]));
     const oy1 = Math.max(...js.map((j) => j[3]));
     const lintelTop = rear ? SOFFIT : inToilets({ x0: ox0, y0: oy0, x1: ox1, y1: oy1 + 0.0 }) || (oy0 > 26.0 && oy0 < 26.2 && ox0 > 21.8 && ox1 < 23.8) ? TOILET_WALL : SLAB;
-    if (ox1 - ox0 > oy1 - oy0) put("stucco", box(ox0, h + 0.05, oy0, ox1, lintelTop, oy0 + (rear ? 0.15 : 0.1)));
+    // Square head (Luisa 4-dic): a frame head in the jamb material across the full jamb depth,
+    // flush on the leaf top (no see-through slot), and solid wall above it up to the slab.
+    if (!rear) {
+      const headMat = door.kind === "fire" || door.kind === "tech" ? "steelFire" : "lacquer";
+      put(headMat, box(ox0, h, oy0, ox1, h + 0.06, oy1));
+      put("stucco", box(ox0, h + 0.06, oy0, ox1, lintelTop, oy1));
+    } else if (ox1 - ox0 > oy1 - oy0) put("stucco", box(ox0, h + 0.05, oy0, ox1, lintelTop, oy0 + 0.15));
     else put("stucco", box(ox0, h + 0.05, oy0, ox0 + 0.1, SLAB, oy1));
     if (isStairDoor(d)) {
       // Sign on the public (plazuela / corridor) side of the wall, above the opening: the core
@@ -381,16 +387,33 @@ export function n1ToP2(put: Put, c: StairCore, mat: string) {
   guardRun(put, box, c.n7, (N1_P2_FLIGHT1 + 2) * R, topX, zTop, yBeye, mat);
   newel(put, box, c.n7, zMid, c.yd - 0.09, c.yd + 0.09, mat);
 
-  // outer / wall side
+  // eye: newel at the foot of flight 1 so the guard does not start in mid-air
+  newel(put, box, Math.max(s0, c.n0), 0, ye - 0.03, ye + 0.03, mat);
+
+  // outer / wall side (rebuilt 4-dic-2026): ONE continuous wall rail at 0.90 m — up flight 1 on
+  // the south wall, level round the mid landing (south, far and north walls, with brackets), a
+  // gooseneck at n7 and up flight 2 on the north wall. No loose bar over the landing.
+  const hW = 0.9;
+  const wr = (xa: number, za: number, xb: number, zb: number, y: number, wy: number) => wallRail(put, box, xa, za + hW - GUARD_H, xb, zb + hW - GUARD_H, y, wy, mat);
+  const xEnd1 = s0 + N1_P2_FLIGHT1 * T;
+  const xf = c.x1 - 0.06;
+  const ys = c.y0 + 0.06;
+  const yn = c.y1 - 0.06;
   if (c.id === "core") {
     const yv = c.y0 + 0.05;
-    guardRun(put, box, s0, R, s0 + N1_P2_FLIGHT1 * T, N1_P2_FLIGHT1 * R, yv, mat);
+    guardRun(put, box, s0, R, xEnd1, N1_P2_FLIGHT1 * R, yv, mat);
     guardRun(put, box, c.n7, zMid, c.x1 - 0.04, zMid, yv, mat);
   } else {
-    wallRail(put, box, s0, R, s0 + N1_P2_FLIGHT1 * T, N1_P2_FLIGHT1 * R, c.y0 + 0.06, c.y0, mat);
+    wr(s0, R, xEnd1, N1_P2_FLIGHT1 * R, ys, c.y0);
+    put(mat, box(xEnd1 - 0.02, N1_P2_FLIGHT1 * R + hW - 0.02, ys - 0.02, xEnd1 + 0.02, zMid + hW + 0.02, ys + 0.02)); // gooseneck
+    wr(xEnd1, zMid, xf, zMid, ys, c.y0);
   }
-  wallRail(put, box, c.n7, (N1_P2_FLIGHT1 + 2) * R, topX, zTop, c.y1 - 0.06, c.y1, mat);
-  put(mat, box(c.x1 - 0.08, zMid + GUARD_H - 0.02, c.y0 + 0.05, c.x1 - 0.04, zMid + GUARD_H + 0.02, c.y1 - 0.06));
+  // far wall of the mid landing, on brackets
+  put(mat, box(xf - 0.02, zMid + hW - 0.02, ys, xf + 0.02, zMid + hW + 0.02, yn));
+  for (const y of [ys + 0.3, (ys + yn) / 2, yn - 0.3]) put("steelBrush", box(xf, zMid + hW - 0.06, y - 0.01, c.x1, zMid + hW - 0.02, y + 0.01));
+  wr(xf, zMid, c.n7, zMid, yn, c.y1);
+  put(mat, box(c.n7 - 0.02, zMid + hW - 0.02, yn - 0.02, c.n7 + 0.02, (N1_P2_FLIGHT1 + 2) * R + hW + 0.02, yn + 0.02)); // gooseneck
+  wr(c.n7, (N1_P2_FLIGHT1 + 2) * R, topX, zTop, yn, c.y1);
 
   // Piso 2 arrival: L-shaped slab opening — full guard along the floor edge next to the
   // descending flight (lane B from n1p2Top to n0) so nobody falls in (Luisa, 4-dic-2026)

@@ -224,3 +224,35 @@ x 25.45–26.96, y 9.79–11.35), basta cambiar `exteriorGrilles` en `src/torre.
   noche; baños con azulejo de gran formato, espejo y toallero. El detalle fino
   se apaga en calidad «baja». El plano no se mueve.
 
+
+## Ajustes Luisa 7 (PAR-6.2, 4-dic-2026): interiores, puertas a escuadra y escalera de emergencia rehecha
+
+**Escalera de emergencia: lo que dibujan los planos** (DWG `ARQ_EDIFICIO PARQUE TORRE PLANEX.dwg`, núcleo extraído por `scripts/extract-torre.py`; las láminas PDF Layout1–7 solo rotulan "escalera / sube / baja", sin cotas de peldaño):
+- Núcleo este (a la entrada de los baños): x 21,156–25,256, y 21,459–23,859 (4,10 × 2,40 m), escalera en U.
+- Por piso: **2 tramos de 8 contrahuellas** (7 huellas de 0,30 m entre n0 = 22,158 y n7 = 24,258) más un **descanso intermedio** de 1,00 m (x 24,258–25,256) contra el muro del fondo. El **descanso de piso** (x ≤ 22,158) queda del lado de la puerta.
+- Tramo A: sube hacia el este desde el piso (carril y < 22,609). Tramo B: sube hacia el oeste hasta el piso de arriba (carril y > 22,709). **Ojo de 0,10 m** en y = 22,659, sin muro.
+- Contrahuella: 0,1875 m en los sótanos (3,00 / 16) y 0,2062 m en la torre (3,30 / 16). N1→P2: 23 × 0,1826 en una U de 10 + 11 huellas de 0,25, con descanso a N+2,01 (sin cambios).
+- Ancho de tramo: unos 1,10 m (de muro a ojo).
+
+**Rehecho:** cada piso tiene un solo modelo de pasamanos (`stairRailPlan` en `circulacion/stairDraw.ts`), que usan tanto el render como verify:
+- En el ojo, una baranda de 1,05 m por tramo que sigue la pendiente de ese tramo. Cada una termina en pilarotes: al pie del tramo A, en el descanso intermedio (común a los dos tramos) y al llegar el tramo B al piso de arriba. Los balaustres se apoyan en las huellas.
+- En los muros, un pasamanos de 0,90 m con ménsulas a lo largo del tramo A, que da la vuelta al descanso por los muros y sube por el tramo B. Hace un cuello de cisne en n7.
+- En la escalera común, el lado del vacío lleva una baranda completa de 1,05 m.
+- Ningún pasamanos cruza otro, tampoco los del tramo de arriba o de abajo. No hay piezas sueltas.
+
+**Cerramiento (P2–P7):** se cerraron tres huecos del DWG que dejaban ver los tramos rojos desde el corredor:
+- La ranura de 0,45 m a la izquierda de la puerta (esquina norte).
+- La franja de 0,29 m del ducto al este del núcleo, que se veía desde la hab. ppl del 210.
+- La franja muerta de 0,35 m al norte del tramo B, donde el pasamanos de muro no tenía muro.
+
+Ahora la única abertura es la puerta. verify lanza ~33 000 visuales por piso desde el corredor.
+
+**Puertas de N1 y sótanos:**
+- El cabezal es de acero (o laca en los baños), del mismo material que las jambas, va a ras de la hoja y ocupa todo el fondo del vano. Encima, muro macizo hasta la losa. Así no queda ranura sobre la hoja ni dintel beige de 10 cm.
+- verify comprueba que las 452 puertas tengan cabeza horizontal, hojas a escuadra del muro (las del apartamento, a escuadra de su propio muro, que en la torre va unos grados fuera de eje), hojas de igual altura y del ancho del vano.
+
+**Interiores:**
+- Cocinas con alacenas, zócalo retranqueado y frentes con manija. El fondo se detecta con sondas de 5/10/15 cm (antes fallaba en el 301). Vidrio negro de salpicadero en los tramos con estufa.
+- Sofás y cama con piezas redondeadas (RoundedBoxGeometry). Paleta arena/salvia.
+- Placa con el número del apartamento en cada puerta de acceso (dígitos de 7 segmentos en acero).
+- La pintura blanca cubre también remates de muro, jambas, revelos y caras junto a baños.

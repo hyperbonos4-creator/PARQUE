@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 const GATES_OPEN = ["S1-gate", "S2-gate", "S3-gate"];
 import { DOORS, DOOR_BY_ID, DoorState, GATE_SECONDS, LEAF_TO_DOOR, SWING_SECONDS, pickDoor } from "../src/doors.ts";
 import { wallPieces } from "../src/walls.ts";
+import { stairRailPlan } from "../src/scene/circulacion/stairDraw.ts";
 import { barrierRings, makeCollider, pointInRing, type CollisionGeom } from "../src/collision.ts";
 import { ANDEN_Y, ENTRY, FACADE_X0, FACADE_X1, FRONT_BARRIERS, FRONT_SOLID_ZONE, P0, P1, RAMP, DOOR_SHIFT, DWG_DOOR_Y, FLOOR_MATERIAL, RAMP_MATERIAL, RAMP_MID_X, RAMP_SLOPE_LABELLED, RECESS_WALL_INTO, frontGround, rampCorners, rampSlopeAt, rampVertices, rampVisualZ, rampZ, recessWallBottom, SIDEWALK_RUN, STEPS, STEP_RISER, STREET_DROP, sidewalkSlope, sidewalkZ } from "../src/front.ts";
 import { APRON_Y0, APRON_Y1, ASPHALT_RISE, SIDEWALK_RISE, SIDE_STAIR_WALL_ZONE, apronWings, apronZ, rearGround, sideStairWallCap } from "../src/rear.ts";
@@ -1967,7 +1968,7 @@ console.log(`SKP pilares fachada parque (DWG → SKP): ${skpPierDeltas.join("; "
       if (!/isTower\(f\.id\)/.test(liftSrc) || !/wx - 0\.07/.test(liftSrc)) fail("torre: los rellanos de los ascensores sin marco o botonera");
       // rails ≥ 1.05 on the void-facing flights
       checks++;
-      if (GUARD_H < 1.0 || !/c\.id === "core"/.test(railSrc) || !/GUARD_H/.test(railSrc))
+      if (GUARD_H < 1.0 || !/c\.id === "core"/.test(readFileSync(join(root, "src/scene/circulacion/stairDraw.ts"), "utf8")) || !/drawStairRailing/.test(railSrc))
         fail("torre: faltan barandas de 1,05 m en el lado abierto de la escalera hacia el vacío");
       checks++;
       if (LIFT_DOOR_HALF < 0.45 || LIFT_DOOR_HALF > 0.5) fail(`torre: hoja de ascensor ${LIFT_DOOR_HALF * 2} m (debe ser 0,90–1,00)`);
@@ -2018,7 +2019,7 @@ console.log(`SKP pilares fachada parque (DWG → SKP): ${skpPierDeltas.join("; "
       if (!/TOWER_FIRE_DOORS/.test(readFileSync(join(root, "src/main.ts"), "utf8")) || !/towerFireHinges/.test(scnSrc))
         fail("torre: las puertas de emergencia no están en el sistema E / DoorState");
       checks++;
-      if (!/flightSoffit/.test(drawSrc) || !/guardRun/.test(railSrc) || !/guardRun/.test(n1Src))
+      if (!/flightSoffit/.test(drawSrc) || !/drawStairRailing/.test(railSrc) || !/guardRun/.test(n1Src))
         fail("torre: faltan la losa inclinada de los tramos o las barandas completas (pasamanos + balaustres + zócalo)");
       checks++;
       if (!/flightY0/.test(drawSrc) || !/c\.id === "core" \? c\.y0/.test(drawSrc))
@@ -2115,6 +2116,126 @@ console.log(`SKP pilares fachada parque (DWG → SKP): ${skpPierDeltas.join("; "
       env.doorOpen = (q) => open.has(q);
       setDoors();
       console.log(`puertas de apartamento: ${all.length} (P2–P7), cerradas al cargar, E, bloquean cerradas; muebles fuera del giro`);
+    }
+
+    // Luisa 4-dic-2026 (2nd catch): emergency stair enclosed on every tower floor; the only
+    // sightline from the corridor into the stair is through the door opening.
+    {
+      const c = STAIR_CORES.find((q) => q.kind === "emergency")!;
+      let rays = 0;
+      for (const id of TOWER_IDS) {
+        const p = towerPlan(id);
+        const solid = p.walls.filter((w) => !w.railing).map((w) => w.ring);
+        const inSolid = (x: number, y: number) => solid.some((r) => pointInRing(x, y, r));
+        const door = { x0: c.x0 - 0.15, x1: c.x0 + 0.05, y0: c.gapT[0] - 0.01, y1: c.gapT[1] + 0.01 };
+        const targets: Array<[number, number]> = [];
+        for (let x = c.x0 + 0.3; x < c.x1 - 0.2; x += 0.8) for (let y = c.y0 + 0.2; y < c.y1 - 0.1; y += 0.6) targets.push([x, y]);
+        let bad = 0;
+        for (let x = c.x0 - 2.5; x < c.x1 + 2.5; x += 0.45)
+          for (let y = c.y0 - 2.5; y < c.y1 + 2.5; y += 0.45) {
+            if (x > c.x0 - 0.2 && x < c.x1 + 0.2 && y > c.y0 - 0.2 && y < c.y1 + 0.55) continue; // stair enclosure (core + north strip to its wall)
+            if (inSolid(x, y)) continue;
+            for (const [tx, ty] of targets) {
+              rays++;
+              const n = Math.ceil(Math.hypot(tx - x, ty - y) / 0.03);
+              let blocked = false;
+              let viaDoor = false;
+              for (let i = 1; i < n; i++) {
+                const px = x + ((tx - x) * i) / n;
+                const py = y + ((ty - y) * i) / n;
+                if (px >= door.x0 && px <= door.x1 && py >= door.y0 && py <= door.y1) viaDoor = true;
+                if (inSolid(px, py)) { blocked = true; break; }
+              }
+              checks++;
+              if (!blocked && !viaDoor && bad++ < 3) fail(`torre: ${id} se ve la escalera de emergencia desde (${x.toFixed(2)}, ${y.toFixed(2)}) sin pasar por la puerta`);
+            }
+          }
+      }
+      console.log(`cerramiento escalera de emergencia P2–P7: ${rays} visuales desde el corredor, solo por la puerta`);
+    }
+
+    // Luisa 4-dic-2026: U-stair railings rebuilt from the plan — no rail crosses another, every
+    // rail end rests on a newel, a wall bracket/return or the next rail, nothing isolated.
+    {
+      const storeys: Array<[number, number]> = [];
+      for (const l of LEVELS) storeys.push([l.z, RISER]);
+      for (const id of TOWER_IDS) if (id !== "P7") storeys.push([FLOOR_Z[id], riserOf(FLOOR_Z[id])]);
+      const segDist = (p1: number[], q1: number[], p2: number[], q2: number[]) => {
+        let best = Infinity;
+        for (let i = 0; i <= 40; i++) for (let j = 0; j <= 40; j++) {
+          const a = p1.map((v, k) => v + (q1[k] - v) * (i / 40));
+          const b = p2.map((v, k) => v + (q2[k] - v) * (j / 40));
+          best = Math.min(best, Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]));
+        }
+        return best;
+      };
+      const near = (a: number[], b: number[]) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) < 0.01;
+      let nr = 0;
+      for (const c of STAIR_CORES)
+        for (const [z, r] of storeys) {
+          const { rails, newels } = stairRailPlan(c, z, r);
+          for (let i = 0; i < rails.length; i++) {
+            const s = rails[i];
+            nr++;
+            for (const [end, p] of [[s.endA, s.a], [s.endB, s.b]] as const) {
+              checks++;
+              const ok =
+                end === "newel"
+                  ? newels.some((n) => Math.hypot(n.x - p[0], n.y - p[1]) < 0.1 && p[2] >= n.z0 && p[2] <= n.z1 + 0.01)
+                  : end === "wall"
+                    ? Math.min(Math.abs(p[1] - c.y0), Math.abs(p[1] - c.y1), Math.abs(p[0] - c.x1)) < 0.1 || Math.abs(p[0] - c.n0) < 0.01
+                    : rails.some((o, j) => j !== i && (near(o.a, p) || near(o.b, p)));
+              if (!ok) fail(`escaleras: ${c.id} z ${z.toFixed(2)} pasamanos ${i} con un extremo suelto (${end})`);
+            }
+            for (let j = i + 1; j < rails.length; j++) {
+              const o = rails[j];
+              if (near(s.a, o.a) || near(s.a, o.b) || near(s.b, o.a) || near(s.b, o.b)) continue;
+              checks++;
+              if (segDist(s.a, s.b, o.a, o.b) < 0.04) fail(`escaleras: ${c.id} z ${z.toFixed(2)} pasamanos ${i} y ${j} se cruzan`);
+            }
+          }
+          // rails of consecutive storeys (the flight below / above) must not cross either
+          const up = stairRailPlan(c, z + 16 * r, r).rails;
+          for (const s of rails) for (const o of up) {
+            if (near(s.a, o.a) || near(s.a, o.b) || near(s.b, o.a) || near(s.b, o.b)) continue;
+            checks++;
+            if (segDist(s.a, s.b, o.a, o.b) < 0.04) fail(`escaleras: ${c.id} z ${z.toFixed(2)} pasamanos cruzan con el tramo de arriba`);
+          }
+        }
+      console.log(`escaleras (U, común y emergencia, S3→P7): ${nr} pasamanos, cada uno sigue un solo tramo o descanso, terminan en pilarote/muro, sin cruces ni piezas sueltas`);
+    }
+
+    // Luisa 4-dic-2026: every door square to its wall, flat head, leaves fitted to the frame
+    {
+      const every = [...DOORS, ...PARKING_DOORS, ...TOWER_FIRE_DOORS, ...APT_DOORS()];
+      let n = 0;
+      for (const d of every) {
+        if (d.kind === "gate" || d.kind === "park") continue;
+        const hs = d.leaves.map((l) => l.height);
+        checks++;
+        if (Math.max(...hs) - Math.min(...hs) > 0.005) fail(`puertas: ${d.id} hojas de alturas distintas (escalón en la cabeza)`);
+        for (const l of d.leaves) {
+          checks++;
+          // square to its own wall: axis walls → multiple of 90°; tower apartment walls run a few
+          // degrees off-axis, so their leaf must match the frame direction built from that wall
+          const ab = aptBuilt().find((q) => q.def.id === d.id);
+          const ref = ab ? -Math.atan2(ab.uy, ab.ux) : null;
+          const q = l.baseYaw / (Math.PI / 2);
+          const dq = ref === null ? Math.abs(q - Math.round(q)) : Math.abs(Math.sin(l.baseYaw - ref));
+          if (dq > 1e-3) fail(`puertas: ${d.id} hoja sesgada respecto al muro (${l.baseYaw})`);
+          const w = Math.max(l.rect.x1 - l.rect.x0, l.rect.y1 - l.rect.y0);
+          checks++;
+          if (Math.abs(w - l.len) > 0.02) fail(`puertas: ${d.id} hoja ${l.id} no coincide con su vano (${w.toFixed(3)} vs ${l.len.toFixed(3)})`);
+          checks++;
+          if (l.height < 2.0 || l.height > 2.4) fail(`puertas: ${d.id} altura de hoja fuera de rango`);
+        }
+        n++;
+      }
+      // N1: head piece starts exactly at the leaf top (no see-through slot)
+      const src = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../src/scene/nivel1/estructura.ts"), "utf8");
+      checks++;
+      if (!/put\(headMat, box\(ox0, h, oy0, ox1, h \+ 0\.06, oy1\)\)/.test(src)) fail("puertas: N1 sin cabezal a ras de la hoja");
+      console.log(`puertas: ${n} con cabeza horizontal, hojas a escuadra del muro y del ancho del vano, sin ranura sobre la hoja`);
     }
 
     // Luisa 4-dic-2026 (ajustes): terrace dividers, ventiladero grilles, tile roof, no lámina, rear plate

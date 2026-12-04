@@ -12,8 +12,8 @@ import * as THREE from "three";
 import { CORE, D, GATE_HEAD, LEVELS, PARKING_DOORS, SLAB_T, rampProfile, type Level, type Ramp, type Rect4 } from "../../parking.ts";
 import { REAR_STREET_PTS, SIDE_STAIR_WALL_ZONE, sideStairBreaks, sideStairWallCap } from "../../rear.ts";
 import type { DoorLeaf } from "../../doors.ts";
-import { GUARD_H, RISER, STAIR_CORES, levelPlate, type StairCore } from "../../vertical.ts";
-import { flightSoffit, flightY0, guardRun, landingSlab, stoneTreads, wallRail } from "../circulacion/stairDraw.ts";
+import { RISER, STAIR_CORES, levelPlate, type StairCore } from "../../vertical.ts";
+import { drawStairRailing, flightSoffit, flightY0, landingSlab, stoneTreads } from "../circulacion/stairDraw.ts";
 
 type Put = (n: string, g: THREE.BufferGeometry) => void;
 type Box = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number) => THREE.BufferGeometry;
@@ -34,51 +34,16 @@ export interface ParkingHelpers {
  * flights and along the far landing (the well side: stairEye), 0.90 m over the
  * nosings, on brackets.
  */
-export function stairRails(put: Put, box: Box, c: StairCore, z: number, mat: string, R = RISER) {
-  const H = GUARD_H;
-  // north wall (real wall): handrail on brackets only
-  wallRail(put, box, c.n7, z + 8.5 * R, c.n0, z + 15.5 * R, c.y1 - 0.06, c.y1, mat);
-  // far wall of the mid landing (real wall)
-  put(mat, box(c.x1 - 0.08, z + 8 * R + H - 0.02, c.y0 + 0.04, c.x1 - 0.04, z + 8 * R + H + 0.02, c.y1 - 0.06));
-  if (c.id === "core") {
-    // south edge is open to the vacío: a full guard, not a lone bar on brackets
-    const y = c.y0 + 0.05;
-    guardRun(put, box, c.n0, z + R, c.n7, z + 8 * R, y, mat);
-    guardRun(put, box, c.n7, z + 8 * R, c.x1 - 0.04, z + 8 * R, y, mat);
-  } else {
-    wallRail(put, box, c.n0, z + R * 0.5, c.n7, z + 7.5 * R, c.y0 + 0.06, c.y0, mat);
-  }
+export function stairRails(_put: Put, _box: Box, _c: StairCore, _z: number, _mat: string, _R = RISER) {
+  // (rebuilt) all rails of the storey are drawn by stairEye → drawStairRailing (one model)
 }
 
 /**
- * Open well ("ojo de escalera", t45): no wall between the two flights. The DWG/AR_01 draw only a
- * line at the divider; the flights stand 0.10 m apart and each inner edge carries a steel
- * balustrade (posts every 0.10 m, top rail 1.05 m over the nosings, bottom stringer), so the
- * flights above and below are seen through the well on every level.
+ * Railing of one storey of the U stair, rebuilt from the plan (stairDraw.stairRailPlan): eye
+ * guard per flight ending on newels, wall rails round the mid landing; no crossing rails.
  */
 export function stairEye(put: Put, box: Box, c: StairCore, z: number, mat: string, R = RISER) {
-  const T = (c.n7 - c.n0) / 7;
-  const H = GUARD_H;
-  const bar = (xa: number, za: number, xb: number, zb: number, y: number, t: number, m: string) => {
-    const g = new THREE.BoxGeometry(1, t, 0.03);
-    g.scale(Math.hypot(xb - xa, zb - za), 1, 1);
-    g.rotateZ(Math.atan2(zb - za, xb - xa));
-    g.translate((xa + xb) / 2, (za + zb) / 2, y);
-    put(m, g);
-  };
-  for (const [ya, up] of [[c.yd - 0.065, true], [c.yd + 0.065, false]] as Array<[number, boolean]>) {
-    // nosing line of the flight: A rises east from z, B rises west from z + 1.5
-    const zl = (x: number) => (up ? z + ((x - c.n0) / T + 1) * R : z + 8 * R + ((c.n7 - x) / T + 1) * R);
-    bar(c.n0, zl(c.n0) + H, c.n7, zl(c.n7) + H, ya, 0.05, mat); // top rail
-    bar(c.n0, zl(c.n0) + 0.06, c.n7, zl(c.n7) + 0.06, ya, 0.04, "steelBrush"); // stringer
-    for (let x = c.n0 + 0.05; x < c.n7 - 0.02; x += 0.1) {
-      const step = Math.floor((x - c.n0) / T);
-      const tread = up ? z + (step + 1) * R : z + 8 * R + (7 - step) * R;
-      put("steelBrush", box(x - 0.008, tread, ya - 0.008, x + 0.008, zl(x) + H - 0.02, ya + 0.008));
-    }
-  }
-  // newel posts at both ends of the well
-  for (const x of [c.n0, c.n7]) put(mat, box(x - 0.025, z + (x === c.n0 ? R : 8 * R), c.yd - 0.09, x + 0.025, z + (x === c.n0 ? R : 8 * R) + H + 0.05, c.yd + 0.09));
+  drawStairRailing(put, box, c, z, R, mat);
 }
 
 /** Front entrance ramp area of N1 (front.ts ENTRY / RAMP): the S1 ceiling has a drop there. */

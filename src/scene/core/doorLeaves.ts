@@ -139,7 +139,7 @@ const DOOR_HINGES: Record<string, [number, number, number, number, number?]> = O
  * `entry` uses a warmer oak with two raised panels; interior doors are painted lacquer.
  * Built in local +x from the hinge, same convention as every other leaf.
  */
-function aptLeaf(put: Put, leaf: DoorLeaf, entry: boolean) {
+function aptLeaf(put: Put, leaf: DoorLeaf, entry: boolean, plate?: string) {
   const L = leaf.len;
   const h = leaf.height;
   const T = 0.021;
@@ -184,6 +184,50 @@ function aptLeaf(put: Put, leaf: DoorLeaf, entry: boolean) {
   for (const y of [0.2, 1.05, 1.86]) put("steelBrush", box(0.001, y, -T - 0.004, 0.018, y + 0.1, T + 0.004));
   lever(put, L - 0.1, 1.0, T, 1);
   lever(put, L - 0.1, 1.0, -T, -1);
+  if (entry && plate) numberPlate(put, L / 2, 1.6, T, plate);
+}
+
+// 7-segment digits: a b c d e f g
+const SEG7: Record<string, string> = { "0": "abcdef", "1": "bc", "2": "abged", "3": "abgcd", "4": "fgbc", "5": "afgcd", "6": "afgedc", "7": "abc", "8": "abcdefg", "9": "abcfgd" };
+function numberPlate(put: Put, cx: number, cy: number, T: number, text: string) {
+  const digits = text.replace(/\D/g, "").slice(0, 4);
+  const W = 0.2;
+  const H = 0.11;
+  for (const face of [1, -1] as const) {
+    const z0 = face * (T + 0.003);
+    const z1 = face * (T + 0.009);
+    const zz = (a: number, b: number) => [Math.min(a, b), Math.max(a, b)] as const;
+    const [pa, pb] = zz(z0, z1);
+    put("blackMatte", box(cx - W / 2, cy - H / 2, pa, cx + W / 2, cy + H / 2, pb));
+    const [da, db] = zz(z1, face * (T + 0.012));
+    // "APTO" bar above the digits
+    put("steelBrush", box(cx - 0.07, cy + 0.032, da, cx + 0.07, cy + 0.04, db));
+    const dw = 0.03;
+    const dh = 0.05;
+    const gap = 0.012;
+    const total = digits.length * dw + (digits.length - 1) * gap;
+    // digits are mirrored on the back face so each reads correctly from its side
+    for (let i = 0; i < digits.length; i++) {
+      const k = face < 0 ? i : digits.length - 1 - i;
+      const x0 = cx - total / 2 + k * (dw + gap);
+      const y0 = cy - 0.038;
+      const th = 0.006;
+      const segs = SEG7[digits[i]] ?? "";
+      const flip = (a: number, b: number): [number, number] => (face < 0 ? [x0 + a, x0 + b] : [x0 + dw - b, x0 + dw - a]);
+      const S = (c: string, a: number, b: number, ya: number, yb: number) => {
+        if (!segs.includes(c)) return;
+        const [u0, u1] = flip(a, b);
+        put("steelBrush", box(u0, y0 + ya, da, u1, y0 + yb, db));
+      };
+      S("a", 0, dw, dh - th, dh);
+      S("g", 0, dw, dh / 2 - th / 2, dh / 2 + th / 2);
+      S("d", 0, dw, 0, th);
+      S("f", 0, th, dh / 2, dh);
+      S("e", 0, th, 0, dh / 2);
+      S("b", dw - th, dw, dh / 2, dh);
+      S("c", dw - th, dw, 0, dh / 2);
+    }
+  }
 }
 
 export { isStairDoor, isChuteHatch, isTechDoor, fireLeaf, techLeaf, rearLeaf, bathLeaf, shopLeaf, aptLeaf, DOOR_HINGES };

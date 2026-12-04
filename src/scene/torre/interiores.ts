@@ -5,6 +5,7 @@
  * `Pnd`, apagadas en calidad "baja"). Los muros del plano no se mueven.
  */
 import * as THREE from "three";
+import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { DOOR_HEAD, WINDOW_HEAD, apartmentAt, ceilingZ, floorZ, furnitureOf, glazingSill, plan, pointInRingT, roomAt, type FurnitureItem, type FurnitureKind } from "../../torre.ts";
 import { type TowerId } from "../../vertical.ts";
 import { aptBuiltOf, aptSwingHits, type AptBuilt } from "../../apartmentDoors.ts";
@@ -43,7 +44,7 @@ function doorsAndFrames(put: Put, putLeaf: (leafId: string, mat: string, g: THRE
       put(mat, prism(quad(-jamb, tA, W + jamb, tB), z + DOOR_HEAD, z + DOOR_HEAD + 0.06));
     }
     const lput: Put = (n, g) => putLeaf(l.id, n, g);
-    aptLeaf(lput, l, b.entry);
+    aptLeaf(lput, l, b.entry, b.entry ? (b.def.label.match(/\d{3}/)?.[0] ?? "") : undefined);
   }
 }
 
@@ -51,15 +52,17 @@ type Side = "x0" | "x1" | "y0" | "y1";
 function backSide(walls: Ring[], f: FurnitureItem, prefer: "long" | "short" | "any" = "any"): Side {
   const mx = (f.x0 + f.x1) / 2;
   const my = (f.y0 + f.y1) / 2;
-  const probes: Array<[Side, number, number]> = [
-    ["x0", f.x0 - 0.15, my],
-    ["x1", f.x1 + 0.15, my],
-    ["y0", mx, f.y0 - 0.15],
-    ["y1", mx, f.y1 + 0.15],
-  ];
+  const probes: Array<[Side, number, number]> = [];
+  for (const e of [0.05, 0.1, 0.15]) {
+    probes.push(["x0", f.x0 - e, my], ["x1", f.x1 + e, my], ["y0", mx, f.y0 - e], ["y1", mx, f.y1 + e]);
+  }
   const longX = f.x1 - f.x0 >= f.y1 - f.y0;
   const ok = (s: Side) => prefer === "any" || (prefer === "long") === (s[0] === "y" ? longX : !longX);
   const hit = probes.filter(([s, x, y]) => ok(s) && walls.some((w) => pointInRingT(x, y, w)));
+  if (prefer === "any") {
+    const longHit = hit.find(([s]) => (s[0] === "y") === longX);
+    if (longHit) return longHit[0];
+  }
   if (hit.length) return hit[0][0];
   return prefer === "short" ? (longX ? "x0" : "y0") : longX ? "y1" : "x1";
 }
@@ -75,7 +78,21 @@ function frame(put: Put, f: FurnitureItem, side: Side, z: number) {
     else r = [f.x1 - v1, f.y0 + u0, f.x1 - v0, f.y0 + u1];
     put(mat, box(r[0], z + h0, r[1], r[2], z + h1, r[3]));
   };
-  return { w, d, B };
+  const R = (mat: string, u0: number, v0: number, u1: number, v1: number, h0: number, h1: number, rad = 0.04) => {
+    let r: number[];
+    if (side === "y0") r = [f.x0 + u0, f.y0 + v0, f.x0 + u1, f.y0 + v1];
+    else if (side === "y1") r = [f.x0 + u0, f.y1 - v1, f.x0 + u1, f.y1 - v0];
+    else if (side === "x0") r = [f.x0 + v0, f.y0 + u0, f.x0 + v1, f.y0 + u1];
+    else r = [f.x1 - v1, f.y0 + u0, f.x1 - v0, f.y0 + u1];
+    const sx = r[2] - r[0];
+    const sy = h1 - h0;
+    const sz = r[3] - r[1];
+    const rr = Math.min(rad, sx / 2.01, sy / 2.01, sz / 2.01);
+    const g = new RoundedBoxGeometry(sx, sy, sz, 2, rr);
+    g.translate((r[0] + r[2]) / 2, z + (h0 + h1) / 2, (r[1] + r[3]) / 2);
+    put(mat, g);
+  };
+  return { w, d, B, R };
 }
 
 const COUNTER_TOP = 0.9;
@@ -135,21 +152,23 @@ function furniture(put: Put, putD: Put, id: TowerId, z: number) {
             y1: [(f.x0 + f.x1) / 2, f.y1 + 0.15],
           };
           const [px, py] = probe[side];
-          return walls.some((ring) => pointInRingT(px, py, ring));
+          const [ax0, ay0] = toward(side);
+          return [0, 0.05, 0.1].some((e) => walls.some((ring) => pointInRingT(px + ax0 * e, py + ay0 * e, ring)));
         })();
-        B("dark", 0, 0, w, d, 0, 0.08);
-        B("oak", 0.01, 0.01, w - 0.01, d - 0.01, 0.08, top - 0.04);
+        B("dark", 0, 0, w, d - 0.06, 0, 0.1);
+        B(f.kind === "counter" ? "lacquer" : "oak", 0.01, 0.01, w - 0.01, d - 0.02, 0.1, top - 0.04);
         B("quartz", -0.015, -0.015, w + 0.015, d + 0.02, top - 0.04, top);
         const n = Math.max(1, Math.round(w / 0.45));
         for (let i = 0; i < n; i++) {
           const u0 = 0.02 + (i * (w - 0.04)) / n;
           const u1 = 0.02 + ((i + 1) * (w - 0.04)) / n;
-          B("hpl", u0 + 0.012, d - 0.02, u1 - 0.012, d + 0.004, 0.12, top - 0.08);
+          B(f.kind === "counter" ? "hpl" : "oak", u0 + 0.006, d - 0.02, u1 - 0.006, d + 0.004, 0.11, top - 0.06);
           const hx = i % 2 === 0 ? u1 - 0.06 : u0 + 0.06;
           B("blackMatte", hx - 0.008, d, hx + 0.008, d + 0.016, 0.48, 0.72);
         }
         if (f.kind === "counter" && wallBacked) {
-          B("bathTile", 0, -0.01, w, 0.02, top, top + 0.48);
+          const hasCook = items.some((c) => c.kind === "cooktop" && c.x0 < f.x1 && c.x1 > f.x0 && c.y0 < f.y1 && c.y1 > f.y0);
+          B(hasCook ? "tvGlass" : "bathTile", 0, -0.01, w, 0.02, top, top + 0.58);
           // upper cabinets, skipping the cooktop hood span and windows
           const cuts: Array<[number, number]> = [];
           for (const c of items) {
@@ -177,7 +196,7 @@ function furniture(put: Put, putD: Put, id: TowerId, z: number) {
             const u0 = 0.02 + (i * (w - 0.04)) / un;
             const u1 = 0.02 + ((i + 1) * (w - 0.04)) / un;
             if (blockedU(u0, u1)) continue;
-            B("hpl", u0 + 0.006, 0.0, u1 - 0.006, 0.34, 1.48, 2.18);
+            B("hpl", u0 + 0.006, 0.0, u1 - 0.006, 0.34, 1.5, 2.2);
             B("oak", u0, 0.0, u1, 0.02, 1.48, 2.18);
             const hx = i % 2 === 0 ? u1 - 0.06 : u0 + 0.06;
             B("blackMatte", hx - 0.007, 0.34, hx + 0.007, 0.355, 1.7, 1.92);
@@ -320,35 +339,36 @@ function furniture(put: Put, putD: Put, id: TowerId, z: number) {
         break;
       }
       case "bed": {
-        const { w, d, B } = frame(put, f, backSide(walls, f, "short"), z);
-        B("walnut", 0, 0, w, d, 0.0, 0.28);
-        B("walnut", 0, 0, w, 0.08, 0, 1.08);
-        B("linen", 0.04, 0.06, w - 0.04, d - 0.04, 0.28, 0.5);
-        B("duvet", -0.01, 0.28, w + 0.01, d + 0.01, 0.48, 0.58);
-        B("throwBlue", 0.02, d - 0.42, w - 0.02, d - 0.1, 0.55, 0.64);
-        const pw = w > 1.3 ? w / 2 - 0.14 : w - 0.22;
-        B("linen", 0.08, 0.08, 0.08 + pw, 0.46, 0.55, 0.82);
-        if (w > 1.3) B("linen", w - 0.08 - pw, 0.08, w - 0.08, 0.46, 0.55, 0.82);
-        B("pillowBlue", w / 2 - 0.2, 0.24, w / 2 + 0.2, 0.52, 0.62, 0.86);
+        const { w, d, B, R } = frame(put, f, backSide(walls, f, "short"), z);
+        B("walnut", 0, 0, w, d, 0.0, 0.26);
+        R("walnut", 0, 0, w, 0.08, 0, 1.08, 0.02);
+        R("linen", 0.03, 0.06, w - 0.03, d - 0.03, 0.24, 0.48, 0.05);
+        R("duvet", -0.02, 0.4, w + 0.02, d + 0.02, 0.4, 0.58, 0.07);
+        R("throwBlue", -0.03, d - 0.5, w + 0.03, d - 0.12, 0.5, 0.61, 0.04);
+        const pw = w > 1.3 ? w / 2 - 0.12 : w - 0.2;
+        R("linen", 0.08, 0.1, 0.08 + pw, 0.42, 0.5, 0.68, 0.07);
+        if (w > 1.3) R("linen", w - 0.08 - pw, 0.1, w - 0.08, 0.42, 0.5, 0.68, 0.07);
+        R("pillowBlue", w / 2 - 0.22, 0.26, w / 2 + 0.22, 0.42, 0.54, 0.8, 0.06);
         break;
       }
       case "sofa": {
-        const { w, d, B } = frame(put, f, backSide(walls, f, "long"), z);
-        const arm = Math.min(0.16, w * 0.12);
-        B("walnut", 0.04, 0.04, w - 0.04, d - 0.04, 0, 0.1);
-        B("sofaFabric", 0, 0, w, d, 0.1, 0.38);
-        B("sofaFabric", 0, 0, arm, d, 0.1, 0.62);
-        B("sofaFabric", w - arm, 0, w, d, 0.1, 0.62);
-        B("sofaFabric", 0, 0, w, 0.18, 0.36, 0.86);
+        const { w, d, B, R } = frame(put, f, backSide(walls, f, "long"), z);
+        const arm = Math.min(0.18, w * 0.12);
+        B("walnut", 0.05, 0.05, w - 0.05, d - 0.05, 0, 0.1);
+        R("sofaFabric", 0, 0, w, d, 0.1, 0.38, 0.05);
+        R("sofaFabric", 0, 0, arm, d, 0.1, 0.62, 0.07);
+        R("sofaFabric", w - arm, 0, w, d, 0.1, 0.62, 0.07);
+        R("sofaFabric", arm - 0.02, 0, w - arm + 0.02, 0.2, 0.34, 0.84, 0.07);
         const nc = w - 2 * arm > 1.6 ? 3 : 2;
         const cw = (w - 2 * arm) / nc;
         for (let i = 0; i < nc; i++) {
-          const u0 = arm + i * cw + 0.012;
-          const u1 = arm + (i + 1) * cw - 0.012;
-          B("sofaFabric", u0, 0.18, u1, d - 0.02, 0.36, 0.5);
-          B("sofaFabric", u0 + 0.02, 0.16, u1 - 0.02, 0.34, 0.5, 0.78);
+          const u0 = arm + i * cw + 0.01;
+          const u1 = arm + (i + 1) * cw - 0.01;
+          R("sofaFabric", u0, 0.16, u1, d - 0.01, 0.36, 0.52, 0.06);
+          R("sofaFabric", u0 + 0.02, 0.14, u1 - 0.02, 0.36, 0.5, 0.82, 0.08);
         }
-        B("pillowBlue", arm + 0.08, 0.18, arm + 0.4, 0.46, 0.5, 0.78);
+        R("pillowBlue", arm + 0.06, 0.24, arm + 0.44, 0.38, 0.5, 0.86, 0.06);
+        R("throwBlue", w - arm - 0.44, 0.24, w - arm - 0.06, 0.38, 0.5, 0.86, 0.06);
         break;
       }
       case "armchair": {
@@ -703,7 +723,7 @@ function bathWainscot(put: Put, id: TowerId, z: number) {
       const a = r[i];
       const b = r[(i + 1) % r.length];
       const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
-      if (L < 0.25) continue;
+      if (L < 0.03) continue;
       const ux = (b[0] - a[0]) / L;
       const uy = (b[1] - a[1]) / L;
       const px = uy;
@@ -767,8 +787,9 @@ function isIndoorPoint(id: TowerId, x: number, y: number) {
 }
 
 function isAptPainted(id: TowerId, x: number, y: number) {
-  if (isBathInterior(id, x, y)) return false;
-  return isIndoorPoint(id, x, y);
+  // bath walls get tile on top (further out), so paint goes everywhere indoors
+  if (isIndoorPoint(id, x, y)) return true;
+  return !!apartmentAt(id, x, y) && !isOutdoorName((roomAt(id, x, y) ?? "").toLowerCase());
 }
 
 function windowAt(id: TowerId, x: number, y: number) {
@@ -808,21 +829,32 @@ function aptPaintWalls(put: Put, id: TowerId, z: number) {
           const qx = mx + s * px * 0.1;
           const qy = my + s * py * 0.1;
           if (pointInRingT(qx, qy, r)) continue;
-          if (!isAptPainted(id, qx, qy)) continue;
-          const win = windowAt(id, mx, my);
-          const bands: Array<[number, number]> = win
-            ? [
-                [0, glazingSill(win)],
-                [WINDOW_HEAD, H],
-              ]
-            : [[0, H]];
-          for (const [h0, h1] of bands) {
-            if (h1 - h0 < 0.08) continue;
-            const g = new THREE.BoxGeometry(s1 - s0 + 0.008, h1 - h0, T);
-            g.rotateY(-Math.atan2(uy, ux));
-            g.translate(mx + s * px * (T / 2 + 0.003), z + (h0 + h1) / 2, my + s * py * (T / 2 + 0.003));
-            put("aptPaint", g);
+          if (plan(id).walls.some((o) => o !== w && pointInRingT(mx + s * px * 0.02, my + s * py * 0.02, o.ring))) continue;
+          if (!isAptPainted(id, qx, qy) && !isAptPainted(id, mx + s * px * 0.3, my + s * py * 0.3)) continue;
+          const win = windowAt(id, mx, my) ?? windowAt(id, a[0] + ux * (s0 + 0.02), a[1] + uy * (s0 + 0.02)) ?? windowAt(id, a[0] + ux * (s1 - 0.02), a[1] + uy * (s1 - 0.02));
+          // pieces along the edge: [s0,s1,bands]; only the part over the glass gets sill/head bands
+          const pieces: Array<[number, number, Array<[number, number]>]> = [];
+          if (!win) pieces.push([s0, s1, [[0, H]]]);
+          else {
+            const proj = (x: number, y: number) => (x - a[0]) * ux + (y - a[1]) * uy;
+            const cs = [proj(win.x0, win.y0), proj(win.x1, win.y1), proj(win.x0, win.y1), proj(win.x1, win.y0)];
+            const w0 = Math.max(s0, Math.min(...cs));
+            const w1 = Math.min(s1, Math.max(...cs));
+            if (w0 > s0 + 0.01) pieces.push([s0, w0, [[0, H]]]);
+            if (w1 > w0) pieces.push([w0, w1, [[0, glazingSill(win)], [WINDOW_HEAD, H]]]);
+            if (s1 > w1 + 0.01) pieces.push([Math.max(w1, s0), s1, [[0, H]]]);
           }
+          for (const [a0, a1, bands] of pieces)
+            for (const [h0, h1] of bands) {
+              if (h1 - h0 < 0.08 || a1 - a0 < 0.005) continue;
+              const cm = (a0 + a1) / 2;
+              const cx = a[0] + ux * cm;
+              const cy = a[1] + uy * cm;
+              const g = new THREE.BoxGeometry(a1 - a0 + 0.008, h1 - h0, T);
+              g.rotateY(-Math.atan2(uy, ux));
+              g.translate(cx + s * px * (T / 2 + 0.003), z + (h0 + h1) / 2, cy + s * py * (T / 2 + 0.003));
+              put("aptPaint", g);
+            }
         }
       }
     }
