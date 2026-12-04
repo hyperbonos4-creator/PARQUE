@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import geom from "./data/nivel1.geometry.json";
 import { ARRIVAL, D, REAR_STREET_PTS, STAIR_RISER, STAIR_STEPS, STAIR_TREAD, W, sampleGround, sideStair, streetZ } from "./site";
+import { APRON_Y0, APRON_Y1, REAR_GATES, apronWings, apronZ, gateFaceZ } from "./rear";
 import { BENCHES, CHAIRS, CORE_STRIPS, COURT, DECK, FIELD, FOUNTAIN, INLAY, PASSAGE, PLANTERS, PORCELAIN, SQUARE_TABLE, STAIRS, TABLES, TABLE_STYLES, TECH_RACKS, TECH_ROOM, UMBRELLAS, VOID } from "./plaza";
 import { Reflector } from "three/examples/jsm/objects/Reflector.js";
 import audit from "./data/nivel1.audit.json";
@@ -73,6 +74,7 @@ const TILE: Record<string, number | [number, number]> = {
   andenTile: 1.6,
   asphalt: 4,
   concrete: 2.4,
+  vado: 2.4,
   wood: 1.2,
   shutter: 2.2,
   grass: 5,
@@ -300,6 +302,7 @@ function materials(tex: TexSet, P: PBRSet): Record<string, THREE.Material> {
     adoquin: pbr(P.adoquin, 0.9, 1.0),
     asphalt: pbr(P.asfalto, 0.92, 0.8),
     concrete: pbr(P.concreto, 0.88, 0.7),
+    vado: pbr(P.concreto, 0.92, 0.9), // broom-finished driveway concrete (t52)
     roof: std("#e7e2da", 0.88),
     slabEdge: std("#efe9e3", 0.85),
     wood: std("#ffffff", 0.62, { map: tex.wood }),
@@ -1395,8 +1398,8 @@ function buildStructure(put: Put) {
     // a later phase). Wall closed under the sill down to the footing.
     // video-t40 0:52–1:15: a short dark ramp in each opening from the street to the flat floor of
     // the level: up into S1 and S2 (street 1.15 / 1.00 m below), down into S3 (street 1.06 m above).
-    const zLow = Math.min(g.sill, streetZ(g.x0), streetZ(g.x1));
-    wallPiece(g.x0, -9.45, g.x1, zLow - 0.02);
+    // (t51) the ramp ends level at gateFaceZ across the opening: the sill piece stops under its slab
+    wallPiece(g.x0, -9.45, g.x1, gateFaceZ(g.id as "S1" | "S2" | "S3") - 0.22);
     // The openings lead into the modelled basements (src/parkingScene.ts): ramp, rolling door
     // (open) and the level behind; the former dark void boxes are gone.
     cursor = g.x1;
@@ -3133,10 +3136,16 @@ function buildTerrain(put: Put) {
   geo.computeVertexNormals();
   put("grass", geo);
 
-  const strip = (inner: number, outer: number, yBias: number) => {
+  // (t51/t52) vados of the three garage entrances: the sidewalk and curb are cut out there
+  const vados = REAR_GATES.map((g) => {
+    const [w0, w1] = apronWings(g.id);
+    return [g.x0 - w0, g.x1 + w1, g.x0, g.x1] as const;
+  });
+  const strip = (inner: number, outer: number, yBias: number, cut = false) => {
     const xs: number[] = [];
     for (let i = 0; i <= 48; i++) xs.push(-1 + ((W + 2) * i) / 48);
     for (const [bx] of REAR_STREET_PTS) xs.push(bx);
+    if (cut) for (const v of vados) xs.push(v[0], v[1]);
     xs.sort((a, b) => a - b);
     const cols = xs.length - 1;
     const pos: number[] = [];
@@ -3149,6 +3158,8 @@ function buildTerrain(put: Put) {
     }
     for (let i = 0; i < cols; i++) {
       const a = i * 2;
+      const xm = (xs[i] + xs[i + 1]) / 2;
+      if (cut && vados.some((v) => xm > v[0] && xm < v[1])) continue;
       ind.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
     }
     const g = new THREE.BufferGeometry();
@@ -3157,10 +3168,38 @@ function buildTerrain(put: Put) {
     g.computeVertexNormals();
     return g;
   };
-  put("paver", strip(0.25, 2.4, 0.03));
+  put("paver", strip(0.25, 2.4, 0.03, true));
   // flush concrete curb between the sidewalk and the asphalt (no gap: the three vehicle
   // entrances are driveways over the sidewalk, t44)
-  put("concrete", strip(2.39, 2.56, 0.025));
+  put("concrete", strip(2.39, 2.56, 0.025, true));
+  // Vado (t51/t52): broom-finished concrete over the whole sidewalk depth, level against the
+  // street wall across the opening (the ramp end), meeting the asphalt at the curb line; the
+  // triangular wings run into the sidewalk. The street cross-fall is resolved here, never in
+  // the ramp (rear.ts apronZ).
+  for (const [xa, xb, gx0, gx1] of vados) {
+    const xs = [xa, gx0, gx1, xb];
+    for (let x = xa; x < xb; x += 0.25) xs.push(x);
+    for (const [px] of REAR_STREET_PTS) if (px > xa && px < xb) xs.push(px);
+    const ux = [...new Set(xs.map((v) => Math.round(v * 1e6) / 1e6))].sort((a, b) => a - b);
+    const ny = 14;
+    const pos: number[] = [];
+    const ind: number[] = [];
+    for (let j = 0; j <= ny; j++) {
+      const y = APRON_Y0 + ((APRON_Y1 - APRON_Y0) * j) / ny;
+      for (const x of ux) pos.push(x, apronZ(Math.min(xb - 1e-6, Math.max(xa + 1e-6, x)), y) ?? 0, y);
+    }
+    const n = ux.length;
+    for (let j = 0; j < ny; j++)
+      for (let i = 0; i + 1 < n; i++) {
+        const a = j * n + i;
+        ind.push(a, a + n, a + 1, a + 1, a + n, a + n + 1);
+      }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    g.setIndex(ind);
+    g.computeVertexNormals();
+    put("vado", g);
+  }
   put("asphalt", strip(2.55, 9.4, 0.02));
 }
 

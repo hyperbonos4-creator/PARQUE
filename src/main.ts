@@ -222,7 +222,7 @@ const presets: Preset[] = [
   ...LEVELS.map((l): Preset => ({
     id: `sotano-${l.id}`,
     label: `${l.label} ${fmtN(l.z)}`,
-    caption: `${l.label} (${fmtN(l.z)}): ${l.stalls.length} parqueaderos de 5,00 × 2,50 m numerados y 2 zonas de motos según el DWG; rampa de ${l.ramp.run.toFixed(2)} m que ${l.ramp.dir} desde la calle posterior (${pct(l.ramp.slopeMid)} en el eje). Vista sin los niveles de encima.`,
+    caption: `${l.label} (${fmtN(l.z)}): ${l.stalls.length} parqueaderos de 5,00 × 2,50 m numerados y 2 zonas de motos según el DWG; rampa de ${l.ramp.run.toFixed(2)} m que ${l.ramp.dir} desde la calle posterior (${pct(Math.abs(l.ramp.grade))}, a nivel de lado a lado). Vista sin los niveles de encima.`,
     pos: [W * 0.5 - 13, l.z + 26, -12],
     target: [W * 0.5, l.z, D * 0.5],
     cut: l.id,
@@ -258,7 +258,7 @@ const presets: Preset[] = [
   ...LEVELS.map((l): Preset => ({
     id: `rampa-${l.id}`,
     label: `Entrar a ${l.id} a pie`,
-    caption: `Desde la calle posterior por la puerta de ${l.label}: la rampa ${l.ramp.dir} ${pct(Math.abs(l.ramp.slopeMid))} hasta ${fmtN(l.z)}. W para avanzar, Esc vuelve a la órbita.`,
+    caption: `Desde la calle posterior por la puerta de ${l.label}: la rampa ${l.ramp.dir} ${pct(Math.abs(l.ramp.grade))} hasta ${fmtN(l.z)}. W para avanzar, Esc vuelve a la órbita.`,
     pos: [l.street.x, 0, l.street.y],
     target: [l.street.x, 0, l.street.y - 5],
     walk: true,
@@ -969,9 +969,8 @@ function whereAmI(x: number, y: number): [string, string] {
     const l = LEVEL_BY_ID[walk.level];
     const rz = rampZ(l, x, y);
     if (rz !== null && y < D) {
-      const run = l.ramp.run;
-      const st = levelGround(l, x, l.ramp.y1);
-      const slope = (l.z - st) / run;
+      // (t51) level side to side, constant grade between the two vertical curves
+      const slope = -l.ramp.grade;
       return [`${l.label} · rampa`, `${fmtN(rz)} · ${slope > 0 ? "sube" : "baja"} hacia el sótano ${pct(Math.abs(slope))}`];
     }
     if (y >= D) return ["Puerta del sótano", `${l.label} · ${fmtN(levelGround(l, x, y))}`];

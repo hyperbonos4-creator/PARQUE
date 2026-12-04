@@ -1,6 +1,6 @@
 import geom from "./data/nivel1.geometry.json";
 import { frontGround, P1 } from "./front.ts";
-import { sideStairZ, streetZ } from "./rear.ts";
+import { apronZ, sideStairZ, streetZ } from "./rear.ts";
 
 export { ARRIVAL, REAR_CLEARANCES, REAR_END_X, REAR_STREET_PTS, STAIR_RISER, STAIR_STEPS, STAIR_TREAD, STAIR_WIDTH, rearGrades, sideStair, sideStairZ, streetZ } from "./rear.ts";
 
@@ -18,6 +18,9 @@ export function sampleGround(x: number, y: number): number {
 
   const st = sideStairZ(x, y);
   if (st !== null) return st;
+  // vados of the three garage entrances (t51)
+  const ap = apronZ(x, y);
+  if (ap !== null) return ap;
 
   if (y >= faceN - 0.02 && y < faceN + 26 && x > -14 && x < W + 14) {
     let z = streetZ(Math.min(W, Math.max(0, x)));

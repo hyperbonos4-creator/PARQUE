@@ -9,8 +9,8 @@
  * createScene can route the meshes into one group per level (cutaway views, visibility).
  */
 import * as THREE from "three";
-import { CORE, D, LEVELS, PARKING_DOORS, SLAB_T, type Level, type Rect4 } from "./parking.ts";
-import { REAR_STREET_PTS, SIDE_STAIR_WALL_ZONE, sideStairBreaks, sideStairWallCap, streetZ } from "./rear.ts";
+import { CORE, D, GATE_HEAD, LEVELS, PARKING_DOORS, SLAB_T, rampProfile, type Level, type Ramp, type Rect4 } from "./parking.ts";
+import { REAR_STREET_PTS, SIDE_STAIR_WALL_ZONE, sideStairBreaks, sideStairWallCap } from "./rear.ts";
 import type { DoorLeaf } from "./doors.ts";
 import { RISER, STAIR_CORES, levelPlate, type StairCore } from "./vertical.ts";
 
@@ -101,7 +101,7 @@ export const PARK_TILE: Record<string, number | [number, number]> = {
   parkRamp: 1.2,
   hazard: 0.42,
 };
-export const PARK_SHADOWLESS = ["parkLine", "parkNum", "parkLed", "parkYellowPaint"];
+export const PARK_SHADOWLESS = ["parkLine", "parkNum", "parkLed", "parkYellowPaint", "parkGroove"];
 
 /** Hinge of every basement door leaf: plan x, plan y, sign, length, base yaw, floor height. */
 export const PARK_HINGES: Record<string, [number, number, number, number, number, number]> = Object.fromEntries(
@@ -136,6 +136,7 @@ export function parkingMaterials(concrete: { map: THREE.Texture; normalMap: THRE
     gateSteel: std("#a9b0b6", 0.42, { metalness: 0.55 }),
     parkLine: std("#f7f7f2", 0.55, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
     parkYellowPaint: std("#f2c200", 0.55, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
+    parkGroove: std("#6a6c6d", 0.95, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
     parkYellow: std("#f2c200", 0.6),
     parkNum: std("#ffffff", 0.55, { map: numberAtlas(), transparent: true, alphaTest: 0.35, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }),
     parkLed: std("#ffffff", 0.4, { emissive: "#f4f7ff", emissiveIntensity: 2.2 }),
@@ -399,12 +400,15 @@ function inRing(ring: number[][], x: number, y: number) {
 }
 
 /** Ramp surface height of a level (as parking.rampZ, without the corridor test). */
-function rampTop(l: Level, x: number, y: number) {
-  const r = l.ramp;
-  const zs = streetZ(Math.min(r.gx1, Math.max(r.gx0, x)));
-  if (y >= r.y1) return zs;
-  const t = Math.max(0, (y - r.y0) / (r.y1 - r.y0));
-  return l.z + (zs - l.z) * t;
+/** Plan y samples of a ramp profile between ya and yb: its breakpoints plus 10 cm steps on the curves. */
+function profileYs(r: Ramp, ya: number, yb: number): number[] {
+  const ys = [ya, yb, r.yLand, r.yLand + r.lc, r.y1 - r.lc, r.y1];
+  for (let y = r.yLand; y < r.y1; y += 0.05) ys.push(y);
+  return [...new Set(ys.filter((y) => y >= ya - 1e-9 && y <= yb + 1e-9).map((y) => Math.round(y * 1e6) / 1e6))].sort((a, b) => a - b);
+}
+
+function rampTop(l: Level, _x: number, y: number) {
+  return rampProfile(l.ramp, y); // (t51) level side to side
 }
 
 /** Vehicle gates built by buildParking: ceiling height (clip plane) and full travel (m). */
@@ -460,7 +464,7 @@ export function buildParking(put0: Put, H: ParkingHelpers, front: FrontRampCut, 
           .sort((a, b) => a - b);
         const capAt = (x: number) => {
           const o = cutBy.find((q) => x >= q.x0 - 1e-6 && x <= q.x1 + 1e-6);
-          return o ? Math.min(top, streetZ(Math.min(o.gx1, Math.max(o.gx0, x))) - SLAB_T - 0.005) : top;
+          return o ? Math.min(top, o.zFace - SLAB_T - 0.005) : top;
         };
         for (let i = 0; i + 1 < xs.length; i++) {
           const xa = xs[i];
@@ -527,17 +531,22 @@ export function buildParking(put0: Put, H: ParkingHelpers, front: FrontRampCut, 
     for (const a of l.arrows) put("paint:parkLine", flatPoly(a, z + 0.005));
 
     // ---------------------------------------------------------------- ramp to the rear street
-    const bx = [...new Set([r.x0, r.gx0, ...REAR_STREET_PTS.map((p) => p[0]).filter((x) => x > r.gx0 && x < r.gx1), r.gx1, r.x1])].sort((a, b) => a - b);
-    const ys = Array.from({ length: 9 }, (_, i) => r.y0 + ((r.y1 - r.y0) * i) / 8);
+    // (t51/t52) level side to side: one profile along y, flat landing through the gate line,
+    // parabolic vertical curves top and bottom, constant grade between (parking.ts rampProfile)
+    const bx = [r.x0, r.x1];
+    const ys = profileYs(r, r.y0, r.y1);
     const up = r.dir === "baja"; // street above the floor (S3): solid fill under the ramp
     put(
       "ramp:parkRamp",
-      warpedSolid(bx, ys, (x, y) => rampTop(l, x, y), up ? () => z - SLAB_T : (x, y) => rampTop(l, x, y) - SLAB_T),
+      warpedSolid(bx, ys, (x, y) => rampTop(l, x, y), up ? () => z - SLAB_T : (x, y) => rampTop(l, x, y) - SLAB_T + 0.003), // 3 mm: the flat landing's underside is not coplanar with the wall feet
     );
-    // apron in the thickness of the street face, at street height
-    // (rises the 3 cm of the rear paver strip, which starts at D + 0.25, so there is no slot)
-    const zs = (x: number) => streetZ(Math.min(r.gx1, Math.max(r.gx0, x)));
-    put("ramp:parkRamp", warpedSolid(bx, [r.y1, D + 0.25, D + 0.27], (x, y) => zs(x) + 0.03 * Math.min(1, (y - r.y1) / 0.25), (x) => zs(x) - SLAB_T));
+    // the ramp end in the thickness of the street wall: level at zFace; the vado outside
+    // (scene.ts) starts at the outer face D + 0.22
+    put("ramp:parkRamp", box(r.gx0, r.zFace - SLAB_T, r.y1, r.gx1, r.zFace, D + 0.22));
+    // anti-slip grooves across the sloped part (every 0.15 m, 2.5 cm, painted dark into the broom finish)
+    for (let y = r.yLand + 0.1; y < r.y1 - 0.08; y += 0.15) {
+      put("ramp:parkGroove", warpedSolid([r.x0 + 0.16, r.x1 - 0.16], [y, y + 0.025], (_x, yy) => rampTop(l, 0, yy) + 0.002, (_x, yy) => rampTop(l, 0, yy) - 0.004));
+    }
     // yellow curb stripes along both ramp walls
     for (const xe of [r.x0, r.x1 - 0.12]) {
       const g = warpedSolid([xe, xe + 0.12], ys, (x, y) => rampTop(l, x, y) + 0.004, (x, y) => rampTop(l, x, y) - 0.01);
@@ -551,7 +560,9 @@ export function buildParking(put0: Put, H: ParkingHelpers, front: FrontRampCut, 
       const wx1 = Math.max(...xs);
       const wy0 = Math.min(...yy);
       const wy1 = Math.max(...yy);
-      const touches = (Math.abs(wx1 - r.x0) < 0.02 || Math.abs(wx0 - r.x1) < 0.02) && wy1 > r.y0 + 0.5;
+      // (t53) only the corridor walls themselves (running along y): the long rear wall of S1 ends
+      // at the corridor too, and hung a 0.6 m band across the S2 and S3 street openings
+      const touches = (Math.abs(wx1 - r.x0) < 0.02 || Math.abs(wx0 - r.x1) < 0.02) && wy1 > r.y0 + 0.5 && wy1 - wy0 > wx1 - wx0;
       if (!touches) continue;
       // (t45) the downstand follows the ramp underside: a rectangular wall hanging 1 m under the
       // slab over the last stalls of the level below read as a floating wall
@@ -559,7 +570,7 @@ export function buildParking(put0: Put, H: ParkingHelpers, front: FrontRampCut, 
       if (ya >= wy1 - 0.01) continue;
       const lowest = Math.min(rampTop(l, wx0, wy1), rampTop(l, wx1, wy1)) - SLAB_T;
       if (lowest >= z - SLAB_T - 0.005) continue;
-      const wys = Array.from({ length: 9 }, (_, i) => ya + ((wy1 - ya) * i) / 8);
+      const wys = profileYs(r, ya, wy1);
       put("walls:parkSlab", warpedSolid([wx0, wx1], wys, () => z - SLAB_T, (x, y) => Math.min(z - SLAB_T, rampTop(l, x, y) - SLAB_T)));
     }
 
@@ -567,27 +578,45 @@ export function buildParking(put0: Put, H: ParkingHelpers, front: FrontRampCut, 
     // (t46: the rolling-door housing, posts, bottom bar and hazard strip of the DWG door line are
     // gone; the street openings are Andrea's plain rectangles.) A rolling steel gate closes the
     // ramp corridor wall to wall where its walls begin (parking.ts Ramp.gateY): the curtain runs
-    // 4 cm into both walls, its bottom bar follows the ramp, and it rolls up into the slab
-    // (clipped at the ceiling, scene.ts), so open it is invisible. E opens/closes it (doors.ts).
+    // 4 cm into both walls, its bottom bar sits on the flat landing; it rolls up into its housing (t49). E opens/closes it (doors.ts).
     {
       const gput: Put = (n, g) => put0(`${l.id}@${l.id}-gate:${n}`, g);
       const gy = r.gateY;
       const ga = r.gateX0 - 0.04;
       const gb = r.gateX1 + 0.04;
       const gxs = Array.from({ length: 9 }, (_, i) => ga + ((gb - ga) * i) / 8);
-      const foot = (x: number) => rampTop(l, Math.min(r.x1, Math.max(r.x0, x)), gy);
+      // (t51) the gate line lies on the level landing: the floor is flat and horizontal there, so the
+      // bottom bar is straight and closes flush on the floor across the whole width
+      const foot = (_x: number) => rampTop(l, 0, gy);
       const hi = Math.max(...gxs.map(foot));
       const lo = Math.min(...gxs.map(foot));
       // (t49) the gate is visible: steel drum housing under the slab on the parking side of the
       // head, guide rails on both jambs; open, the curtain rolls into the housing (clipped at its
       // underside) and the bottom bar stays just below it (~9 cm)
-      const HB = top - 0.45; // underside of the housing
-      put("gate:parkHousing", box(r.gateX0 - 0.1, HB, gy - 0.42, r.gateX1 + 0.1, top - 0.003, gy + 0.06)); // 3 mm under the slab: its top is not coplanar with wall tops
-      for (const [xa, xb] of [[r.gateX0 - 0.03, r.gateX0 + 0.06], [r.gateX1 - 0.06, r.gateX1 + 0.03]]) {
-        put("gate:steelFire", box(xa, lo - 0.05, gy - 0.05, xb, HB, gy - 0.03));
-        put("gate:steelFire", box(xa, lo - 0.05, gy + 0.03, xb, HB, gy + 0.05));
+      const inWall = gy > D;
+      if (!inWall) {
+        const HB = top - 0.45; // underside of the housing
+        put("gate:parkHousing", box(r.gateX0 - 0.1, HB, gy - 0.42, r.gateX1 + 0.1, top - 0.003, gy + 0.06)); // 3 mm under the slab: its top is not coplanar with wall tops
+        for (const [xa, xb] of [[r.gateX0 - 0.03, r.gateX0 + 0.06], [r.gateX1 - 0.06, r.gateX1 + 0.03]]) {
+          put("gate:steelFire", box(xa, lo - 0.05, gy - 0.05, xb, HB, gy - 0.03));
+          put("gate:steelFire", box(xa, lo - 0.05, gy + 0.03, xb, HB, gy + 0.05));
+        }
+        PARK_GATES[`${l.id}-gate`] = { top: HB, lift: HB - 0.09 - (hi + lo) / 2 };
+      } else {
+        // (t53) S3: the gate runs in the street wall (guides in the jambs) and rolls up into a drum
+        // on the inner face of the wall ABOVE the opening head: from the street the opening is a
+        // clean rectangle (no housing, no bar at the head); from inside the drum is seen over it.
+        const head = GATE_HEAD[l.id];
+        const ceil = Math.min(head + 0.6, ...LEVELS.map((o) => o.z - SLAB_T).filter((v) => v > head)) - 0.003; // under the slab above the head
+        const hTop = Math.min(ceil, head + 0.45);
+        put("gate:parkHousing", box(r.gateX0 - 0.1, head + 0.003, D - 0.05 - 0.42, r.gateX1 + 0.1, hTop, D - 0.05));
+        for (const [xa, xb] of [[r.gateX0 - 0.03, r.gateX0 + 0.02], [r.gateX1 - 0.02, r.gateX1 + 0.03]]) {
+          put("gate:steelFire", box(xa, lo - 0.05, gy - 0.05, xb, head, gy - 0.03));
+          put("gate:steelFire", box(xa, lo - 0.05, gy + 0.03, xb, head, gy + 0.05));
+        }
+        PARK_GATES[`${l.id}-gate`] = { top: head, lift: head + 0.01 - lo };
       }
-      PARK_GATES[`${l.id}-gate`] = { top: HB, lift: HB - 0.09 - (hi + lo) / 2 };
+      const HB = inWall ? GATE_HEAD[l.id] : top - 0.45;
       // rubber seal, hazard-striped bottom bar, slats (ribbed) on a backing sheet
       gput("steelFire", warpedSolid(gxs, [gy - 0.02, gy + 0.02], (x) => foot(x) + 0.015, (x) => foot(x)));
       gput("hazard", warpedSolid(gxs, [gy - 0.035, gy + 0.035], (x) => foot(x) + 0.12, (x) => foot(x) + 0.015));
