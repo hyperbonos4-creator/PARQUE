@@ -15,7 +15,7 @@
  */
 import data from "./data/sotanos.geometry.json" with { type: "json" };
 import geom from "./data/nivel1.geometry.json" with { type: "json" };
-import { streetZ } from "./rear.ts";
+import { gateFaceZ, rearGround, streetZ } from "./rear.ts";
 import type { DoorDef, DoorLeaf } from "./doors.ts";
 import type { CollisionGeom } from "./collision.ts";
 
@@ -69,6 +69,35 @@ export interface Ramp {
   gateY: number;
   gateX0: number;
   gateX1: number;
+  /**
+   * Longitudinal profile (t51/t52): level side to side. Flat landing at the floor from the door
+   * line to yLand (the gate line + 0.30 m), then a parabolic vertical curve of length lc, a
+   * constant grade, a second curve, and the street face at zFace (street on the opening axis).
+   */
+  zFace: number;
+  yLand: number;
+  lc: number;
+  /** Signed constant grade of the sloped part (rise toward the street per metre). */
+  grade: number;
+}
+
+/** Plan offset of a street-wall gate (S3) from the inner wall line D (wall D-0.05..D+0.22). */
+export const GATE_IN_WALL = 0.03;
+/** Vertical transition curve at each end of the sloped part of the ramps (m). */
+export const RAMP_CURVE = 0.6;
+/** Landing past the gate line before the slope starts (m). */
+export const RAMP_LANDING_PAST_GATE = 0.3;
+
+/** Height of a ramp's surface at plan y (independent of x: no cross-fall). */
+export function rampProfile(r: Ramp, y: number): number {
+  if (y <= r.yLand) return r.z;
+  const ls = r.y1 - r.yLand;
+  const s = Math.min(y, r.y1) - r.yLand;
+  const g = r.grade;
+  const lc = r.lc;
+  if (s < lc) return r.z + (g * s * s) / (2 * lc);
+  if (s > ls - lc) return r.zFace - (g * (ls - s) * (ls - s)) / (2 * lc);
+  return r.z + (g * lc) / 2 + g * (s - lc);
 }
 
 export interface Level {
@@ -155,6 +184,22 @@ function rampOf(raw: RawLevel, z: number): Ramp {
   const zJamb0 = streetZ(gx0);
   const zJamb1 = streetZ(gx1);
   const zMid = streetZ((gx0 + gx1) / 2);
+  const id = raw.id as "S1" | "S2" | "S3";
+  const zFace = gateFaceZ(id);
+  let yLand = gateY + RAMP_LANDING_PAST_GATE;
+  // (t53) S3 goes DOWN from the street: its gate stands in the street wall, on the level ramp end
+  // (zFace), so the drum hides behind the facade head (the opening is 4 m tall there: a gate at
+  // the corridor walls showed its housing and bar through it). Its level landing is then the
+  // street end (flat in the wall thickness, gate line), and the slope uses the whole DWG run
+  // from the floor of the level (1.40 m in 4.50 m instead of 3.30 m).
+  if (zMid > z) {
+    yLand = r[1];
+    gateY = D + GATE_IN_WALL;
+    gateX0 = gx0;
+    gateX1 = gx1;
+  }
+  const lc = RAMP_CURVE;
+  const grade = (zFace - z) / (r[3] - yLand - lc);
   return {
     x0,
     x1,
@@ -173,6 +218,10 @@ function rampOf(raw: RawLevel, z: number): Ramp {
     gateY,
     gateX0,
     gateX1,
+    zFace,
+    yLand,
+    lc,
+    grade,
   };
 }
 
@@ -234,17 +283,14 @@ export const LEVEL_BY_ID: Record<LevelId, Level> = Object.fromEntries(LEVELS.map
 export function rampZ(l: Level, x: number, y: number): number | null {
   const r = l.ramp;
   if (x < r.x0 - 0.01 || x > r.x1 + 0.01 || y < r.y0 || y > r.y1 + 0.3) return null;
-  const zs = streetZ(Math.min(r.gx1, Math.max(r.gx0, x)));
-  if (y >= r.y1) return zs;
-  const t = (y - r.y0) / (r.y1 - r.y0);
-  return l.z + (zs - l.z) * t;
+  return rampProfile(r, y);
 }
 
 /** Floor height of a level at (x, y) (its slab, or its ramp). */
 export function levelGround(l: Level, x: number, y: number): number {
   const rz = rampZ(l, x, y);
   if (rz !== null) return rz;
-  if (y > D + 0.05) return streetZ(Math.min(W, Math.max(0, x)));
+  if (y > D + 0.05) return rearGround(x, y);
   return l.z;
 }
 
@@ -316,11 +362,11 @@ export function lowHeadroom(l: Level): Rect4[] {
   const up = LEVELS[i - 1];
   const r = up.ramp;
   if (r.dir !== "sube") return [];
-  // underside at the lowest jamb: up.z + (zs - up.z) t - SLAB_T < l.z + MIN_HEADROOM
-  const zs = Math.min(r.zJamb0, r.zJamb1);
-  const t = (l.z + MIN_HEADROOM + SLAB_T - up.z) / (zs - up.z);
-  if (t >= 1) return [];
-  const y = r.y0 + Math.max(0, t) * (r.y1 - r.y0);
+  // first y where the ramp underside comes below l.z + MIN_HEADROOM (the profile falls monotonically)
+  const lim = l.z + MIN_HEADROOM + SLAB_T;
+  if (r.zFace >= lim) return [];
+  let y = r.y0;
+  while (y < r.y1 && rampProfile(r, y) >= lim) y += 0.01;
   return [[r.x0, y, r.x1, D]];
 }
 
@@ -330,7 +376,7 @@ export function minHeadroom(l: Level): number | null {
   if (i <= 0) return null;
   const up = LEVELS[i - 1];
   if (up.ramp.dir !== "sube") return null;
-  return Math.min(up.ramp.zJamb0, up.ramp.zJamb1) - SLAB_T - l.z;
+  return up.ramp.zFace - SLAB_T - l.z;
 }
 
 /** Walk collider input of a level (collision.ts): its own barriers, columns, gate and doors. */

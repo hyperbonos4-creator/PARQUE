@@ -126,3 +126,66 @@ export function sideStairBreaks(): number[] {
   out.push(s.footX0, s.xFoot);
   return [...new Set(out.map((v) => +v.toFixed(6)))].sort((a, b) => a - b);
 }
+
+// ------------------------------------------------------------------ vehicle entrances (t51/t52)
+/**
+ * The three garage openings in the street face (nivel1.geometry.json gates; verify checks them).
+ * Each ramp is level side to side (no cross-fall, t51): it ends at the face at ONE height,
+ * the street height on the axis of the opening (`gateFaceZ`). The cross-fall of the sloped
+ * street (up to 1.1 m across S1) is taken by the vado outside: a concrete apron over the whole
+ * sidewalk depth, level against the face across the opening and meeting the asphalt at the curb
+ * line, with triangular wings (≤ 1.00 m) that run into the sidewalk on both sides.
+ */
+export const REAR_GATES: Array<{ id: "S1" | "S2" | "S3"; x0: number; x1: number }> = [
+  { id: "S3", x0: 1.459, x1: 5.029 },
+  { id: "S2", x0: 6.329, x1: 10.329 },
+  { id: "S1", x0: 17.256, x1: 21.257 },
+];
+/** Apron (vado): from the outer face of the street wall to the asphalt edge (curb line). */
+export const APRON_Y0 = faceN + 0.22;
+export const APRON_Y1 = faceN + 2.55;
+/** Height of the sidewalk paving over the street profile (scene strip yBias). */
+export const SIDEWALK_RISE = 0.03;
+export const ASPHALT_RISE = 0.02;
+export const APRON_WING = 1.0;
+
+/** Height of the ramp end at the street face (= street on the axis of the opening). */
+export function gateFaceZ(id: "S1" | "S2" | "S3"): number {
+  const g = REAR_GATES.find((q) => q.id === id)!;
+  return streetZ((g.x0 + g.x1) / 2);
+}
+
+/** Wing widths of each opening's apron (half the pier between neighbouring openings at most). */
+export function apronWings(id: "S1" | "S2" | "S3"): [number, number] {
+  const i = REAR_GATES.findIndex((q) => q.id === id);
+  const g = REAR_GATES[i];
+  const prev = REAR_GATES[i - 1];
+  const next = REAR_GATES[i + 1];
+  return [Math.min(APRON_WING, prev ? (g.x0 - prev.x1) / 2 : APRON_WING), Math.min(APRON_WING, next ? (next.x0 - g.x1) / 2 : APRON_WING)];
+}
+
+/** Apron height at (x, y), or null outside every apron (and outside the openings' wall thickness). */
+export function apronZ(x: number, y: number): number | null {
+  if (y < faceN || y > APRON_Y1) return null;
+  for (const g of REAR_GATES) {
+    const zF = gateFaceZ(g.id);
+    if (y < APRON_Y0) {
+      if (x >= g.x0 && x <= g.x1) return zF; // in the thickness of the street wall: level
+      continue;
+    }
+    const [w0, w1] = apronWings(g.id);
+    if (x < g.x0 - w0 || x > g.x1 + w1) continue;
+    const side = streetZ(x) + SIDEWALK_RISE;
+    const zIn = x < g.x0 ? zF + (side - zF) * ((g.x0 - x) / w0) : x > g.x1 ? zF + (side - zF) * ((x - g.x1) / w1) : zF;
+    const zOut = streetZ(x) + ASPHALT_RISE;
+    const t = (y - APRON_Y0) / (APRON_Y1 - APRON_Y0);
+    const s = t * t * (3 - 2 * t);
+    return zIn + (zOut - zIn) * s;
+  }
+  return null;
+}
+
+/** Ground of the rear street strip for a walker: aprons first, then the street profile. */
+export function rearGround(x: number, y: number): number {
+  return apronZ(x, y) ?? streetZ(Math.min(27.854, Math.max(0, x)));
+}

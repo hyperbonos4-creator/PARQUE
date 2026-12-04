@@ -6,7 +6,7 @@ import { DOORS, DOOR_BY_ID, DoorState, GATE_SECONDS, LEAF_TO_DOOR, SWING_SECONDS
 import { wallPieces } from "../src/walls.ts";
 import { barrierRings, makeCollider, pointInRing, type CollisionGeom } from "../src/collision.ts";
 import { ANDEN_Y, ENTRY, FACADE_X0, FACADE_X1, FRONT_BARRIERS, FRONT_SOLID_ZONE, P0, P1, RAMP, DOOR_SHIFT, DWG_DOOR_Y, FLOOR_MATERIAL, RAMP_MATERIAL, RAMP_MID_X, RAMP_SLOPE_LABELLED, RECESS_WALL_INTO, frontGround, rampCorners, rampSlopeAt, rampVertices, rampVisualZ, rampZ, recessWallBottom, SIDEWALK_RUN, STEPS, STEP_RISER, STREET_DROP, sidewalkSlope, sidewalkZ } from "../src/front.ts";
-import { SIDE_STAIR_WALL_ZONE, sideStairWallCap } from "../src/rear.ts";
+import { APRON_Y0, APRON_Y1, ASPHALT_RISE, SIDEWALK_RISE, SIDE_STAIR_WALL_ZONE, apronWings, apronZ, rearGround, sideStairWallCap } from "../src/rear.ts";
 import { ARRIVAL, REAR_CLEARANCES, STAIR_SETBACK, REAR_END_X, REAR_FACE_Y, REAR_STREET_PTS, STAIR_RISER, STAIR_STEPS, STAIR_TREAD, rearGrades, sideStair, sideStairZ, streetZ } from "../src/rear.ts";
 import { SHOP_DOORS, SHOP_DOOR_WIDTH, VITRINA_GLASS_BOTTOM, VITRINA_BOTTOM_RAIL, gappedFronts } from "../src/shopDoors.ts";
 import { CORE, D as PD, W as PW, FLOOR_TO_FLOOR, GATE_HEAD, LEVELS, MIN_HEADROOM, PARKING_DOORS, SLAB_T, STALL_COUNTS, levelBarriers, levelCollision, levelGround, lowHeadroom, minHeadroom, nextWalkLevel, rampZ as parkRampZ, type Rect4 } from "../src/parking.ts";
@@ -1007,15 +1007,61 @@ console.log(`SKP pilares fachada parque (DWG → SKP): ${skpPierDeltas.join("; "
     if (Math.abs(zLow - l.z - rel) > 0.011) fail(`${l.id}: calle en la jamba ${(zLow - l.z).toFixed(2)} m respecto al piso (esperado ${rel})`);
     checks++;
     if (r.dir !== dir) fail(`${l.id}: la rampa ${r.dir} desde la calle (esperado ${dir})`);
+    // (t51/t52) level side to side, floor → street face on the opening axis, continuous slope
+    // (no kink: vertical curves at both ends), flat landing through the gate line
     let maxSlope = 0;
-    for (let x = r.x0 + 0.01; x < r.x1; x += 0.1) {
+    let maxCross = 0;
+    let maxKink = 0;
+    let prevS: number | null = null;
+    for (let y = r.y0; y <= r.y1 + 1e-9; y += 0.05) {
+      const zs = [];
+      for (let x = r.x0 + 0.01; x < r.x1; x += 0.1) zs.push(parkRampZ(l, x, y));
       checks++;
-      const z0 = parkRampZ(l, x, r.y0);
-      const z1 = parkRampZ(l, x, r.y1);
-      if (z0 === null || z1 === null || Math.abs(z0 - l.z) > 1e-9 || Math.abs(z1 - streetZ(Math.min(r.gx1, Math.max(r.gx0, x)))) > 1e-9) fail(`${l.id}: rampa discontinua en x ${x.toFixed(2)}`);
-      else maxSlope = Math.max(maxSlope, Math.abs(z1 - z0) / r.run);
+      if (zs.some((v) => v === null)) { fail(`${l.id}: rampa sin superficie en y ${y.toFixed(2)}`); continue; }
+      maxCross = Math.max(maxCross, Math.max(...(zs as number[])) - Math.min(...(zs as number[])));
+      const zn = parkRampZ(l, r.x0 + 0.5, Math.min(r.y1, y + 0.05))!;
+      const s = (zn - zs[0]!) / 0.05;
+      if (y + 0.05 <= r.y1 + 1e-9) {
+        maxSlope = Math.max(maxSlope, Math.abs(s));
+        if (prevS !== null) maxKink = Math.max(maxKink, Math.abs(s - prevS));
+        prevS = s;
+      }
     }
-    lines.push(`${l.id} rampa ${r.dir} desde la calle, ${r.run.toFixed(2)} m, ancho puerta ${(r.gx1 - r.gx0).toFixed(2)} m: calle ${r.zJamb0.toFixed(2)} / ${r.zJamb1.toFixed(2)} en las jambas → piso ${l.z.toFixed(2)}; pendiente ${(r.slope0 * 100).toFixed(1)} % / ${(r.slope1 * 100).toFixed(1)} % (jambas), ${(r.slopeMid * 100).toFixed(1)} % en el eje, máx ${(maxSlope * 100).toFixed(1)} %`);
+    checks++;
+    if (maxCross > 1e-9) fail(`${l.id}: la rampa tiene pendiente transversal (${(maxCross * 100).toFixed(2)} cm de lado a lado)`);
+    checks++;
+    if (maxKink > Math.abs(r.grade) * 0.05 / r.lc + 1e-6) fail(`${l.id}: quiebre en el perfil de la rampa (${(maxKink * 100).toFixed(1)} % en 5 cm)`);
+    checks++;
+    if (Math.abs(parkRampZ(l, r.x0 + 0.1, r.y0)! - l.z) > 1e-9 || Math.abs(parkRampZ(l, r.x0 + 0.1, r.y1)! - r.zFace) > 1e-9 || Math.abs(r.zFace - streetZ((r.gx0 + r.gx1) / 2)) > 1e-3) fail(`${l.id}: la rampa no empalma piso ${l.z} → calle en el eje ${r.zFace.toFixed(3)}`);
+    // the gate line is flat and level: the closed gate bottom bar sits on it, straight
+    const gz = r.gateY > PD ? r.zFace : l.z;
+    for (const dy of [-0.15, 0, 0.15]) {
+      const yy = Math.min(r.y1, r.gateY + dy);
+      for (const x of [r.gateX0 + 0.01, (r.gateX0 + r.gateX1) / 2, r.gateX1 - 0.01]) {
+        checks++;
+        const zz = r.gateY > PD ? rearGround(x, r.gateY) : parkRampZ(l, Math.min(r.x1 - 0.01, Math.max(r.x0 + 0.01, x)), yy);
+        if (zz === null || Math.abs(zz - gz) > 1e-9) fail(`${l.id}: el piso no está a nivel en la línea del portón (x ${x.toFixed(2)}, y ${yy.toFixed(2)}: ${zz})`);
+      }
+    }
+    // vado: level against the wall across the opening, at the asphalt on the curb line, at the
+    // sidewalk on the wing ends; continuous with the ramp end
+    {
+      const [w0, w1] = apronWings(l.id as "S1" | "S2" | "S3");
+      const sw = (x: number) => streetZ(x) + SIDEWALK_RISE;
+      const pts: Array<[number, number, number, string]> = [
+        [r.gx0 + 0.01, APRON_Y0 + 1e-6, r.zFace, "pie del muro (jamba 0)"],
+        [r.gx1 - 0.01, APRON_Y0 + 1e-6, r.zFace, "pie del muro (jamba 1)"],
+        [(r.gx0 + r.gx1) / 2, APRON_Y1 - 1e-6, streetZ((r.gx0 + r.gx1) / 2) + ASPHALT_RISE, "línea de bordillo"],
+        [r.gx0 - w0 + 1e-6, APRON_Y0 + 0.5, sw(r.gx0 - w0), "extremo del ala 0"],
+        [r.gx1 + w1 - 1e-6, APRON_Y0 + 0.5, sw(r.gx1 + w1), "extremo del ala 1"],
+      ];
+      for (const [x, y, want, what] of pts) {
+        checks++;
+        const got = apronZ(x, y);
+        if (got === null || Math.abs(got - want) > 2e-3) fail(`${l.id}: vado no empalma en ${what} (${got?.toFixed(3)} ≠ ${want.toFixed(3)})`);
+      }
+    }
+    lines.push(`${l.id} rampa ${r.dir} desde la calle, ${r.run.toFixed(2)} m, ancho puerta ${(r.gx1 - r.gx0).toFixed(2)} m: piso ${l.z.toFixed(2)} → cara a la calle ${r.zFace.toFixed(2)} (calle ${r.zJamb0.toFixed(2)} / ${r.zJamb1.toFixed(2)} en las jambas, absorbida en el vado); a nivel de lado a lado (0.00 cm); descanso plano ${(r.yLand - r.y0).toFixed(2)} m desde el piso + curvas verticales de ${r.lc.toFixed(2)} m; pendiente constante ${(Math.abs(r.grade) * 100).toFixed(1)} % (media ${((Math.abs(r.zFace - l.z) / r.run) * 100).toFixed(1)} %), máx medida ${(maxSlope * 100).toFixed(1)} %`);
   }
   // headroom under the ramp of the level above: walk barrier where it is below MIN_HEADROOM
   for (const l of LEVELS) {
@@ -1151,7 +1197,9 @@ console.log(`SKP pilares fachada parque (DWG → SKP): ${skpPierDeltas.join("; "
       return px >= Math.min(...xs) - 0.02 && px <= Math.max(...xs) + 0.02 && r.gateY >= Math.min(...ys) && r.gateY <= Math.max(...ys);
     });
     checks++;
-    if (!inWall(r.gateX0 - 0.05) || !inWall(r.gateX1 + 0.05)) fail(`portón ${l.id}: no queda entre muros (${r.gateX0.toFixed(3)}–${r.gateX1.toFixed(3)} en y ${r.gateY.toFixed(3)})`);
+    // S3 (t53): the gate runs in the street wall, between the jambs of the opening
+    const inJambs = r.gateY > PD && r.gateY < PD + 0.22 && Math.abs(r.gateX0 - r.gx0) < 1e-9 && Math.abs(r.gateX1 - r.gx1) < 1e-9;
+    if (!inJambs && (!inWall(r.gateX0 - 0.05) || !inWall(r.gateX1 + 0.05))) fail(`portón ${l.id}: no queda entre muros (${r.gateX0.toFixed(3)}–${r.gateX1.toFixed(3)} en y ${r.gateY.toFixed(3)})`);
     lines.push(`portón ${l.id}: enrollable de acero ${(r.gateX1 - r.gateX0).toFixed(2)} m de muro a muro en y ${r.gateY.toFixed(3)}, abierto al cargar, E en ${GATE_SECONDS} s, cerrado bloquea`);
   }
   for (const d of PARKING_DOORS) {
