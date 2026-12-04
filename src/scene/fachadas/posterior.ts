@@ -9,12 +9,13 @@ import { shopLeaf } from "../core/doorLeaves.ts";
 import { type Put, archShape, archSurround, box, extrudeZ, spandrel } from "../core/geometry.ts";
 import { SLAB } from "../core/levels.ts";
 import { QUOIN_TOOTH, brickRing, shrub, wallLantern } from "./detalles.ts";
+import { jasmineHang } from "../garden.ts";
 
 /**
  * Rear front of Nivel 1 after render-posterior: the whole face in tolete brick with the four
  * arched windows (black frames) and the straight door of the plan (AR_02 / AR_06), a soldier
  * ring on each arch, and the 1 m terrace over the retaining wall with a black iron railing
- * and a brick planter.
+ * and planters hung on the street face of the wall (free terrace).
  */
 function buildRearFront(put: Put) {
   const rearY = geom.rearBays[0]?.y ?? D - 1.15;
@@ -115,27 +116,115 @@ function buildRearFront(put: Put) {
   }
   if (xb - cursor > 0.05) runs.push([cursor, xb]);
   for (const [a, b] of runs) {
-    put("lamp", box(a, 0.98, railY - 0.025, b, 1.02, railY + 0.025));
-    put("lamp", box(a, 0.12, railY - 0.015, b, 0.15, railY + 0.015));
-    for (let x = a; x <= b + 1e-6; x += 0.12) put("lamp", box(x - 0.008, 0.12, railY - 0.008, x + 0.008, 0.98, railY + 0.008));
+    put("frameBlack", box(a, 0.98, railY - 0.025, b, 1.02, railY + 0.025));
+    put("frameBlack", box(a, 0.12, railY - 0.015, b, 0.15, railY + 0.015));
+    for (let x = a; x <= b + 1e-6; x += 0.12) put("frameBlack", box(x - 0.008, 0.12, railY - 0.008, x + 0.008, 0.98, railY + 0.008));
     for (let x = a; x <= b + 1e-6; x += Math.max(0.6, (b - a) / Math.ceil((b - a) / 1.5))) {
-      put("lamp", box(x - 0.025, 0.0, railY - 0.025, x + 0.025, 1.04, railY + 0.025));
+      put("frameBlack", box(x - 0.025, 0.0, railY - 0.025, x + 0.025, 1.04, railY + 0.025));
     }
-    // Brick planter at the foot of the railing, with hanging plants (render).
-    // slim (0.26 m) so the 1 m terrace stays walkable from the stair arrival (t40)
-    put("brick", box(a, 0.0, railY - 0.32, b, 0.42, railY - 0.06));
-    put("soil", box(a + 0.06, 0.42, railY - 0.27, b - 0.06, 0.45, railY - 0.11));
-    for (let x = a + 0.3; x < b - 0.2; x += 0.5) {
-      shrub(put, x, railY - 0.19, 0.44, 0.16, 0.38, false, Math.round(x * 17));
-      // trailing plants spilling over the railing (render-posterior)
-      if (Math.round(x * 2) % 3 === 0) {
-        const g = new THREE.PlaneGeometry(0.26, 0.9);
-        g.rotateX(Math.PI);
-        g.translate(x, 0.0, railY + 0.03);
-        g.userData.uvDone = true;
-        put("frond", g);
-      }
+  }
+  // (Luisa, dic-2026, architect's reference render) The terrace stays clear: no planter on the
+  // walking side of the railing. The planters hang OUTSIDE, on the street face of the retaining
+  // wall under its brick coping: light boxes with a brick rim, alternating with brick piers,
+  // planted with large-leaf tropical plants of mixed heights and ivy falling toward the street.
+  // Not over the S1 vehicle opening (its head is at N−0.45).
+  const S1 = geom.gates.find((g) => g.id === "S1");
+  const skip: Array<[number, number]> = S1 ? [[S1.x0 - 0.1, S1.x1 + 0.1]] : [];
+  hangingPlanters(put, runs, skip);
+}
+
+/** Street face of the retaining wall (rear) and the planter boxes hung on it. */
+const WALL_OUT = D + 0.22;
+const BOX_DEPTH = 0.4;
+const PIER_W = 0.3;
+function hangingPlanters(put: Put, runs: Array<[number, number]>, skip: Array<[number, number]>) {
+  const y0 = WALL_OUT;
+  const y1 = WALL_OUT + BOX_DEPTH;
+  const top = 0.02; // just under the wall's brick coping (0.08)
+  const bottom = -0.5;
+  // free spans: the railing runs minus the vehicle opening
+  const spans: Array<[number, number]> = [];
+  for (const [a, b] of runs) {
+    let cur = a;
+    for (const [s0, s1] of skip) {
+      if (s1 <= cur || s0 >= b) continue;
+      if (s0 > cur) spans.push([cur, s0]);
+      cur = Math.max(cur, s1);
     }
+    if (b > cur) spans.push([cur, b]);
+  }
+  let seed = 1;
+  for (const [a, b] of spans) {
+    if (b - a < PIER_W * 2 + 0.6) continue;
+    // boxes of ~1.5 m between piers, evenly split
+    const n = Math.max(1, Math.round((b - a - PIER_W) / (1.5 + PIER_W)));
+    const L = (b - a - PIER_W * (n + 1)) / n;
+    for (let i = 0; i <= n; i++) {
+      const px = a + i * (L + PIER_W);
+      // brick pier with a light concrete cap
+      put("brick", box(px, bottom - 0.18, y0, px + PIER_W, top + 0.1, y1 + 0.04));
+      put("concrete", box(px - 0.015, top + 0.1, y0, px + PIER_W + 0.015, top + 0.14, y1 + 0.055));
+      if (i === n) break;
+      const x0 = px + PIER_W;
+      const x1 = x0 + L;
+      // light planter body, brick rim on top, soil
+      put("castConcrete", box(x0, bottom, y0, x1, top, y1));
+      put("brick", box(x0, top, y1 - 0.11, x1, top + 0.06, y1 + 0.01));
+      put("soil", box(x0 + 0.02, top - 0.04, y0 + 0.02, x1 - 0.02, top - 0.01, y1 - 0.11));
+      planterPlants(put, x0, x1, y0 + 0.04, y1 - 0.12, top - 0.02, seed++);
+    }
+  }
+}
+
+/** Mixed tropical planting of one box and the ivy falling over its front (outward = +plan y). */
+function planterPlants(put: Put, x0: number, x1: number, z0: number, z1: number, soil: number, seed: number) {
+  let s = seed * 7919 + 17;
+  const rnd = () => ((s = (s * 9301 + 49297) % 233280) / 233280);
+  const zc = (z0 + z1) / 2;
+  // one or two tall leaf clumps (bird-of-paradise / philodendron) and small palms between
+  const L = x1 - x0;
+  const tall = L > 1.2 ? 2 : 1;
+  for (let k = 0; k < tall; k++) {
+    const x = x0 + (L * (k + 0.5 + (rnd() - 0.5) * 0.3)) / tall;
+    leafClump(put, x, zc, soil, 0.95 + 0.45 * rnd(), 0.55 + 0.2 * rnd(), rnd);
+  }
+  for (let x = x0 + 0.22; x < x1 - 0.15; x += 0.45 + rnd() * 0.15) {
+    shrub(put, x, zc + (rnd() - 0.5) * 0.06, soil + 0.02, 0.17, 0.32 + 0.18 * rnd(), false, Math.round(x * 23) + seed);
+    if (rnd() < 0.45) fanPalm(put, x + 0.1, zc, soil, 0.55 + 0.3 * rnd(), rnd);
+  }
+  // ivy: hanging cards over the front, uneven lengths, a few reaching through to the railing
+  for (let x = x0 + 0.12; x < x1 - 0.1; x += 0.24 + rnd() * 0.12) {
+    jasmineHang(put, x, WALL_OUT + BOX_DEPTH + 0.015, 0, 1, 0.3 + rnd() * 0.18, soil + 0.08, 0.45 + rnd() * 0.75);
+  }
+}
+
+/** Large-leaf clump: broad leaf cards on long stems fanning out from the soil. */
+function leafClump(put: Put, x: number, z: number, y0: number, h: number, spread: number, rnd: () => number) {
+  const n = 9;
+  for (let i = 0; i < n; i++) {
+    const yaw = (i / n) * Math.PI * 2 + rnd() * 0.5;
+    const hh = h * (0.65 + 0.35 * rnd());
+    const g = new THREE.PlaneGeometry(spread * (0.55 + 0.25 * rnd()), hh, 1, 3);
+    g.translate(0, hh / 2, 0);
+    g.rotateX(-(0.25 + rnd() * 0.35)); // leaning out
+    g.rotateY(yaw);
+    g.translate(x + (rnd() - 0.5) * 0.08, y0, z + (rnd() - 0.5) * 0.06);
+    g.userData.uvDone = true;
+    put(i % 3 === 0 ? "frond" : "leafy", g);
+  }
+}
+
+/** Small palm: a crown of frond cards. */
+function fanPalm(put: Put, x: number, z: number, y0: number, h: number, rnd: () => number) {
+  const n = 6;
+  for (let i = 0; i < n; i++) {
+    const g = new THREE.PlaneGeometry(0.22, h * (0.75 + 0.3 * rnd()));
+    g.translate(0, (h * 0.9) / 2, 0);
+    g.rotateX(-(0.45 + rnd() * 0.4));
+    g.rotateY((i / n) * Math.PI * 2 + rnd() * 0.4);
+    g.translate(x, y0, z);
+    g.userData.uvDone = true;
+    put("frond", g);
   }
 }
 
