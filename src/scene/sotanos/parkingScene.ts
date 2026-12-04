@@ -13,6 +13,7 @@ import { CORE, D, GATE_HEAD, LEVELS, PARKING_DOORS, SLAB_T, rampProfile, type Le
 import { REAR_STREET_PTS, SIDE_STAIR_WALL_ZONE, sideStairBreaks, sideStairWallCap } from "../../rear.ts";
 import type { DoorLeaf } from "../../doors.ts";
 import { RISER, STAIR_CORES, levelPlate, type StairCore } from "../../vertical.ts";
+import { drawStairRailing, flightSoffit, flightY0, landingSlab, stoneTreads } from "../circulacion/stairDraw.ts";
 
 type Put = (n: string, g: THREE.BufferGeometry) => void;
 type Box = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number) => THREE.BufferGeometry;
@@ -33,55 +34,16 @@ export interface ParkingHelpers {
  * flights and along the far landing (the well side: stairEye), 0.90 m over the
  * nosings, on brackets.
  */
-export function stairRails(put: Put, box: Box, c: StairCore, z: number, mat: string, R = RISER) {
-  const H = 0.9;
-  const rail = (xa: number, za: number, xb: number, zb: number, y: number) => {
-    const g = new THREE.BoxGeometry(1, 0.04, 0.04);
-    g.scale(Math.hypot(xb - xa, zb - za), 1, 1);
-    g.rotateZ(Math.atan2(zb - za, xb - xa));
-    g.translate((xa + xb) / 2, (za + zb) / 2 + H, y);
-    put(mat, g);
-    for (const t of [0.12, 0.5, 0.88]) {
-      const bx = xa + (xb - xa) * t;
-      const bz = za + (zb - za) * t + H;
-      const wy = Math.abs(y - c.y0) < 0.1 ? c.y0 : Math.abs(y - c.y1) < 0.1 ? c.y1 : y > c.yd ? c.yd + 0.05 : c.yd - 0.05;
-      put("steelBrush", box(bx - 0.01, bz - 0.06, Math.min(y, wy), bx + 0.01, bz - 0.02, Math.max(y, wy)));
-    }
-  };
-  rail(c.n0, z + R * 0.5, c.n7, z + 7.5 * R, c.y0 + 0.06);
-  rail(c.n7, z + 8.5 * R, c.n0, z + 15.5 * R, c.y1 - 0.06);
-  put(mat, box(c.x1 - 0.08, z + 8 * R + H - 0.02, c.y0 + 0.06, c.x1 - 0.04, z + 8 * R + H + 0.02, c.y1 - 0.06));
+export function stairRails(_put: Put, _box: Box, _c: StairCore, _z: number, _mat: string, _R = RISER) {
+  // (rebuilt) all rails of the storey are drawn by stairEye → drawStairRailing (one model)
 }
 
 /**
- * Open well ("ojo de escalera", t45): no wall between the two flights. The DWG/AR_01 draw only a
- * line at the divider; the flights stand 0.10 m apart and each inner edge carries a steel
- * balustrade (posts every 0.10 m, top rail 0.90 m over the nosings, bottom stringer), so the
- * flights above and below are seen through the well on every level.
+ * Railing of one storey of the U stair, rebuilt from the plan (stairDraw.stairRailPlan): eye
+ * guard per flight ending on newels, wall rails round the mid landing; no crossing rails.
  */
 export function stairEye(put: Put, box: Box, c: StairCore, z: number, mat: string, R = RISER) {
-  const T = (c.n7 - c.n0) / 7;
-  const H = 0.9;
-  const bar = (xa: number, za: number, xb: number, zb: number, y: number, t: number, m: string) => {
-    const g = new THREE.BoxGeometry(1, t, 0.03);
-    g.scale(Math.hypot(xb - xa, zb - za), 1, 1);
-    g.rotateZ(Math.atan2(zb - za, xb - xa));
-    g.translate((xa + xb) / 2, (za + zb) / 2, y);
-    put(m, g);
-  };
-  for (const [ya, up] of [[c.yd - 0.065, true], [c.yd + 0.065, false]] as Array<[number, boolean]>) {
-    // nosing line of the flight: A rises east from z, B rises west from z + 1.5
-    const zl = (x: number) => (up ? z + ((x - c.n0) / T + 1) * R : z + 8 * R + ((c.n7 - x) / T + 1) * R);
-    bar(c.n0, zl(c.n0) + H, c.n7, zl(c.n7) + H, ya, 0.05, mat); // top rail
-    bar(c.n0, zl(c.n0) + 0.06, c.n7, zl(c.n7) + 0.06, ya, 0.04, "steelBrush"); // stringer
-    for (let x = c.n0 + 0.05; x < c.n7 - 0.02; x += 0.1) {
-      const step = Math.floor((x - c.n0) / T);
-      const tread = up ? z + (step + 1) * R : z + 8 * R + (7 - step) * R;
-      put("steelBrush", box(x - 0.008, tread, ya - 0.008, x + 0.008, zl(x) + H - 0.02, ya + 0.008));
-    }
-  }
-  // newel posts at both ends of the well
-  for (const x of [c.n0, c.n7]) put(mat, box(x - 0.025, z + (x === c.n0 ? R : 8 * R), c.yd - 0.09, x + 0.025, z + (x === c.n0 ? R : 8 * R) + H + 0.05, c.yd + 0.09));
+  drawStairRailing(put, box, c, z, R, mat);
 }
 
 /** Front entrance ramp area of N1 (front.ts ENTRY / RAMP): the S1 ceiling has a drop there. */
@@ -640,20 +602,25 @@ export function buildParking(put0: Put, H: ParkingHelpers, front: FrontRampCut, 
     for (const c of STAIR_CORES) {
       const T = (c.n7 - c.n0) / 7;
       const em = c.kind === "emergency";
-      // (t47) flights and landing run 2 cm into the enclosure walls: no slit between the
-      // stringer side and the wall seen from the landing above
-      const yA: [number, number] = [c.y0 - 0.02, c.yd - 0.05];
+      // flights stay inside the well (common stair: flush with y0 so nothing sticks into the vacío)
+      const yA: [number, number] = [flightY0(c), c.yd - 0.05];
       const yB: [number, number] = [c.yd + 0.05, c.y1 + 0.02];
-      for (let i = 1; i <= 7; i++) {
+      const xsA = Array.from({ length: 8 }, (_, i) => c.n0 + i * T);
+      const topsA = xsA.slice(1).map((_, i) => z + (i + 1) * R);
+      flightSoffit(put, c.n0, z + R, c.n7, z + 7 * R, yA[0], yA[1], 0.2, "stair:parkSlab");
+      stoneTreads(put, box, xsA, topsA, yA[0], yA[1], 0.04, "stair:parkSlab");
+      if (em) for (let i = 1; i <= 7; i++) {
         const xa = c.n0 + (i - 1) * T;
-        put("stair:parkSlab", box(xa, z + i * R - 0.25, yA[0], xa + T, z + i * R, yA[1]));
-        if (em) put("stair:parkYellowPaint", box(xa, z + i * R, yA[0] + 0.05, xa + 0.05, z + i * R + 0.003, yA[1] - 0.05));
+        put("stair:parkYellowPaint", box(xa, z + i * R, yA[0] + 0.05, xa + 0.05, z + i * R + 0.003, yA[1] - 0.05));
       }
-      put("stair:parkSlab", box(c.n7, z + 8 * R - 0.25, c.y0 - 0.02, c.x1 + 0.02, z + 8 * R, c.y1 + 0.02));
-      for (let j = 9; j <= 15; j++) {
+      landingSlab(put, box, c.n7, flightY0(c), c.x1, c.y1 + 0.02, z + 8 * R, 0.2, "stair:parkSlab", "stair:parkSlab");
+      const xsB = Array.from({ length: 8 }, (_, i) => c.n7 - i * T);
+      const topsB = xsB.slice(1).map((_, i) => z + (8 + i + 1) * R);
+      flightSoffit(put, c.n7, z + 9 * R, c.n0, z + 15 * R, yB[0], yB[1], 0.2, "stair:parkSlab");
+      stoneTreads(put, box, xsB, topsB, yB[0], yB[1], 0.04, "stair:parkSlab");
+      if (em) for (let j = 9; j <= 15; j++) {
         const xb = c.n7 - (j - 8) * T;
-        put("stair:parkSlab", box(xb, z + j * R - 0.25, yB[0], xb + T, z + j * R, yB[1]));
-        if (em) put("stair:parkYellowPaint", box(xb + T - 0.05, z + j * R, yB[0] + 0.05, xb + T, z + j * R + 0.003, yB[1] - 0.05));
+        put("stair:parkYellowPaint", box(xb + T - 0.05, z + j * R, yB[0] + 0.05, xb + T, z + j * R + 0.003, yB[1] - 0.05));
       }
       // floor landing on the door side (S1/S2: inside the slab hole; S3 has a full floor)
       if (l.id !== "S3") put("stair:parkFloor", box(c.x0, z - SLAB_T, c.y0, c.n0, z, c.yd - 0.05));

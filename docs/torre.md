@@ -118,3 +118,141 @@ pretil de la terraza del N5, ajuste fino contra los renders y tiers de calidad.
   baja 445 / 215 k.
 - Dudas: en el render aparecen ventanitas angostas entre las ventanas de los pisos 3–4 que no
   están en planta ni en AR_06; no se modelaron (manda el plano).
+
+## Ajustes de Luisa (4-dic-2026, rama `torre/ajustes-luisa`)
+
+1. **Balcón compartido en el piso 2**: los tres apartamentos son para tres hermanos; un solo
+   balcón corrido con la medida del plano N2 / AR_06 (10.63–25.05, 1.00 m), la misma baranda de
+   madera, materas en los extremos y frente a los machones entre ventanas. Pisos 3–4 siguen con un
+   balcón por ventana.
+2. **Terraza del piso 5 con muritos**: dos muros bajos de 1.10 m (revoque blanco, remate de
+   concreto) en las líneas de las pilastras / muros medianeros (x 15.71–15.86 y 21.56–21.71), del
+   antepecho a la fachada retrocedida: cada apartamento con su terraza. Bloquean al caminante.
+3. **Cubierta de teja hacia el vacío** (`scene/torre/cubierta.ts`, datos en `torre.ts`
+   `roofFacets`): cuatro faldones de teja de barro que caen hacia el vacío central (pendiente
+   15 %, `ROOF_PITCH`), con limahoyas en las diagonales; el vacío queda abierto con canal (zinc)
+   alrededor, remate de tejas y cuatro bajantes en sus esquinas. Los muros del perímetro suben con
+   la cubierta y terminan 0.25 m sobre la teja con remate de ladrillo; casetas de escaleras y
+   ascensor se conservan. **Ojo**: con luces de hasta 17.6 m desde el vacío, la cumbrera del
+   perímetro queda ~2.4 m (frente) a 2.6 m (fondo) sobre la losa; con menor pendiente baja ese
+   muro (p. ej. 12 % → ~1.9–2.1 m). Pendiente a confirmar con la arquitecta.
+4. **Ventiladeros**: los dos "vacío" de las plantas junto a las zonas de ropas (x 10.25–11.59 y
+   15.86–17.26, y 16.23–17.8), N2–N7. Quedan abiertos al aire (vano en cada losa y en la cubierta,
+   con brocal). *(2.ª ronda, ver abajo: sin reja interior, muro hacia el corredor.)*
+5–6. **Lámina eliminada**: el revestimiento de medianera del piso 5 se dibujaba también a lo largo
+   de la terraza (0–3.30) y sobresalía como un plano beige de piso a techo sobre el extremo de la
+   cornisa. Ahora la medianera del piso 5 empieza en el retroceso (y = 3.30); la terraza termina con
+   su antepecho.
+7. **Terraza posterior N1**: la placa del DWG llegaba hasta 1.1 m afuera del muro (y 45.51 en el
+   extremo oeste), una franja enchapada que sobresalía de las jardineras. La placa ahora termina en
+   la cara del muro hacia la calle (D + 0.22); afuera solo las jardineras colgadas y sus ménsulas de
+   ladrillo, que llegan hasta el extremo oeste del muro (x = 0) y rematan con jardinera + ménsula.
+- La cornisa de teja termina en dos cabezales de revoque con el remate inclinado: ninguna teja
+  asoma por los extremos.
+
+## Ajustes Luisa, 2.ª ronda (4-dic-2026): escalera N1 → piso 2, rejas, huecos
+
+**Escalera N1 → piso 2 (ambos núcleos).** La sección BB' dibuja 4 tramos apilados (6+6+7+4) en
+un pozo de 2.40 × 4.15 m: debajo de cada tramo quedaba ~1.85 m libre y bajo la losa del piso 2
+1.69 m (la cabeza "salía" al piso de arriba). Con 4 tramos en ese pozo **no es posible** dar 2.10 m.
+Se rehízo como **una sola U** dentro de los mismos muros del núcleo, con las mismas 23
+contrahuellas de 0.1826 de la arquitecta:
+
+- tramo 1 por el carril de la puerta (A): 10 huellas de **0.25** desde x = n7 − 2.50 (descanso de
+  0.40 m + el del carril B junto a la puerta de N1, que abre hacia afuera como en el DWG);
+- descanso en el muro del fondo a N+2.01;
+- tramo 2 de regreso (carril B): 11 huellas de 0.25 hasta la losa del piso 2, que cubre el carril B
+  hasta la última contrahuella y el carril A hasta la primera nariz (descanso del tramo al piso 3);
+- altura libre mínima medida sobre cada nariz y descanso: 2.98 m al caminar, 2.68 m en todo el
+  edificio (sótanos); `scripts/verify.ts` lo comprueba con 2.10 como mínimo, la cámara no
+  atraviesa losas (y en `main.ts` el ojo se limita 0.15 m bajo el techo del pozo).
+- **Llegada de la escalera común (P2–P7)**: Luisa (3.ª ronda): no hay puerta después de subir
+  ("sales al pasillo directamente"). Se quitaron la hoja, el marco y el muro del vano en la
+  escalera común. La llegada queda abierta de piso a techo hacia el corredor.
+- **Escalera de emergencia**: conserva su recinto y la puerta cortafuego en todos los pisos
+  (4.ª ronda). El muro del vano se alargó hasta el marco (había una rendija de 5 cm a toda
+  altura por la que se veían los tramos).
+- **Barandas y vacío**: el antepecho norte del vacío llega hasta la cara sur de la escalera
+  común (se cerró la rendija de la losa bajo los tramos). En todo borde abierto de tramos y
+  descansos (lado del vacío, ojo de escalera) hay baranda continua de 1,05 m con balaustres
+  cada 0,10 m, unida al antepecho y a las barandas del ojo.
+- **Ascensores (P2–P7, también N1)**: el frente del foso (muro a ambos lados y entre las
+  dos puertas, y sobre el dintel de 2,10) estaba sin dibujar en la torre: se veían dos
+  paños de revoque al fondo del hueco, la botonera flotaba y una imposta cruzaba el vestíbulo.
+  Ahora cada rellano tiene muro, marco y dintel de acero, umbral, dos hojas correderas
+  (0,92 × 2,10), indicador sobre la puerta y botonera en caja sobre el muro, de N1 a P7.
+- **Poste negro**: era una bajante del canal de la cubierta en la esquina del vacío junto a la
+  escalera, suelta a 3 cm del borde. Ahora hay dos bajantes, en las esquinas sur del vacío (lejos de
+  las escaleras), pegadas al canto de las losas con abrazadera en cada piso.
+- Sin el descanso intermedio del lado de la puerta ni su baranda; la losa del piso 2 llega al borde
+  del tramo (y = yd + 0.05) y la última contrahuella empata con su canto: sin rendijas.
+- **Dudas para la arquitecta**: huella 0.25 < 0.28 de la NSR-10 K.3.8.3 (el pozo no da para más con
+  23 contrahuellas y 2.10 libre); descansos de 0.40 m en los extremos (se completan con el carril
+  vecino). La alternativa conforme sería alargar el núcleo o mover la puerta del piso 2.
+
+**Rejas.** Ninguna reja adentro: el lado de cada ventiladero hacia el corredor se cerró con muro de
+revoque (piso a techo, empata con los muros del plano, bloquea al caminante). La **única** reja del
+edificio está por fuera, en la ranura del ventiladero oeste abierta a la fachada lateral (canto de la
+losa x ≈ 10.15, y 16.21–17.81, entre el bloque del frente y el ala oeste), de piso 2 a la
+cubierta, al ras de la fachada, un solo diseño (pletinas negras cada 0.11 m, marco y 3 travesaños,
+como las barandas). Si el "volado" que señaló Luisa es otro (p. ej. la ranura de la fachada este,
+x 25.45–26.96, y 9.79–11.35), basta cambiar `exteriorGrilles` en `src/torre.ts`.
+
+
+- **Tramos y barandas (Luisa 4-dic-2026, 6.ª)**: cada tramo tiene losa inclinada de revoque
+  en el intradós (sin losas escalonadas a la vista); los descansos son una sola placa de
+  canto limpio. Los balaustres van del zócalo / cuerda inferior (fija al tramo) al pasamanos
+  (1,05 m, cada 0,10 m). En el lado del vacío la escalera común queda a ras del núcleo, con
+  fascia en el borde norte del vacío. En la llegada del P2, el borde en L del vano de bajada
+  tiene baranda completa (ya no un pasamanos suelto en escuadras).
+- **Puertas de la escalera de emergencia (P2–P7)**: cerradas al cargar, se abren y cierran
+  con E como las demás; marco y dintel hasta el cielo de la losa, vano ajustado a la hoja.
+  Cerrada, no se ve la escalera desde el corredor.
+
+
+- **Interiores y puertas de apartamento (Luisa 4-dic-2026, PAR-6)**: todas las puertas de
+  los apartamentos (acceso e interiores, baños incluidos) de P2–P7 nacen cerradas, se abren
+  y cierran con E como las del N1, con marco, jambas, hoja de paneles y manija (detalle
+  tomado de Edificio Almendra). Los recintos tienen suelo de roble o cerámica, zócalos,
+  mesones con salpicadero, sanitarios y luces de detalle (apagadas en calidad «baja»).
+  No se mueven los muros del plano.
+
+- **Ajustes Luisa 6 (PAR-6.1)**: pintura interior blanco cálido (el revoque rosa
+  queda en fachada y zonas comunes), cielo neutro, luces más frías; cocinas con
+  alacenas, campana, grifo curvo y quemadores redondos; salas con sofá de
+  cojines, alfombra, mesa de centro y TV; alcobas con ropa de cama y mesas de
+  noche; baños con azulejo de gran formato, espejo y toallero. El detalle fino
+  se apaga en calidad «baja». El plano no se mueve.
+
+
+## Ajustes Luisa 7 (PAR-6.2, 4-dic-2026): interiores, puertas a escuadra y escalera de emergencia rehecha
+
+**Escalera de emergencia: lo que dibujan los planos** (DWG `ARQ_EDIFICIO PARQUE TORRE PLANEX.dwg`, núcleo extraído por `scripts/extract-torre.py`; las láminas PDF Layout1–7 solo rotulan "escalera / sube / baja", sin cotas de peldaño):
+- Núcleo este (a la entrada de los baños): x 21,156–25,256, y 21,459–23,859 (4,10 × 2,40 m), escalera en U.
+- Por piso: **2 tramos de 8 contrahuellas** (7 huellas de 0,30 m entre n0 = 22,158 y n7 = 24,258) más un **descanso intermedio** de 1,00 m (x 24,258–25,256) contra el muro del fondo. El **descanso de piso** (x ≤ 22,158) queda del lado de la puerta.
+- Tramo A: sube hacia el este desde el piso (carril y < 22,609). Tramo B: sube hacia el oeste hasta el piso de arriba (carril y > 22,709). **Ojo de 0,10 m** en y = 22,659, sin muro.
+- Contrahuella: 0,1875 m en los sótanos (3,00 / 16) y 0,2062 m en la torre (3,30 / 16). N1→P2: 23 × 0,1826 en una U de 10 + 11 huellas de 0,25, con descanso a N+2,01 (sin cambios).
+- Ancho de tramo: unos 1,10 m (de muro a ojo).
+
+**Rehecho:** cada piso tiene un solo modelo de pasamanos (`stairRailPlan` en `circulacion/stairDraw.ts`), que usan tanto el render como verify:
+- En el ojo, una baranda de 1,05 m por tramo que sigue la pendiente de ese tramo. Cada una termina en pilarotes: al pie del tramo A, en el descanso intermedio (común a los dos tramos) y al llegar el tramo B al piso de arriba. Los balaustres se apoyan en las huellas.
+- En los muros, un pasamanos de 0,90 m con ménsulas a lo largo del tramo A, que da la vuelta al descanso por los muros y sube por el tramo B. Hace un cuello de cisne en n7.
+- En la escalera común, el lado del vacío lleva una baranda completa de 1,05 m.
+- Ningún pasamanos cruza otro, tampoco los del tramo de arriba o de abajo. No hay piezas sueltas.
+
+**Cerramiento (P2–P7):** se cerraron tres huecos del DWG que dejaban ver los tramos rojos desde el corredor:
+- La ranura de 0,45 m a la izquierda de la puerta (esquina norte).
+- La franja de 0,29 m del ducto al este del núcleo, que se veía desde la hab. ppl del 210.
+- La franja muerta de 0,35 m al norte del tramo B, donde el pasamanos de muro no tenía muro.
+
+Ahora la única abertura es la puerta. verify lanza ~33 000 visuales por piso desde el corredor.
+
+**Puertas de N1 y sótanos:**
+- El cabezal es de acero (o laca en los baños), del mismo material que las jambas, va a ras de la hoja y ocupa todo el fondo del vano. Encima, muro macizo hasta la losa. Así no queda ranura sobre la hoja ni dintel beige de 10 cm.
+- verify comprueba que las 452 puertas tengan cabeza horizontal, hojas a escuadra del muro (las del apartamento, a escuadra de su propio muro, que en la torre va unos grados fuera de eje), hojas de igual altura y del ancho del vano.
+
+**Interiores:**
+- Cocinas con alacenas, zócalo retranqueado y frentes con manija. El fondo se detecta con sondas de 5/10/15 cm (antes fallaba en el 301). Vidrio negro de salpicadero en los tramos con estufa.
+- Sofás y cama con piezas redondeadas (RoundedBoxGeometry). Paleta arena/salvia.
+- Placa con el número del apartamento en cada puerta de acceso (dígitos de 7 segmentos en acero).
+- La pintura blanca cubre también remates de muro, jambas, revelos y caras junto a baños.

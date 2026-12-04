@@ -13,7 +13,7 @@
  *  - roof: slab at N+24.00, parapet, stair and lift penthouses.
  */
 import * as THREE from "three";
-import { STAIR_CORES, TOWER_IDS, ROOF_Z, riserOf, type StairCore, type TowerId } from "../../vertical.ts";
+import { LIFT_CARS, LIFT_DOOR_HALF, LIFT_FRONT_Y0, LIFT_FRONT_Y1, STAIR_CORES, TOWER_IDS, ROOF_Z, riserOf, type StairCore, type TowerId } from "../../vertical.ts";
 import {
   DOOR_HEAD,
   RAIL_H,
@@ -28,7 +28,15 @@ import {
   nextZ,
   floorZ,
   isParkBalconyRing,
+  TERRACE_DIVIDERS,
+  TERRACE_DIVIDER_H,
+  TERRACE_Y,
+  VENTILADEROS,
+  exteriorGrilles,
+  GRILLE_T,
+  ventWallRect,
   PARK_BALCONY_FLOORS,
+  isStairArrivalDoor,
   plan,
   pointInRingT,
   slabHoles,
@@ -36,11 +44,16 @@ import {
 } from "../../torre.ts";
 import { type Put, box, holedPlate, prism } from "../core/geometry.ts";
 import { stairEye, stairRails } from "../sotanos/parkingScene.ts";
+import { flightSoffit, flightY0, landingSlab, stoneTreads } from "../circulacion/stairDraw.ts";
 import { isParkWindow, parkFront } from "../fachadas/balcones.ts";
 import { PILASTER_TOP, piso5Front, setbackPilasters } from "../fachadas/torreFachada.ts";
 
 const FLOOR_ORDER = (id: TowerId) => TOWER_IDS.indexOf(id);
+import { buildRoofTiles } from "./cubierta.ts";
 import { buildInteriors, interiorGroup } from "./interiores.ts";
+import { buildTowerFireDoor } from "./fireDoor.ts";
+
+const put0Roof = (put: Put): Put => (name, geo) => put(`CUB@${name}`, geo);
 
 /** Fine façade detail of a floor, hidden by the low quality tiers (main.ts syncTower). */
 export const detailGroup = (id: TowerId) => `${id}d`;
@@ -149,18 +162,18 @@ function railingSides(p: TowerPlan, ring: Ring): Array<[number[], number[]]> {
 function stairStorey(put: Put, c: StairCore, z: number, r: number, mat: string) {
   const T = (c.n7 - c.n0) / 7;
   const n = Array.from({ length: 8 }, (_, i) => c.n0 + i * T);
-  const lo0 = c.y0 - 0.02;
+  const lo0 = flightY0(c);
   const lo1 = c.yd - 0.05;
   const up0 = c.yd + 0.05;
   const up1 = c.y1 + 0.02;
-  const TH = 0.25;
-  const step = (x0: number, top: number, y0: number, x1: number, y1: number) => {
-    put("concrete", box(x0, top - TH, y0, x1, top - 0.04, y1));
-    put("stone", box(x0, top - 0.04, y0, x1, top, y1));
-  };
-  for (let i = 0; i < 7; i++) step(n[i], z + (i + 1) * r, lo0, n[i + 1], lo1);
-  step(n[7], z + 8 * r, c.y0 - 0.02, c.x1 + 0.02, c.y1 + 0.02);
-  for (let i = 7; i > 0; i--) step(n[i - 1], z + (8 + (8 - i)) * r, up0, n[i], up1);
+  const topsA = n.slice(1).map((_, i) => z + (i + 1) * r);
+  flightSoffit(put, n[0], z + r, n[7], z + 7 * r, lo0, lo1);
+  stoneTreads(put, box, n, topsA, lo0, lo1);
+  landingSlab(put, box, n[7], lo0, c.x1, up1, z + 8 * r);
+  const nB = n.slice().reverse();
+  const topsB = nB.slice(1).map((_, i) => z + (9 + i) * r);
+  flightSoffit(put, n[7], z + 9 * r, n[0], z + 15 * r, up0, up1);
+  stoneTreads(put, box, nB, topsB, up0, up1);
   stairEye(put, box, c, z, mat, r);
   stairRails(put, box, c, z, mat, r);
 }
@@ -199,7 +212,12 @@ function buildFloor(put0: Put, id: TowerId) {
   }
 
   // ---- doors: lintel over the gap
-  for (const d of p.doors) if (d.gap) put("stucco", prism(d.gap, z + DOOR_HEAD, ceil));
+  const emergency = STAIR_CORES.find((c) => c.kind === "emergency")!;
+  // Skip the DWG fire-door gap: it is a skewed parallelogram larger than the leaf.
+  // buildTowerFireDoor draws a tight rectangular opening, lintel and wall to the soffit.
+  for (const d of p.doors) if (d.gap && !isStairArrivalDoor(d, emergency)) put("stucco", prism(d.gap, z + DOOR_HEAD, ceil));
+  buildTowerFireDoor(put0, id);
+
   // closets / open passages: lintel; assumed windows (gap on the slab edge without a block): 1.00 – 2.20
   for (const o of p.openings) {
     if (o.kind === "open") put("stucco", prism(o.ring, z + DOOR_HEAD, ceil));
@@ -251,7 +269,28 @@ function buildFloor(put0: Put, id: TowerId) {
 
   // ---- medianeras: slab-edge walls facing east / west with no window are blind party walls
   // (architect 4-dic-2026): cement-render skin over the full storey, no brick band
-  for (const [a, b] of medianeras(p)) put("medianera", segBox(a, b, 0.02, z - TOWER_SLAB - 0.004, nextZ(id) - TOWER_SLAB));
+  // Piso 5 (Luisa 4-dic-2026): no party-wall panel along the terrace (0-3.30): it stood out past the
+  // set-back front as a beige "lámina" over the cornice end and hid the terrace; the terrace
+  // parapet ends the side there
+  for (const [a, b] of medianeras(p)) {
+    const seg = id === "P5" ? clipAboveY(a, b, TERRACE_Y) : [a, b];
+    if (seg) put("medianera", segBox(seg[0], seg[1], 0.02, z - TOWER_SLAB - 0.004, nextZ(id) - TOWER_SLAB));
+  }
+  // ventiladeros: the corridor side is a rendered wall (no grille inside, Luisa 4-dic-2026); the
+  // only grille of the building is the exterior one on the west slot, flush with the façade
+  for (const v of VENTILADEROS) {
+    const r = ventWallRect(v);
+    put("stucco", box(r.x0, z, r.y0, r.x1, ceil, r.y1));
+    // slab edge of the shaft between the floors (render, as the walls)
+    put("stucco", box(r.x0, ceil, r.y0, r.x1, nextZ(id), r.y1));
+  }
+  for (const g of exteriorGrilles(id)) grille(put, g.a, g.b, z, nextZ(id));
+  if (id === "P5") {
+    for (const d of TERRACE_DIVIDERS) {
+      put("stucco", box(d.x0, z, d.y0, d.x1, z + TERRACE_DIVIDER_H - 0.05, d.y1));
+      put("concrete", box(d.x0 - 0.02, z + TERRACE_DIVIDER_H - 0.05, d.y0, d.x1 + 0.02, z + TERRACE_DIVIDER_H, d.y1));
+    }
+  }
 
   // ---- void parapet (corridor sides); Piso 2 sits on the N1 upstand (N+4.20 + 0.34)
   {
@@ -272,6 +311,7 @@ function buildFloor(put0: Put, id: TowerId) {
       put("stucco", box(v.x0, z - TOWER_SLAB - 0.02, v.y0 - 0.1, v.x1, z, v.y0));
       put("stucco", box(v.x0 - 0.1, z - TOWER_SLAB - 0.02, v.y0, v.x0, z, v.y1));
       put("stucco", box(v.x1, z - TOWER_SLAB - 0.02, v.y0, v.x1 + 0.1, z, v.y1));
+      put("stucco", box(v.x0, z - TOWER_SLAB - 0.02, v.y1 - 0.02, v.x1, z, v.y1 + 0.1));
     }
   }
 
@@ -285,8 +325,51 @@ function buildFloor(put0: Put, id: TowerId) {
       put(mat, box(c.n0 - 0.012, z + 0.86, c.y0 + 0.12, c.n0 + 0.012, z + 0.885, c.yd - 0.12));
     }
   }
-  // lift shaft: the landing doors are drawn by the lift view; close the shaft top/bottom bands
+  // lift shaft front (north, onto the corridor): wall either side of and between the two
+  // landing doors, and over the 2.10 m heads (Luisa 4-dic-2026). Leaves, frames, sill,
+  // indicator and call panel are drawn by liftScene on every floor.
+  {
+    const y0 = LIFT_FRONT_Y0;
+    const y1 = LIFT_FRONT_Y1;
+    const F = LIFT_DOOR_HALF + 0.1; // 0.56: leaf 0.46 + jamb
+    const cxs = LIFT_CARS.map((c) => c.cx).sort((a, b) => a - b);
+    const pieces: Array<[number, number]> = [
+      [SHAFTS.x0, cxs[0] - F],
+      [cxs[0] + F, cxs[1] - F],
+      [cxs[1] + F, SHAFTS.x1],
+    ];
+    for (const [a, b] of pieces) if (b - a > 0.02) put("stucco", box(a, z, y0, b, ceil, y1));
+    for (const cx of cxs) put("stucco", box(cx - F, z + DOOR_HEAD, y0, cx + F, ceil, y1));
+  }
+  // close the shaft top/bottom bands (south of the cars)
   put("stucco", box(SHAFTS.x0, ceil, SHAFTS.y0, SHAFTS.x1, ceil + 0.02, SHAFTS.y0 + 0.15));
+}
+
+/** The part of a->b with y >= y0 (null when none, or shorter than 5 cm). */
+function clipAboveY(a: number[], b: number[], y0: number): [number[], number[]] | null {
+  if (a[1] >= y0 && b[1] >= y0) return [a, b];
+  if (a[1] < y0 && b[1] < y0) return null;
+  const t = (y0 - a[1]) / (b[1] - a[1]);
+  const m = [a[0] + (b[0] - a[0]) * t, y0];
+  const seg: [number[], number[]] = a[1] < y0 ? [m, b] : [a, m];
+  return Math.hypot(seg[1][0] - seg[0][0], seg[1][1] - seg[0][1]) < 0.05 ? null : seg;
+}
+
+/**
+ * The one grille design of the building (black steel, as the balcony railings): frame posts at
+ * both ends, three rails, flat bars every 0.11 m; along the plan segment a->b, GRILLE_T thick,
+ * from h0 to h1 (stacked floor to floor it reads as one grille up the façade).
+ */
+function grille(put: Put, a: number[], b: number[], h0: number, h1: number) {
+  const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  const ux = (b[0] - a[0]) / L;
+  const uy = (b[1] - a[1]) / L;
+  const at = (s: number) => [a[0] + ux * s, a[1] + uy * s];
+  put("frameBlack", segBox(at(0), at(0.05), GRILLE_T, h0, h1));
+  put("frameBlack", segBox(at(L - 0.05), at(L), GRILLE_T, h0, h1));
+  for (const h of [h0 + 0.05, (h0 + h1) / 2, h1 - 0.05]) put("frameBlack", segBox(a, b, GRILLE_T - 0.01, h - 0.025, h + 0.025));
+  const n = Math.max(2, Math.round(L / 0.11));
+  for (let i = 1; i < n; i++) put("frameBlack", segBox(at((L * i) / n - 0.008), at((L * i) / n + 0.008), 0.024, h0, h1));
 }
 
 /** Slab-edge segments (offset 2 cm out) facing ±x, ≥ 1.5 m long, with no window along them. */
@@ -351,56 +434,11 @@ function windowFrame(put: Put, wd: { x0: number; y0: number; x1: number; y1: num
   B(a0 + F, h0 + F, a1 - F, h1 - F, "glass", 0.01);
 }
 
-/** Roof (N. CUBIERTA +24.00): slab, perimeter parapet, stair and lift penthouses. */
-function buildRoof(put0: Put) {
-  const put: Put = (name, geo) => put0(`CUB@${name}`, geo);
-  const top = plan("P7");
-  const z = ROOF_Z;
-  if (!top.slab) return;
-  const holes = [rectArr(TOWER_VOID)];
-  put("roof", holedPlate(top.slab, holes, z - TOWER_SLAB, z));
-  put("brick", ringSides(top.slab, z - TOWER_SLAB, z, 0.004));
-  // parapet 0.90 along the slab edge, 0.15 thick, inside the edge; coping on top
-  const ring = top.slab;
-  let area = 0;
-  for (let i = 0; i < ring.length; i++) area += ring[i][0] * ring[(i + 1) % ring.length][1] - ring[(i + 1) % ring.length][0] * ring[i][1];
-  const s = area > 0 ? 1 : -1; // ccw: inward normal is (-ey, ex)
-  for (let i = 0; i < ring.length; i++) {
-    const a = ring[i];
-    const b = ring[(i + 1) % ring.length];
-    const ex = b[0] - a[0];
-    const ey = b[1] - a[1];
-    const L = Math.hypot(ex, ey);
-    if (L < 0.02) continue;
-    const nx = (-ey / L) * s * 0.15;
-    const ny = (ex / L) * s * 0.15;
-    const q = [a, b, [b[0] + nx, b[1] + ny], [a[0] + nx, a[1] + ny]];
-    put("stucco", prism(q, z, z + 0.9));
-    put("concrete", prism(q, z + 0.9, z + 0.95));
-  }
-  // void parapet on the roof
-  const v = TOWER_VOID;
-  put("stucco", box(v.x0 - 0.15, z, v.y0 - 0.15, v.x1 + 0.15, z + 0.9, v.y0));
-  put("stucco", box(v.x0 - 0.15, z, v.y0, v.x0, z + 0.9, v.y1));
-  put("stucco", box(v.x1, z, v.y0, v.x1 + 0.15, z + 0.9, v.y1));
-  // penthouses: the two stairs (roof plan: stairs drawn up to the roof) and the lift overrun
-  const hut = (x0: number, y0: number, x1: number, y1: number, h: number) => {
-    put("stucco", box(x0, z, y0, x1, z + h, y0 + 0.15));
-    put("stucco", box(x0, z, y1 - 0.15, x1, z + h, y1));
-    put("stucco", box(x0, z, y0 + 0.15, x0 + 0.15, z + h, y1 - 0.15));
-    put("stucco", box(x1 - 0.15, z, y0 + 0.15, x1, z + h, y1 - 0.15));
-    put("roof", box(x0 - 0.1, z + h, y0 - 0.1, x1 + 0.1, z + h + 0.18, y1 + 0.1));
-    put("brick", box(x0 - 0.1, z + h, y0 - 0.1, x1 + 0.1, z + h + 0.06, y1 + 0.1));
-  };
-  setbackPilasters(put, z, PILASTER_TOP);
-  for (const c of STAIR_CORES) hut(c.x0 - 0.15, c.y0 - 0.15, c.x1 + 0.15, c.y1 + 0.15, 2.7);
-  hut(SHAFTS.x0 - 0.15, SHAFTS.y0 - 0.15, SHAFTS.x1 + 0.15, SHAFTS.y1 + 0.15, 1.8);
-}
-
 export function buildTower(put: Put) {
   for (const id of TOWER_IDS) {
     buildFloor(put, id);
     buildInteriors(put, id);
   }
-  buildRoof(put);
+  buildRoofTiles(put);
+  setbackPilasters(put0Roof(put), ROOF_Z, PILASTER_TOP);
 }

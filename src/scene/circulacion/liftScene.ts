@@ -1,10 +1,10 @@
 /**
  * Lift cars, landing doors, panels and indicators (three.js side of src/vertical.ts LiftSim).
  * Everything is built in plan coordinates inside the "world" group (x, height, plan y).
- * The cars stop at S3, S2, S1 and Nivel 1; buttons 2–7 are drawn and disabled (out of scope).
+ * The cars stop at every floor (S3–Piso 7). Each landing has sliding doors, frame, sill,
  */
 import * as THREE from "three";
-import { FLOORS, LIFT_BUTTONS, LIFT_DOOR_HALF, LIFT_FRONT_Y0, LIFT_FRONT_Y1, type FloorId, type LiftSim } from "../../vertical.ts";
+import { FLOORS, LIFT_BUTTONS, LIFT_DOOR_HALF, LIFT_FRONT_Y0, LIFT_FRONT_Y1, isTower, type FloorId, type LiftSim } from "../../vertical.ts";
 
 const CAR_H = 2.4;
 const DOOR_H = 2.1;
@@ -141,12 +141,24 @@ export function buildLifts(world: THREE.Object3D, sims: LiftSim[]): LiftView {
       const stop = new THREE.Group();
       stop.name = `lift-stop-${c.id}-${f.id}`;
       world.add(stop);
-      // landing sill in the wall opening (the basement slab holes run to the wall face)
+      // landing sill in the wall opening
       stop.add(new THREE.Mesh(box(a - 0.03, z - 0.12, LIFT_FRONT_Y0, b + 0.03, z + 0.004, y + 0.06), steelDark));
-      stop.add(plate(dispMat, 0.3, 0.15, c.cx, z + 2.36, y + 0.045, 0, 1));
+      // tower floors: stainless jambs and header (N1 and the basements already draw these)
+      if (isTower(f.id)) {
+        const F = LIFT_DOOR_HALF + 0.1;
+        stop.add(new THREE.Mesh(box(c.cx - F, z, y - 0.02, a, z + DOOR_H + 0.1, y + 0.04), steel));
+        stop.add(new THREE.Mesh(box(b, z, y - 0.02, c.cx + F, z + DOOR_H + 0.1, y + 0.04), steel));
+        stop.add(new THREE.Mesh(box(c.cx - F, z + DOOR_H, y - 0.02, c.cx + F, z + DOOR_H + 0.1, y + 0.04), steel));
+      }
+      // indicator housing on the header, flush with the landing wall
+      stop.add(new THREE.Mesh(box(c.cx - 0.17, z + 2.26, y - 0.01, c.cx + 0.17, z + 2.46, y + 0.03), steelDark));
+      stop.add(plate(dispMat, 0.3, 0.15, c.cx, z + 2.36, y + 0.032, 0, 1));
+      // call panel in a steel housing on the wall beside the door (not floating)
+      const wx = b + 0.22;
+      stop.add(new THREE.Mesh(box(wx - 0.07, z + 0.95, y - 0.01, wx + 0.07, z + 1.28, y + 0.03), steelDark));
       const ct = tex(128, 256);
       const cm = new THREE.MeshStandardMaterial({ map: ct.t, emissive: "#ffffff", emissiveMap: ct.t, emissiveIntensity: 0.4, metalness: 0.5, roughness: 0.35 });
-      const call = plate(cm, 0.09, 0.18, b + 0.2, z + 1.1, y + 0.035, 0, 1);
+      const call = plate(cm, 0.09, 0.18, wx, z + 1.115, y + 0.032, 0, 1);
       call.userData = { lift: li, floor: f.id, action: "call" };
       stop.add(call);
       targets.push(call);

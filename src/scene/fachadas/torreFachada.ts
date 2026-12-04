@@ -8,7 +8,7 @@
  *    the three bays (x 15.71-15.86 and 21.56-21.71), from N+14.10 to the roof coping.
  */
 import * as THREE from "three";
-import { ROOF_Z } from "../../vertical.ts";
+import { frontWallTop } from "../torre/cubierta.ts";
 import { TERRACE_PARAPET_H, TERRACE_Y, floorZ, plan, terraceParapet } from "../../torre.ts";
 import { type Put, box, prism } from "../core/geometry.ts";
 
@@ -41,8 +41,24 @@ export function piso5Front(put: Put, putD: Put = put) {
   board.translate((a + b) / 2, CORNICE.fascia + rise / 2, -run / 2);
   put("pot", board);
   // canal tiles: half cylinders down the slope, convex side up, every 0.16 m, cover tiles between
-  const n = Math.floor((b - a) / 0.16);
-  const step = (b - a) / n;
+  // stucco end blocks (bookends) with a sloped top over the tile ends: no tile pokes out past the cornice
+  const END = 0.16;
+  const prof = new THREE.Shape();
+  prof.moveTo(0, CORNICE.z0 + 0.08);
+  prof.lineTo(CORNICE.out + 0.01, CORNICE.z0 + 0.08);
+  prof.lineTo(CORNICE.out + 0.01, CORNICE.fascia + 0.05);
+  prof.lineTo(0, CORNICE.tileTop + 0.08);
+  prof.lineTo(0, CORNICE.z0 + 0.08);
+  for (const x of [a - 0.01, b - END + 0.01]) {
+    const g = new THREE.ExtrudeGeometry(prof, { depth: END, bevelEnabled: false });
+    g.rotateY(Math.PI / 2);
+    g.translate(x, 0, 0);
+    put("stucco", g);
+  }
+  const ta = a + END;
+  const tb = b - END;
+  const n = Math.floor((tb - ta) / 0.16);
+  const step = (tb - ta) / n;
   const tile = (() => {
     const g = new THREE.CylinderGeometry(0.068, 0.078, L, 7, 1, true, Math.PI / 2, Math.PI);
     g.rotateX(Math.PI / 2); // axis along z (down the slope after the tilt)
@@ -51,11 +67,9 @@ export function piso5Front(put: Put, putD: Put = put) {
   })();
   for (let i = 0; i < n; i++) {
     const g = tile.clone();
-    g.translate(a + (i + 0.5) * step, CORNICE.fascia + rise / 2 + 0.012, -run / 2);
+    g.translate(ta + (i + 0.5) * step, CORNICE.fascia + rise / 2 + 0.012, -run / 2);
     putD("pot", g);
   }
-  // end returns of the cornice
-  for (const x of [a, b - 0.02]) put("stucco", box(x, CORNICE.z0 + 0.08, -CORNICE.out + 0.02, x + 0.02, CORNICE.tileTop, 0));
   // terrace parapet (front + the two short side pieces), concrete coping
   for (const q of terraceParapet("P5")) {
     put("stucco", prism(q, z, z + TERRACE_PARAPET_H - 0.05));
@@ -70,4 +84,5 @@ export function setbackPilasters(put: Put, z0: number, z1: number) {
   }
 }
 
-export const PILASTER_TOP = ROOF_Z + 0.95;
+/** Pilasters end with the front perimeter wall of the tile roof (cubierta.ts). */
+export const PILASTER_TOP = frontWallTop(TERRACE_Y);

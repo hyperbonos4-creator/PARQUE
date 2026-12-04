@@ -10,12 +10,14 @@ import { makeCollider, pointInRing, type CollisionGeom } from "./collision";
 import { plazaObstacles, walkablePartitions } from "./plaza";
 import { gappedFronts } from "./shopDoors";
 import { DOORS, DOOR_BY_ID, DOOR_RAY_RANGE, DoorState, pickDoor } from "./doors";
+import { TOWER_FIRE_DOORS } from "./towerDoors.ts";
+import { APT_DOORS } from "./apartmentDoors.ts";
 import { createScene } from "./scene/index.ts";
 import { texturesReady } from "./scene/textures.ts";
 import { D, W, sampleGround } from "./site";
 import { FRONT_BARRIERS, FRONT_SOLID_ZONE } from "./front.ts";
 import { LEVELS, LEVEL_BY_ID, PARKING_DOORS, levelCollision, levelGround, nextWalkLevel, type LevelId } from "./parking.ts";
-import { FLOORS, FLOOR_Z, LIFT_CARS, LIFT_DOOR_HALF, LIFT_FRONT_Y1, LiftSim, TOWER_IDS, carInner, coreAt, groundOf, inLiftZone, isTower, walkFrame, type FloorId, type TowerId, type WalkerEnv } from "./vertical.ts";
+import { FLOORS, FLOOR_Z, LIFT_CARS, LIFT_DOOR_HALF, LIFT_FRONT_Y1, LiftSim, TOWER_IDS, carInner, coreAt, eyeCeiling, groundOf, inLiftZone, isTower, walkFrame, type FloorId, type TowerId, type WalkerEnv } from "./vertical.ts";
 import { TOWER_LOBBY, towerCollision } from "./torre.ts";
 import { buildLifts } from "./scene/circulacion/liftScene.ts";
 import { $ } from "./app/dom.ts";
@@ -84,9 +86,9 @@ const levelColliders = Object.fromEntries([
 ]) as Record<Exclude<FloorId, "N1">, ReturnType<typeof makeCollider>>;
 /** Floor height of a non-N1 walk level: a basement (ramp, street) or a flat tower floor. */
 const otherGround = (l: Exclude<FloorId, "N1">, x: number, y: number) => (isTower(l) ? FLOOR_Z[l] : levelGround(LEVEL_BY_ID[l], x, y));
-const ALL_DOORS = [...DOORS, ...PARKING_DOORS];
+const ALL_DOORS = [...DOORS, ...PARKING_DOORS, ...TOWER_FIRE_DOORS, ...APT_DOORS()];
 const DOOR_LABEL: Record<string, string> = Object.fromEntries(ALL_DOORS.map((d) => [d.id, d.label]));
-const doorsOf = (level: FloorId) => (level === "N1" ? DOORS : isTower(level) ? [] : PARKING_DOORS.filter((d) => d.id.startsWith(level)));
+const doorsOf = (level: FloorId) => (level === "N1" ? DOORS : isTower(level) ? [...TOWER_FIRE_DOORS, ...APT_DOORS()].filter((d) => d.id.startsWith(level)) : PARKING_DOORS.filter((d) => d.id.startsWith(level)));
 
 const hint = $<HTMLElement>("#hint");
 const orbitBtn = $<HTMLButtonElement>("#orbit");
@@ -850,7 +852,8 @@ function tick() {
     // Eye at 1.65 m over the floor, eased over steps and curbs.
     const target = groundAt(walk.x, walk.y) + EYE;
     walk.eye = Number.isFinite(walk.eye) && !liftOf(walk.x, walk.y) ? walk.eye + (target - walk.eye) * (1 - Math.exp(-dt * 10)) : target;
-    const eye = walk.eye;
+    // never through a ceiling (stair wells: the flight / slab above, eased eye included)
+    const eye = Math.min(walk.eye, eyeCeiling(walk.x, walk.y, feetH()));
     persp.position.set(walk.x, eye, -walk.y);
     const cp = Math.cos(walk.pitch);
     persp.lookAt(walk.x + Math.sin(walk.yaw) * cp, eye + Math.sin(walk.pitch), -(walk.y + Math.cos(walk.yaw) * cp));

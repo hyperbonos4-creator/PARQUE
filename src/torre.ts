@@ -11,6 +11,8 @@ import type { CollisionGeom, Rect, Ring } from "./collision";
 import data from "./data/torre.geometry.json" with { type: "json" };
 import { D, W } from "./parking.ts";
 import { FLOOR_Z, ROOF_Z, STAIR_CORES, TOWER_IDS, type TowerId } from "./vertical.ts";
+import { TOWER_FIRE_BY_FLOOR } from "./towerDoors.ts";
+import { aptLeavesOf } from "./apartmentDoors.ts";
 
 export interface TowerWall {
   ring: Ring;
@@ -67,7 +69,89 @@ export interface TowerPlan {
 type Dwg = "N2" | "N3" | "N4" | "N5" | "N6" | "N7" | "CUB";
 const LV = data.levels as unknown as Record<Dwg, TowerPlan>;
 export const DWG_OF: Record<TowerId, Dwg> = { P2: "N2", P3: "N3", P4: "N4", P5: "N5", P6: "N6", P7: "N7" };
-export const plan = (id: TowerId): TowerPlan => LV[DWG_OF[id]];
+/**
+ * Common stair, tower floors (Luisa 4-dic-2026, 3rd round): no door and no wall at the arrival
+ * of the escalera común — the landing opens directly into the corridor. The emergency stair
+ * keeps its fire door and enclosure (4th round): only its door-wall is extended so it meets
+ * the frame with no slot. Elevator shaft walls are untouched. Railing stays only where there
+ * is a drop (void parapet, stair well).
+ */
+export function isStairDoorWall(w: TowerWall, c: (typeof STAIR_CORES)[number]) {
+  const xs = w.ring.map((q) => q[0]);
+  const ys = w.ring.map((q) => q[1]);
+  return Math.min(...xs) > c.x0 - 0.15 && Math.max(...xs) < c.x0 + 0.02 && Math.min(...ys) > c.y0 - 0.01 && Math.max(...ys) < c.y1 + 0.01;
+}
+export function isStairArrivalDoor(d: TowerDoor, c: (typeof STAIR_CORES)[number]) {
+  return Math.abs(d.hinge[0] - c.x0) < 0.2 && d.hinge[1] > c.y0 - 0.1 && d.hinge[1] < c.y1 + 0.15;
+}
+/** Extend the emergency-stair door wall so it meets the south jamb of the door gap (no 5 cm slot). */
+function closeEmergencyDoorWall(p: TowerPlan): TowerPlan {
+  const c = STAIR_CORES.find((q) => q.kind === "emergency")!;
+  const door = p.doors.find((d) => isStairArrivalDoor(d, c));
+  const yJamb = door?.gap && door.gap.length ? Math.min(...door.gap.map((q) => q[1])) : c.gapT[0];
+  const walls = p.walls.map((w) => {
+    if (!isStairDoorWall(w, c)) return w;
+    const yEnd = Math.max(...w.ring.map((q) => q[1]));
+    if (yEnd >= yJamb - 1e-4) return w;
+    return { ...w, ring: w.ring.map(([x, y]) => (Math.abs(y - yEnd) < 0.03 ? [x, yJamb] : [x, y])) };
+  });
+  return { ...p, walls };
+}
+function openCommonArrival(p: TowerPlan): TowerPlan {
+  const core = STAIR_CORES.filter((c) => c.kind === "normal");
+  return {
+    ...p,
+    walls: p.walls.filter((w) => !core.some((c) => isStairDoorWall(w, c))),
+    doors: p.doors.filter((d) => !core.some((c) => isStairArrivalDoor(d, c))),
+  };
+}
+/**
+ * Luisa 4-dic-2026 (2nd catch): next to the emergency door, in the L-corner north of the core,
+ * the DWG leaves a full-height slot between the door-wall stub and the north enclosure wall,
+ * through which the red flights show from the corridor. Close it with a wall (floor to soffit).
+ */
+function closeEmergencyCorner(p: TowerPlan): TowerPlan {
+  const c = STAIR_CORES.find((q) => q.kind === "emergency")!;
+  const bb = (w: TowerWall) => {
+    const xs = w.ring.map((q) => q[0]);
+    const ys = w.ring.map((q) => q[1]);
+    return { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) };
+  };
+  const walls = p.walls.filter((w) => !w.railing).map(bb);
+  // stub west of the slot: starts at the core's west face, sits just north of the core
+  const stub = walls.find((b) => Math.abs(b.x0 - (c.x0 - 0.1)) < 0.06 && Math.abs(b.y0 - c.y1) < 0.03 && b.x1 - b.x0 < 0.8);
+  // north enclosure wall: horizontal, east of the stub, a little north of the core
+  const north = walls
+    .filter((b) => b.x1 - b.x0 > 1.5 && b.y0 > c.y1 && b.y0 < c.y1 + 0.6 && b.x0 > c.x0 && b.x0 < c.x0 + 1.5)
+    .sort((a, b) => a.x0 - b.x0)[0];
+  const ref0 = p.walls.find((w) => !w.railing)!;
+  const extra: TowerWall[] = [];
+  // east face: the DWG leaves a 0.3 m duct strip between the core and the next wall, open to the
+  // stair (seen from hab ppl / shut). Close it solid between the core's south and north walls.
+  const eastWall = walls.filter((b) => b.x0 > c.x1 + 0.1 && b.x0 < c.x1 + 0.5 && b.y1 - b.y0 > 2).sort((a, b) => a.x0 - b.x0)[0];
+  const covered = walls.some((b) => b.x0 <= c.x1 + 0.02 && b.x1 >= c.x1 + 0.05 && b.y0 <= c.y0 + 0.2 && b.y1 >= c.y1 - 0.2);
+  if (eastWall && !covered && north) {
+    const ex0 = c.x1;
+    const ex1 = eastWall.x0;
+    extra.push({ ...ref0, holes: undefined, ring: [[ex0, c.y0 - 0.1], [Math.min(ex1, ex0 + 0.1), c.y0 - 0.1], [Math.min(ex1, ex0 + 0.1), north.y0], [ex0, north.y0]] });
+  }
+  // north: the flights end at the core line (y1); the DWG north wall stands 0.35 m further out,
+  // leaving a dead strip where the wall handrail had nothing to hang on. Build the enclosure wall
+  // tight to the flight (the strip is filled solid, floor to soffit).
+  if (north && north.y0 - c.y1 > 0.05) extra.push({ ...ref0, holes: undefined, ring: [[c.x0 - 0.1, c.y1], [c.x1, c.y1], [c.x1, north.y0 + 0.01], [c.x0 - 0.1, north.y0 + 0.01]] });
+  if (!stub || !north || north.x0 - stub.x1 < 0.05) return { ...p, walls: [...p.walls, ...extra] };
+  const x0 = stub.x1;
+  const x1 = north.x0;
+  const y0 = c.y1;
+  const y1 = north.y1;
+  const ring = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+  const ref = p.walls.find((w) => !w.railing)!;
+  return { ...p, walls: [...p.walls, ...extra, { ...ref, ring, holes: undefined } as TowerWall] };
+}
+const OPEN_PLANS: Record<TowerId, TowerPlan> = Object.fromEntries(
+  TOWER_IDS.map((id) => [id, closeEmergencyCorner(closeEmergencyDoorWall(openCommonArrival(LV[DWG_OF[id]])))]),
+) as Record<TowerId, TowerPlan>;
+export const plan = (id: TowerId): TowerPlan => OPEN_PLANS[id];
 export const ROOF_PLAN: TowerPlan = LV.CUB;
 
 /** Slab of the tower floors (as the N+4.20 plate of Nivel 1: 0.32 m). */
@@ -108,8 +192,9 @@ const ringRect = (ring: Ring): Rect => {
 };
 export function parkBalconies(id: TowerId): Rect[] {
   if (!PARK_BALCONY_FLOORS.includes(id)) return [];
-  const src = id === "P2" ? "P3" : id;
-  return plan(src)
+  // Piso 2 (Luisa 4-dic-2026: the three apartments are for three siblings): ONE shared balcony,
+  // the continuous outline of the N2 plan / AR_06 (10.63-25.05, 1.00 m)
+  return plan(id)
     .walls.filter((w) => w.railing)
     .map((w) => ringRect(w.ring))
     .filter(isParkBalconyRing)
@@ -152,14 +237,141 @@ export function terraceParapet(id: TowerId): Ring[] {
   return out;
 }
 
+/**
+ * Tile roof over N. CUBIERTA +24.00 (Luisa 4-dic-2026): clay canal tiles sloping INWARD to the
+ * central void (impluvium), the void left open with a box gutter round it. The roof is four planes,
+ * one per side of the void, h = ROOF_TILE_Z0 + ROOF_PITCH * (distance to the gutter rectangle along
+ * that side's normal); the planes meet in valleys on the diagonals from the gutter corners, so every
+ * eave on the outer perimeter is level per side. Pure data so verify can check it under node.
+ */
+export const ROOF_PITCH = 0.15;
+export const ROOF_TILE_Z0 = ROOF_Z + 0.12;
+export const ROOF_GUTTER = 0.3;
+export const ROOF_GUTTER_RECT: Rect = {
+  x0: TOWER_VOID.x0 - ROOF_GUTTER,
+  y0: TOWER_VOID.y0 - ROOF_GUTTER,
+  x1: TOWER_VOID.x1 + ROOF_GUTTER,
+  y1: TOWER_VOID.y1 + ROOF_GUTTER,
+};
+/** Height of the tile surface at (x, y). */
+export function roofTileZ(x: number, y: number) {
+  const I = ROOF_GUTTER_RECT;
+  const d = Math.max(I.x0 - x, x - I.x1, I.y0 - y, y - I.y1, 0);
+  return ROOF_TILE_Z0 + ROOF_PITCH * d;
+}
+type HalfPlane = [number, number, number]; // a x + b y + c >= 0
+function clipConvex(poly: Ring, planes: HalfPlane[]): Ring {
+  let out = poly;
+  for (const [a, b, c] of planes) {
+    const inp = out;
+    out = [];
+    const f = (p: number[]) => a * p[0] + b * p[1] + c;
+    for (let i = 0; i < inp.length; i++) {
+      const P = inp[i];
+      const Q = inp[(i + 1) % inp.length];
+      const fp = f(P);
+      const fq = f(Q);
+      if (fp >= 0) out.push(P);
+      if ((fp >= 0) !== (fq >= 0)) {
+        const t = fp / (fp - fq);
+        out.push([P[0] + (Q[0] - P[0]) * t, P[1] + (Q[1] - P[1]) * t]);
+      }
+    }
+    if (!out.length) break;
+  }
+  return out;
+}
+export interface RoofFacet {
+  side: "N" | "S" | "E" | "W";
+  ring: Ring;
+  holes: Ring[];
+  /** unit vector pointing down the slope (toward the void) */
+  down: [number, number];
+}
+export function roofFacets(): RoofFacet[] {
+  const ring = ROOF_PLAN_RING();
+  const I = ROOF_GUTTER_RECT;
+  const regions: Array<[RoofFacet["side"], HalfPlane[], [number, number]]> = [
+    ["N", [[0, 1, -I.y1], [1, 1, -I.y1 - I.x0], [-1, 1, -I.y1 + I.x1]], [0, -1]],
+    ["S", [[0, -1, I.y0], [1, -1, I.y0 - I.x0], [-1, -1, I.y0 + I.x1]], [0, 1]],
+    ["E", [[1, 0, -I.x1], [1, -1, -I.x1 + I.y1], [1, 1, -I.x1 - I.y0]], [-1, 0]],
+    ["W", [[-1, 0, I.x0], [-1, -1, I.x0 + I.y1], [-1, 1, I.x0 - I.y0]], [1, 0]],
+  ];
+  const out: RoofFacet[] = [];
+  for (const [side, planes, down] of regions) {
+    const r = clipConvex(ring, planes);
+    if (r.length < 3) continue;
+    const holes = VENTILADEROS.map((v) => rectRing(v.hole)).filter((h) => h.every((p) => planes.every(([a, b, c]) => a * p[0] + b * p[1] + c > 0.01)));
+    out.push({ side, ring: r, holes, down });
+  }
+  return out;
+}
+const ROOF_PLAN_RING = (): Ring => (plan("P7").slab ?? []) as Ring;
+
 /** Floor openings of a tower slab: the void, the two stair wells past their landing, the shafts. */
 export function slabHoles(): Rect[] {
   return [
     TOWER_VOID,
     ...STAIR_CORES.map((c) => ({ x0: c.n0, y0: c.y0, x1: c.x1, y1: c.y1 })),
     SHAFTS,
+    ...VENTILADEROS.map((v) => v.hole),
   ];
 }
+
+/**
+ * Ventiladeros: the two small "vacío" light / vent shafts of the plans next to the laundry rooms
+ * (glazing at y 16.07-16.23), stacked N2-N7, open to the air (hole in every slab and in the roof).
+ * Luisa 4-dic-2026 (2nd round): NO grille inside: their corridor side is closed with a rendered
+ * wall like the corridor walls, floor to ceiling.
+ */
+export interface Ventiladero {
+  hole: Rect;
+  /** wall closing the corridor side, on the line of the corridor walls beside it */
+  wall: Rect;
+}
+export const VENTILADEROS: Ventiladero[] = [
+  { hole: { x0: 10.25, y0: 16.23, x1: 11.59, y1: 17.811 }, wall: { x0: 10.3, y0: 17.811, x1: 11.65, y1: 17.963 } },
+  { hole: { x0: 15.86, y0: 16.23, x1: 17.26, y1: 17.56 }, wall: { x0: 15.8, y0: 17.56, x1: 17.32, y1: 17.71 } },
+];
+export const ventWallRect = (v: Ventiladero): Rect => v.wall;
+
+/**
+ * Reja exterior (Luisa 4-dic-2026: "únicamente el lado del volado, por fuera nada adentro"): the
+ * only grille of the building, on the one side of a ventiladero that is open to the outside: the
+ * west slot of the western ventiladero, between the front block and the west wing (slab edge
+ * y 16.21-17.75), every floor N2-N7, flush with the façade, floor to floor up to the roof. One
+ * design (black flat bars every 0.11 m, frame and rails), as the balcony railings.
+ */
+export const GRILLE_T = 0.05;
+const GRILLE_SLOT = { x0: 10.0, x1: 10.4, y0: 16.21, y1: 17.811 };
+/** Plan segment of the exterior grille of a floor: on the slab edge of the slot, its outer face flush. */
+export function exteriorGrilles(id: TowerId): Array<{ a: [number, number]; b: [number, number] }> {
+  const ring = plan(id).slab;
+  if (!ring) return [];
+  const S = GRILLE_SLOT;
+  for (let i = 0; i < ring.length; i++) {
+    const p = ring[i];
+    const q = ring[(i + 1) % ring.length];
+    const lo = Math.min(p[1], q[1]);
+    const hi = Math.max(p[1], q[1]);
+    if (p[0] < S.x0 || p[0] > S.x1 || q[0] < S.x0 || q[0] > S.x1 || hi - lo < 1.0 || lo > 16.8 || hi < 17.5) continue;
+    const xAt = (y: number) => p[0] + ((y - p[1]) / (q[1] - p[1])) * (q[0] - p[0]);
+    const off = GRILLE_T / 2 + 0.002; // inside the slab edge: outer face flush with the façade
+    return [{ a: [xAt(S.y0) + off, S.y0], b: [xAt(S.y1) + off, S.y1] }];
+  }
+  return [];
+}
+
+/**
+ * Piso 5 terrace dividers (Luisa 4-dic-2026): low walls across the 0-3.30 terrace on the lines of
+ * the two party walls / brick pilasters (x 15.71-15.86 and 21.56-21.71), from the parapet to the
+ * set-back front, so each apartment has its own terrace. 1.10 m, stucco with a concrete cap.
+ */
+export const TERRACE_DIVIDER_H = 1.1;
+export const TERRACE_DIVIDERS: Rect[] = [
+  { x0: 15.71, y0: 0.15, x1: 15.86, y1: 3.3 },
+  { x0: 21.56, y0: 0.15, x1: 21.71, y1: 3.3 },
+];
 
 /** Apartment number (floor digit + the two digits of the sheet label; see docs/torre.md). */
 export function apartments(id: TowerId): Array<TowerApartment & { id: string; floor: TowerId }> {
@@ -215,7 +427,8 @@ export type FurnitureKind =
   | "armchair"
   | "counter"
   | "vanity"
-  | "closet";
+  | "closet"
+  | "table";
 export interface FurnitureItem {
   kind: FurnitureKind;
   x0: number;
@@ -245,8 +458,8 @@ const BLOCK_KIND: Record<string, FurnitureKind> = {
 const furnCache = new Map<TowerId, FurnitureItem[]>();
 /**
  * Furniture of a floor: the DWG blocks that have a kind, plus the H-251 hatches (counters):
- * a counter in a bedroom or study is a closet (2.10), in a bath a vanity, otherwise a kitchen /
- * laundry counter (0.90).
+ * a counter in a bedroom or study is a closet (2.10), in a bath a vanity, in a living/dining room
+ * a table, otherwise a kitchen / laundry counter (0.90).
  */
 export function furnitureOf(id: TowerId): FurnitureItem[] {
   const hit = furnCache.get(id);
@@ -263,14 +476,14 @@ export function furnitureOf(id: TowerId): FurnitureItem[] {
     const [x0, y0, x1, y1] = c;
     const room = roomAt(id, (x0 + x1) / 2, (y0 + y1) / 2);
     const n = (room ?? "").toLowerCase();
-    const kind: FurnitureKind = /hab|estudio/.test(n) ? "closet" : /baño/.test(n) ? "vanity" : "counter";
+    const kind: FurnitureKind = /hab|estudio/.test(n) ? "closet" : /baño/.test(n) ? "vanity" : /comedor|sala/.test(n) ? "table" : "counter";
     out.push({ kind, x0, y0, x1, y1, room });
   }
   furnCache.set(id, out);
   return out;
 }
 /** Furniture that stops the walker (not chairs, sinks or cooktops on a counter). */
-const BLOCKING: ReadonlySet<FurnitureKind> = new Set(["wc", "bed", "sofa", "fridge", "washer", "counter", "vanity", "closet", "showerScreen", "basin"]);
+const BLOCKING: ReadonlySet<FurnitureKind> = new Set(["wc", "bed", "sofa", "fridge", "washer", "counter", "vanity", "closet", "showerScreen", "basin", "table"]);
 
 /** Corridor in front of the lifts on every tower floor (arrival point of "Ir a… Piso n"). */
 export const TOWER_LOBBY = { x: 17.21, y: 31.15, yaw: Math.PI };
@@ -280,7 +493,13 @@ export const TOWER_LOBBY = { x: 17.21, y: 31.15, yaw: Math.PI };
  * draws no wall there between the stair landing and the void; a 1.05 m parapet like the other
  * three sides is assumed (docs/torre.md).
  */
-export const VOID_NORTH: Rect = { x0: TOWER_VOID.x0 - 0.1, y0: TOWER_VOID.y1, x1: 15.801, y1: TOWER_VOID.y1 + 0.1 };
+/** North parapet of the void: fills the strip to the south face of the common stair (no slot under the flights). */
+export const VOID_NORTH: Rect = {
+  x0: TOWER_VOID.x0 - 0.1,
+  y0: TOWER_VOID.y1,
+  x1: 15.801,
+  y1: STAIR_CORES.find((c) => c.id === "core")!.y0,
+};
 
 const rectRing = (r: Rect): Ring => [
   [r.x0, r.y0],
@@ -292,8 +511,8 @@ const rectRing = (r: Rect): Ring => [
 /**
  * Walk barriers of a tower floor: every wall and railing ring of the plan, the parapet of the
  * void (three sides; the fourth is the core), the slab edge and the lift shaft front wall
- * pieces are vertical.ts landingSegs. Doors stand open (leaves against the wall), windows and
- * the furniture of the plan block.
+ * pieces are vertical.ts landingSegs. Apartment and fire doors start closed and block while closed; windows and
+ * the furniture of the plan also block.
  */
 export function towerCollision(id: TowerId): CollisionGeom {
   const p = plan(id);
@@ -317,19 +536,10 @@ export function towerCollision(id: TowerId): CollisionGeom {
   for (const o of p.openings) if (o.kind === "window?") obstacles.push(o.ring);
   for (const f of furnitureOf(id)) if (BLOCKING.has(f.kind)) obstacles.push(rectRing(f));
   for (const q of terraceParapet(id)) obstacles.push(q);
-  // Piso 2: the N2 outline is one continuous balcony; between the per-window balconies there
-  // is no slab (air over the N1 cornice)
-  if (id === "P2") {
-    const ring = p.walls.filter((w) => w.railing).map((w) => ringRect(w.ring)).find(isParkBalconyRing);
-    const bs = parkBalconies(id);
-    if (ring && bs.length) {
-      let x = ring.x0;
-      for (const b of [...bs, { x0: ring.x1, y0: 0, x1: ring.x1, y1: 0 }]) {
-        if (b.x0 - x > 0.02) obstacles.push(rectRing({ x0: x, y0: ring.y0 - 0.02, x1: b.x0, y1: 0 }));
-        x = Math.max(x, b.x1);
-      }
-    }
-  }
+  if (id === "P5") for (const d of TERRACE_DIVIDERS) obstacles.push(rectRing(d));
+  for (const v of VENTILADEROS) walls.push(rectRing(ventWallRect(v)));
+  const fire = TOWER_FIRE_BY_FLOOR[id];
+  const doorLeaves = [...fire.leaves.map((l) => ({ ...l.rect, id: fire.id })), ...aptLeavesOf(id)];
   return {
     footprint: { width: W, depth: D },
     walls,
@@ -338,6 +548,7 @@ export function towerCollision(id: TowerId): CollisionGeom {
     columns: [],
     gates: [],
     obstacles,
+    doorLeaves,
     feetBand: [z - 0.6, z + 2.0],
   };
 }

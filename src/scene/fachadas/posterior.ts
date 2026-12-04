@@ -130,11 +130,16 @@ function buildRearFront(put: Put) {
   // Not over the S1 vehicle opening (its head is at N−0.45).
   const S1 = geom.gates.find((g) => g.id === "S1");
   const skip: Array<[number, number]> = S1 ? [[S1.x0 - 0.1, S1.x1 + 0.1]] : [];
-  hangingPlanters(put, runs, skip);
+  // (Luisa 4-dic-2026) the planter ledge runs to the west end of the wall (x = 0) and ENDS with
+  // a planter and its brick corbel: no bare strip past the last one
+  const pRuns = runs.map(([a, b], i): [number, number] => [i === 0 ? PLANTER_X0 : a, b]);
+  hangingPlanters(put, pRuns, skip);
 }
 
 /** Street face of the retaining wall (rear) and the planter boxes hung on it. */
 const WALL_OUT = D + 0.22;
+/** West end of the retaining wall (estructura.ts: the wall pieces start at x = 0). */
+export const PLANTER_X0 = 0;
 const BOX_DEPTH = 0.4;
 const PIER_W = 0.3;
 function hangingPlanters(put: Put, runs: Array<[number, number]>, skip: Array<[number, number]>) {

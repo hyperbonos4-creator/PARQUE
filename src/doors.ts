@@ -14,7 +14,7 @@ import audit from "./data/nivel1.audit.json" with { type: "json" };
 import { SHOP_DOORS, shopDoorClosedRect, type Rect } from "./shopDoors.ts";
 import { DOOR_SHIFT } from "./front.ts";
 
-export type DoorKind = "park" | "rear" | "shop" | "fire" | "tech" | "bath" | "gate";
+export type DoorKind = "park" | "rear" | "shop" | "fire" | "tech" | "bath" | "gate" | "aptEntry" | "aptInner";
 
 export interface DoorLeaf {
   /** Mesh part name in the scene (the scene names every leaf mesh `${id}:${material}`). */
