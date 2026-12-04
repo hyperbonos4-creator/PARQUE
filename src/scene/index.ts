@@ -54,7 +54,7 @@ export function createScene(): ParqueScene {
   const scene = new THREE.Scene();
   // Background + environment: generated warm late-afternoon sky (scripts/make-sky.py), set in main.ts.
   scene.background = new THREE.Color("#d9c6bd");
-  scene.fog = new THREE.Fog("#e2cfc4", 90, 230);
+  scene.fog = new THREE.Fog("#ded2ca", 90, 230);
 
   buildStructure(put);
   buildParkFront(put);
@@ -131,14 +131,16 @@ export function createScene(): ParqueScene {
 
   // Lighting mood of the renders: low warm sun from the park side, soft lilac sky fill,
   // warm bounce from the ground; lanterns and downlights add the warm glows.
-  scene.add(new THREE.HemisphereLight(0xc9d0e6, 0xb08f7c, 0.6));
-  const sun = new THREE.DirectionalLight(0xffd0b4, 2.3);
+  // (dic-2026) sun and ground bounce a touch less saturated: the stucco read too pink and the
+  // whites took the same tint; still a late-afternoon warmth.
+  scene.add(new THREE.HemisphereLight(0xcdd3e4, 0xa8917f, 0.6));
+  const sun = new THREE.DirectionalLight(0xffd8c0, 2.3);
   sun.position.set(W * 0.45 - 30, 17, D * 0.35 - 42);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
   Object.assign(sun.shadow.camera, { left: -45, right: 45, top: 45, bottom: -45, near: 2, far: 130 });
   sun.shadow.bias = -0.00025;
-  sun.shadow.normalBias = 0.04;
+  sun.shadow.normalBias = 0.025; // tighter contact shadows at planters, frames and thresholds
   sun.shadow.radius = 4;
   sun.target.position.set(W * 0.45, 1.4, D * 0.35);
   scene.add(sun, sun.target);

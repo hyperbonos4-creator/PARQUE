@@ -108,13 +108,15 @@ function materials(tex: TexSet, P: PBRSet): Record<string, THREE.Material> {
     shutter: std("#ffffff", 0.48, { map: tex.shutter, metalness: 0.35 }),
     sign: std("#2a2420", 0.6),
     // Clear, reflective shop glass: the interior reads through, the sky reflects on top.
+    // (dic-2026) a little more sky reflection and body, so the glazing reads as glass and not
+    // as an empty opening in bright light; the interior still shows through.
     glass: new THREE.MeshStandardMaterial({
-      color: "#b8c2c4",
-      roughness: 0.04,
-      metalness: 0.2,
-      envMapIntensity: 0.8,
+      color: "#b9c4c7",
+      roughness: 0.02,
+      metalness: 0.25,
+      envMapIntensity: 1.05,
       transparent: true,
-      opacity: 0.2,
+      opacity: 0.24,
       side: THREE.DoubleSide,
       depthWrite: false,
     }),
