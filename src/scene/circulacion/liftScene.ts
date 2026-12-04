@@ -4,7 +4,7 @@
  * The cars stop at S3, S2, S1 and Nivel 1; buttons 2–7 are drawn and disabled (out of scope).
  */
 import * as THREE from "three";
-import { FLOORS, LIFT_BUTTONS, LIFT_DOOR_HALF, LIFT_FRONT_Y0, LIFT_FRONT_Y1, type FloorId, type LiftSim } from "./vertical.ts";
+import { FLOORS, LIFT_BUTTONS, LIFT_DOOR_HALF, LIFT_FRONT_Y0, LIFT_FRONT_Y1, type FloorId, type LiftSim } from "../../vertical.ts";
 
 const CAR_H = 2.4;
 const DOOR_H = 2.1;

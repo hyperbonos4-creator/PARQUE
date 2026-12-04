@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const GATES_OPEN = ["S1-gate", "S2-gate", "S3-gate"];
@@ -13,6 +13,31 @@ import { CORE, D as PD, W as PW, FLOOR_TO_FLOOR, GATE_HEAD, LEVELS, MIN_HEADROOM
 import { CORE_STAIR_WALLS } from "../src/parking.ts";
 import { FLOORS, FLOOR_Z, LIFT_ACCEL, LIFT_CARS, LIFT_SPEED, LiftSim, RISER, STAIR_CORES, coreAt, groundOf, levelOfHeight, levelPlate, stairSurfaces, walkFrame, walkMove, type FloorId, type WalkerEnv, type WalkerState } from "../src/vertical.ts";
 import { BENCHES, CHAIRS, COURT, DECK, FIELD, FOUNTAIN, INLAY, PASSAGE, PLANTERS, STAIRS, TABLES, TABLE_STYLES, UMBRELLAS, VOID, TECH_ROOM, TECH_RACKS, plazaObstacles, walkablePartitions } from "../src/plaza.ts";
+
+// Source-level checks: the scene builders (src/scene/**, formerly src/scene.ts) and the app
+// (src/main.ts + src/app/**, formerly src/main.ts) are read as one text each, so the checks do
+// not depend on how the code is split into modules.
+const SRC_DIR = join(dirname(fileURLToPath(import.meta.url)), "../src");
+function tsFiles(dir: string): string[] {
+  return readdirSync(dir, { withFileTypes: true })
+    .flatMap((e) => (e.isDirectory() ? tsFiles(join(dir, e.name)) : e.name.endsWith(".ts") ? [join(dir, e.name)] : []))
+    .sort();
+}
+/** Scene builders: everything under src/scene except the basement/lift/garden/texture modules (own checks). */
+const SCENE_OWN = ["sotanos/parkingScene.ts", "circulacion/liftScene.ts", "garden.ts", "textures.ts"].map((f) => join(SRC_DIR, "scene", f));
+let sceneSrcCache: string | null = null;
+function sceneSource() {
+  sceneSrcCache ??= tsFiles(join(SRC_DIR, "scene"))
+    .filter((f) => !SCENE_OWN.includes(f))
+    .map((f) => readFileSync(f, "utf8"))
+    .join("\n");
+  return sceneSrcCache;
+}
+let appSrcCache: string | null = null;
+function appSource() {
+  appSrcCache ??= [join(SRC_DIR, "main.ts"), ...tsFiles(join(SRC_DIR, "app"))].map((f) => readFileSync(f, "utf8")).join("\n");
+  return appSrcCache;
+}
 
 const geom = JSON.parse(
   readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../src/data/nivel1.geometry.json"), "utf8"),
@@ -457,7 +482,7 @@ for (const d of SHOP_DOORS) {
   const st = new DoorState();
   checks++;
   if (st.openIds().length || Object.values(st.amounts()).some((a) => a !== 0)) fail("a door is not closed at load");
-  const srcMain = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../src/main.ts"), "utf8");
+  const srcMain = appSource();
   checks++;
   if (!/KeyE/.test(srcMain) || !/pickDoor/.test(srcMain)) fail("main.ts: E does not toggle the aimed door");
   checks++;
@@ -542,7 +567,7 @@ for (const d of SHOP_DOORS) {
   const used = new Set(pieces.filter((w) => w.source !== "column" && w.source !== "partition" && w.source !== "waste chute" && w.source !== "lift shaft").map((w) => w.index));
   checks++;
   if (used.size !== geom.walls.length) fail(`${geom.walls.length - used.size} DWG walls are not built`);
-  const srcScene = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../src/scene.ts"), "utf8");
+  const srcScene = sceneSource();
   checks++;
   if (!srcScene.includes("for (const w of wallPieces())") || !srcScene.includes('put("stucco", prism(w.ring, w.y0, w.y1))')) fail("scene.ts does not build the walls from the DWG registry");
   checks++;
@@ -716,10 +741,10 @@ console.log(`SKP pilares fachada parque (DWG → SKP): ${skpPierDeltas.join("; "
       }
     }
     if (leaks) fail(`frente: ${leaks} visuales desde el andén llegan bajo la rampa (hueco al sótano)`);
-    const src = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../src/scene.ts"), "utf8");
+    const src = sceneSource();
     checks++;
     if (!/RAMP_FILL_BOTTOM = -0\.62/.test(src) || !/put\("concrete", box\(RAMP\.x0 - 0\.02, RAMP_FILL_BOTTOM/.test(src)) fail("frente: falta el relleno macizo bajo la rampa");
-    const psrc = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../src/parkingScene.ts"), "utf8");
+    const psrc = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../src/scene/sotanos/parkingScene.ts"), "utf8");
     checks++;
     if (!/front\.bottom - SLAB_T/.test(psrc)) fail("frente: falta el descolgado de la losa de S1 bajo la rampa del ingreso");
     checks++;
@@ -760,7 +785,7 @@ console.log(`SKP pilares fachada parque (DWG → SKP): ${skpPierDeltas.join("; "
   checks++;
   if (RAMP_MATERIAL !== FLOOR_MATERIAL) fail("frente: la rampa no usa el material del piso interior");
   {
-    const sceneSrc = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../src/scene.ts"), "utf8");
+    const sceneSrc = sceneSource();
     checks++;
     if (!/put\(RAMP_MATERIAL,/.test(sceneSrc) || !/put\(FLOOR_MATERIAL, holedPlate\(SLAB_RING/.test(sceneSrc)) fail("frente: scene.ts no construye la rampa/piso con RAMP_MATERIAL/FLOOR_MATERIAL");
     checks++;
@@ -841,8 +866,10 @@ console.log(`SKP pilares fachada parque (DWG → SKP): ${skpPierDeltas.join("; "
   nearR(sideStairZ(sideStair.xFoot - 0.3, D - 0.5) ?? 99, sideStair.footZ, 1e-9, "posterior: el pie es descanso, no escalón");
   checks++;
   if (sideStairZ(sideStair.xTop + 1, D + 0.5) !== null) fail("posterior: la escalera sale al andén/calle (debe ir detrás del paramento)");
-  const scn = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../src/scene.ts"), "utf8");
-  const stairSrc = scn.slice(scn.indexOf("function buildStair("), scn.indexOf("\nfunction ", scn.indexOf("function buildStair(") + 10));
+  const scn = sceneSource();
+  const stairAt = scn.indexOf("function buildStair(");
+  const stairEnd = Math.min(...["\nfunction ", "\nexport "].map((k) => scn.indexOf(k, stairAt + 10)).filter((i) => i > 0));
+  const stairSrc = scn.slice(stairAt, stairEnd);
   checks++;
   if (/"lamp"/.test(stairSrc)) fail("posterior: la escalera no lleva baranda metálica (video-t40)");
   // walk: street → foot landing → up the flight → terrace → along the terrace (−x)
@@ -880,7 +907,7 @@ console.log(`SKP pilares fachada parque (DWG → SKP): ${skpPierDeltas.join("; "
   checks++;
   if (side.y < D) fail("posterior: se entra a la escalera por el costado desde la calle");
   // no shutters, no perpendicular stair
-  const src = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../src/scene.ts"), "utf8");
+  const src = sceneSource();
   checks++;
   if (/put\("shutter"/.test(src) || /landY1 \+ STAIR_STEPS/.test(src)) fail("posterior: quedaron cortinas o la escalera perpendicular");
   const gr = rearGrades().map((v) => (v * 100).toFixed(1));
@@ -1225,11 +1252,11 @@ console.log(`SKP pilares fachada parque (DWG → SKP): ${skpPierDeltas.join("; "
     if (pickDoor(d.center[0] - 1.0, d.center[1], null, () => true, PARKING_DOORS.filter((q) => q.id.startsWith(l.id))) !== d.id) fail(`E no encuentra la puerta ${d.id} a 1 m`);
   }
   // scene: the openings lead into the levels (no dark void boxes), basements built and routed
-  const scnS = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../src/scene.ts"), "utf8");
+  const scnS = sceneSource();
   {
     // (t46) plain rectangular street openings (Andrea): no housing / posts / bar / hazard strip at
     // the DWG door line, no protruding lintel, head and sill pieces not overlapping the sides
-    const pksS = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../src/parkingScene.ts"), "utf8");
+    const pksS = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../src/scene/sotanos/parkingScene.ts"), "utf8");
     checks++;
     if (/door:parkHousing|door:hazard/.test(pksS) || /put\("concrete", box\(g\.x0 - 0\.12/.test(scnS) || /wallPiece\(g\.x0 - 0\.08/.test(scnS))
       fail("posterior: siguen cajas/dinteles sobre los vanos vehiculares (deben ser vanos limpios)");
@@ -1248,7 +1275,7 @@ console.log(`SKP pilares fachada parque (DWG → SKP): ${skpPierDeltas.join("; "
     }
     // (t48) depth: near plane 0.10, coplanar materials in fixed polygonOffset layers (main.ts),
     // zscan hook + scripts/zscan.mjs (headless: 0 visible coplanar overlaps)
-    const mainS = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../src/main.ts"), "utf8");
+    const mainS = appSource();
     checks++;
     if (!/PerspectiveCamera\(48, window\.innerWidth \/ window\.innerHeight, 0\.1, 400\)/.test(mainS) || !/const Z_LAYERS/.test(mainS) || !/zscan: \(minArea/.test(mainS))
       fail("z-fighting: falta el plano cercano 0.10, las capas de profundidad o el escaneo zscan");
@@ -1449,11 +1476,11 @@ console.log(`SKP pilares fachada parque (DWG → SKP): ${skpPierDeltas.join("; "
     lines.push(`ascensores ${LIFT_CARS.map((q) => q.id).join(" y ")}: paradas ${FLOORS.map((f) => f.label).join(" · ")} (pisos 2–7 desactivados), ${LIFT_SPEED} m/s, ${LIFT_ACCEL} m/s², puertas 2 × 0,46 m; viaje N1 → S3 con el caminante adentro; puertas de piso cerradas bloquean el foso en los 4 niveles`);
   }
   // scene: N1 plate open over the wells and shafts; S3 floor under the stairs; no static landing leaves
-  const scn = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../src/scene.ts"), "utf8");
-  const pks = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../src/parkingScene.ts"), "utf8");
+  const scn = sceneSource();
+  const pks = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../src/scene/sotanos/parkingScene.ts"), "utf8");
   // ---------------------------------------------------------------- t45 (owner review, 3-dic-2026)
   {
-    const rearSrc = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../src/liftScene.ts"), "utf8");
+    const rearSrc = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../src/scene/circulacion/liftScene.ts"), "utf8");
     // 1. open well: no wall between the flights, no paving/plate over the wells, headroom
     checks++;
     if (/stair:parkWall", box\(c\.n0/.test(pks) || /put\("stucco", box\(n\[0\], -0\.25, s\.divider/.test(scn) || !/stairEye\(put, box, c, z/.test(pks) || !/stairEye\(put, box, core, 0/.test(scn))

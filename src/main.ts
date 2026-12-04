@@ -5,13 +5,13 @@ import { makeCollider, pointInRing, type CollisionGeom } from "./collision";
 import { plazaObstacles, walkablePartitions } from "./plaza";
 import { gappedFronts } from "./shopDoors";
 import { DOORS, DOOR_BY_ID, DOOR_RAY_RANGE, DoorState, pickDoor } from "./doors";
-import { createScene } from "./scene";
-import { texturesReady } from "./textures";
+import { createScene } from "./scene/index.ts";
+import { texturesReady } from "./scene/textures.ts";
 import { D, W, sampleGround, sideStairZ } from "./site";
 import { FRONT_BARRIERS, FRONT_SOLID_ZONE } from "./front.ts";
 import { LEVELS, LEVEL_BY_ID, PARKING_DOORS, levelCollision, levelGround, nextWalkLevel, rampZ, stallAt, type LevelId } from "./parking.ts";
 import { FLOORS, LIFT_BUTTONS, LIFT_CARS, LIFT_DOOR_HALF, LIFT_FRONT_Y1, LiftSim, carInner, coreAt, groundOf, inLiftZone, walkFrame, type FloorId, type WalkerEnv } from "./vertical.ts";
-import { buildLifts } from "./liftScene.ts";
+import { buildLifts } from "./scene/circulacion/liftScene.ts";
 
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector<T>(sel);
 const canvas = $<HTMLCanvasElement>("#view");
@@ -1552,6 +1552,30 @@ const hooks = {
   },
   cut: (level: LevelId | null) => setCut(level),
   reflector,
+  /**
+   * Performance probe (scripts/perf.mjs): renders `frames` frames of the current view and
+   * returns the mean CPU+GPU time per frame (gl.finish) and renderer.info of the last frame
+   * (shadow and reflection passes included).
+   */
+  bench: (frames = 20) => {
+    const info = renderer.info;
+    const auto = info.autoReset;
+    info.autoReset = false;
+    const gl = renderer.getContext();
+    const px = new Uint8Array(4);
+    renderer.render(scene, camera);
+    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    const t0 = performance.now();
+    for (let i = 0; i < frames; i++) {
+      info.reset();
+      renderer.render(scene, camera);
+    }
+    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    const ms = (performance.now() - t0) / frames;
+    const r = { ms: +ms.toFixed(1), calls: info.render.calls, triangles: info.render.triangles, geometries: info.memory.geometries, textures: info.memory.textures, programs: info.programs?.length ?? 0, pixelRatio: renderer.getPixelRatio(), shadows: renderer.shadowMap.enabled, reflector: reflector.visible };
+    info.autoReset = auto;
+    return r;
+  },
   preset: (id: string) => {
     const p = presets.find((q) => q.id === id);
     if (p) applyPreset(p, { caption: false });

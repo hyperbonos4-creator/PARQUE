@@ -9,10 +9,10 @@
  * createScene can route the meshes into one group per level (cutaway views, visibility).
  */
 import * as THREE from "three";
-import { CORE, D, GATE_HEAD, LEVELS, PARKING_DOORS, SLAB_T, rampProfile, type Level, type Ramp, type Rect4 } from "./parking.ts";
-import { REAR_STREET_PTS, SIDE_STAIR_WALL_ZONE, sideStairBreaks, sideStairWallCap } from "./rear.ts";
-import type { DoorLeaf } from "./doors.ts";
-import { RISER, STAIR_CORES, levelPlate, type StairCore } from "./vertical.ts";
+import { CORE, D, GATE_HEAD, LEVELS, PARKING_DOORS, SLAB_T, rampProfile, type Level, type Ramp, type Rect4 } from "../../parking.ts";
+import { REAR_STREET_PTS, SIDE_STAIR_WALL_ZONE, sideStairBreaks, sideStairWallCap } from "../../rear.ts";
+import type { DoorLeaf } from "../../doors.ts";
+import { RISER, STAIR_CORES, levelPlate, type StairCore } from "../../vertical.ts";
 
 type Put = (n: string, g: THREE.BufferGeometry) => void;
 type Box = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number) => THREE.BufferGeometry;
