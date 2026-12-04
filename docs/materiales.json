@@ -1,0 +1,363 @@
+{
+  "ladrillo": {
+    "nombre": "Ladrillo tolete de fachada, aparejo a soga",
+    "unidad": "24,5 × 6,5 cm de cara (tolete 24,5 × 12 × 6,5), junta 7 mm rehundida, mortero beige claro",
+    "tile_m": [
+      1.008,
+      0.576
+    ],
+    "uso": "Anillos de los arcos (a sardinel, radial), faja de la losa N+4,20, jardineras, muro posterior completo del Nivel 1",
+    "fuente": "render-posterior.jpeg (muro de la arcada) y render-fachada-parque-n1.jpeg (anillo del arco)",
+    "paleta_ref": [
+      "#452f24",
+      "#5f4131",
+      "#7c5643",
+      "#946a54",
+      "#af856e"
+    ],
+    "paleta_albedo": [
+      "#805742",
+      "#875c46",
+      "#8e634d",
+      "#936954",
+      "#9f7158"
+    ],
+    "mortero": "#c7baab",
+    "decision": "Tolete prensado a soga, color terracota-pardo cálido y parejo como en los renders (variación suave, sin piezas oscuras), junta de 7 mm beige claro. Anillos de arco y jambas con una hilada a sardinel radial. Sin código comercial."
+  },
+  "zocalo": {
+    "nombre": "Zócalo en piedra laja apilada (enchape tipo ledgestone), gris-café",
+    "unidad": "Lajas partidas de 14–52 × 3–7 cm, apiladas en seco con junta oscura de sombra",
+    "tile_m": [
+      1.0,
+      0.5
+    ],
+    "uso": "Zócalo de los machones, antepechos de las vitrinas y muros de la plazoleta",
+    "fuente": "render-fachada-parque-n1.jpeg, zócalo a la derecha de la puerta en arco",
+    "paleta_albedo": [
+      "#807569",
+      "#6b6157",
+      "#948778",
+      "#786959",
+      "#5c544c",
+      "#9e9485"
+    ],
+    "decision": "Piedra laja apilada gris-café, como el zócalo del render del Nivel 1 junto a la puerta en arco; se usa también en los antepechos de las vitrinas y en los muros de la plazoleta, donde las fotos no dicen nada y se mantiene el mismo lenguaje."
+  },
+  "estuco": {
+    "nombre": "Revoque liso pintado, rosa palo (vinilo mate)",
+    "unidad": "Revoque fino con textura de llana muy suave",
+    "tile_m": [
+      2.0,
+      2.0
+    ],
+    "uso": "Muros exteriores e interiores del Nivel 1",
+    "fuente": "render-fachada-parque-n1.jpeg (paño sobre la vitrina, luz cálida) y fotomontaje-parque.jpeg (de día); tono intermedio a luz de día",
+    "ref": "#e4c8b4",
+    "ref_dia": "#b7a89e",
+    "albedo": "#e8d4cc",
+    "decision": "Rosa palo muy claro (crema rosado cálido), comparado en pantalla contra el render oblicuo del Nivel 1 bajo la misma luz cálida de tarde. Vinilo mate sobre revoque liso; sin código de marca."
+  },
+  "adoquin": {
+    "nombre": "Adoquín de concreto gris, 20 × 10 cm, aparejo a soga",
+    "unidad": "20 × 10 × 6 cm con chaflán de 5 mm, junta de arena 4 mm",
+    "tile_m": [
+      1.6,
+      1.6
+    ],
+    "uso": "Calle peatonal del parque (frente a los locales)",
+    "fuente": "WhatsApp 1.40.56 (foto real del parque Cocorná), paño al sol",
+    "paleta_ref": [
+      "#e5ddcf",
+      "#eee9dc",
+      "#f5f5f1",
+      "#adb0ae",
+      "#cfcbc2"
+    ],
+    "paleta_albedo": [
+      "#9a9283",
+      "#a09985",
+      "#9fa091",
+      "#7c7e7d",
+      "#8c8982"
+    ],
+    "decision": "Los renders muestran la calle del parque en asfalto gris oscuro con una línea de sardinel en ladrillo y línea blanca; se sigue el render (la foto real muestra hoy adoquín; la textura de adoquín queda disponible). | Piso interior sustituido el 3-dic-2026 por porcelanato pulido comercial (ver porcelano_comercial, porcelano_borde, porcelano_salvia; referencia Andrea 3-dic-2026). El adoquín queda solo en la calle y el andén exterior."
+  },
+  "anden": {
+    "nombre": "Andén en tableta de concreto 40 × 40 cm",
+    "unidad": "40 × 40 cm, junta 3 mm",
+    "tile_m": [
+      1.6,
+      1.6
+    ],
+    "uso": "Andenes del parque y laterales, zaguán",
+    "fuente": "render-posterior.jpeg (andén frente a la arcada); el render no muestra el despiece, se usa la tableta estándar",
+    "ref": "#a7978f",
+    "albedo": "#b7b1ae",
+    "decision": "Tableta 40 × 40 estándar; las fotos no muestran el despiece. También cubre el piso de la plazoleta. | Piso interior sustituido el 3-dic-2026 por porcelanato pulido comercial (ver porcelano_comercial, porcelano_borde, porcelano_salvia; referencia Andrea 3-dic-2026). El adoquín queda solo en la calle y el andén exterior."
+  },
+  "plaza": {
+    "nombre": "Piso de la plazuela: porcelanato tipo piedra crema 60 × 30, trabado a soga",
+    "unidad": "60 × 30 cm, junta 3 mm",
+    "tile_m": [
+      1.206,
+      1.212
+    ],
+    "uso": "Plazuela, galería cubierta y pasaje desde el ingreso del parque",
+    "fuente": "Rayado del piso de la plazoleta en AR_02; tono crema de los pisos de los renders",
+    "paleta_albedo": [
+      "#ccbfb0",
+      "#c4b8a8",
+      "#d1c4b5",
+      "#bfb2a3"
+    ],
+    "decision": "Piso interior sustituido el 3-dic-2026 por porcelanato pulido comercial (ver porcelano_comercial, porcelano_borde, porcelano_salvia; referencia Andrea 3-dic-2026). El adoquín queda solo en la calle y el andén exterior."
+  },
+  "borde": {
+    "nombre": "Cenefa de piedra gris-café 60 × 30 (bordes, perímetro del vacío y de la fuente)",
+    "unidad": "60 × 30 cm, junta 3 mm",
+    "tile_m": [
+      1.206,
+      1.212
+    ],
+    "uso": "Cenefas del piso de la plazuela, junto a muros y vitrinas, alrededor del vacío y de la fuente",
+    "fuente": "Mismo lenguaje de la piedra laja del zócalo (render N1)",
+    "paleta_albedo": [
+      "#665c52",
+      "#6e6359",
+      "#5e574f",
+      "#73695c"
+    ],
+    "decision": "Piso interior sustituido el 3-dic-2026 por porcelanato pulido comercial (ver porcelano_comercial, porcelano_borde, porcelano_salvia; referencia Andrea 3-dic-2026). El adoquín queda solo en la calle y el andén exterior."
+  },
+  "asfalto": {
+    "nombre": "Asfalto (vía posterior y laterales)",
+    "unidad": "Mezcla densa, sin despiece",
+    "tile_m": [
+      4.0,
+      4.0
+    ],
+    "uso": "Vías vehiculares",
+    "fuente": "Sin referencia de material: el render posterior muestra la vía en gris oscuro liso",
+    "albedo": "#333334"
+  },
+  "concreto": {
+    "nombre": "Concreto a la vista (sardinel, placas)",
+    "unidad": "Concreto liso con poros",
+    "tile_m": [
+      2.4,
+      2.4
+    ],
+    "uso": "Sardineles, dinteles de las puertas de sótano, rampa",
+    "fuente": "Sin referencia de material directa",
+    "albedo": "#a8a49e"
+  },
+  "carpinteria_bronce": {
+    "nombre": "Carpintería de aluminio color bronce",
+    "uso": "Vitrinas, ventanas y puerta-ventana en arco de la fachada al parque",
+    "fuente": "render-fachada-parque-n1.jpeg, marco de la puerta en arco",
+    "ref": "#6b5145",
+    "albedo": "#543f36",
+    "metalness": 0.55,
+    "roughness": 0.4,
+    "decision": "Bronce oscuro casi negro hacia el parque, perfil delgado (3,5 cm): vitrinas de un solo vidrio con un único parante vertical, sin travesaños; ventanas en arco con parante central y 3 travesaños, como en los renders."
+  },
+  "carpinteria_negra": {
+    "nombre": "Carpintería de aluminio negro mate",
+    "uso": "Ventanales en arco de la fachada posterior",
+    "fuente": "render-posterior.jpeg, marcos de los arcos",
+    "ref": "#67564e",
+    "albedo": "#2a2725",
+    "metalness": 0.4,
+    "roughness": 0.5,
+    "decision": "Negra en la fachada posterior, como en el render posterior. Las fotos son consistentes: no se unifica."
+  },
+  "hierro_negro": {
+    "nombre": "Faroles y baranda en hierro negro",
+    "uso": "Faroles coloniales de pared, baranda",
+    "fuente": "render-fachada-parque-n1.jpeg y render-posterior.jpeg",
+    "ref": "#76655b",
+    "albedo": "#1d1b19",
+    "metalness": 0.6,
+    "roughness": 0.45
+  },
+  "vidrio": {
+    "nombre": "Vidrio claro templado, reflejo neutro",
+    "uso": "Vitrinas y ventanas",
+    "fuente": "render-fachada-parque-n1.jpeg y render-posterior.jpeg (reflejo gris neutro)",
+    "albedo": "#b8c2c4",
+    "opacity": 0.2,
+    "roughness": 0.04,
+    "metalness": 0.2
+  },
+  "matera": {
+    "nombre": "Matera redonda tipo cuenco, concreto crema claro",
+    "uso": "Materas con palmas junto a los accesos",
+    "fuente": "render-fachada-parque-n1.jpeg",
+    "ref": "#928363",
+    "albedo": "#d9cfc2",
+    "roughness": 0.8
+  },
+  "senalizacion": {
+    "nombre": "senalizacion",
+    "decision": "Los renders y el fotomontaje no muestran avisos sobre las vitrinas (vidrio limpio hasta la cabeza). Se agrega solo una placa discreta de bronce con el número del local (101, 102) en el machón junto a cada vitrina, bajo el farol. Sin avisos comerciales."
+  },
+  "acceso_parqueadero": {
+    "nombre": "acceso_parqueadero",
+    "decision": "El SketchUp nuevo menciona otro ingreso de parqueadero que no está en el DWG; se sigue el DWG (tres puertas vehiculares S1–S3)."
+  },
+  "porcelano_comercial": {
+    "nombre": "Porcelanato pulido de acabado comercial, crema marfil con veteado suave",
+    "unidad": "Formato grande rectificado 80 × 80 cm, junta de 3 mm color arena; el 60 × 120 se lee igual a esta escala",
+    "tile_m": [
+      2.4,
+      2.4
+    ],
+    "uso": "Piso del pasaje, la plazuela y los corredores interiores del Nivel 1 (no los locales, que siguen vacíos)",
+    "fuente": "referencia Andrea 3-dic-2026 (foto 1: pasillo de centro comercial)",
+    "paleta_ref": [
+      "#b09f89",
+      "#c2b09c",
+      "#9c8971",
+      "#d2cbc0"
+    ],
+    "paleta_albedo": [
+      "#d6c7b4",
+      "#ddcebb",
+      "#e2d2be",
+      "#dacbb8"
+    ],
+    "acabado": "Brillo alto: rugosidad 0,10, juntas mate 0,78; reflejo plano de las luces y vitrinas (Reflector de three.js) mezclado con Fresnel, y capa de barniz con mapa de entorno si el reflejo se apaga (modo seguro)",
+    "decision": "Crema marfil cálido tomado del piso de la foto, bajado a albedo de luz de día; veteado procedural con una orientación distinta por pieza. Sustituye el adoquín gris y la cenefa gris oscura del piso interior."
+  },
+  "porcelano_borde": {
+    "nombre": "Cenefa de porcelanato beige más oscuro a lo largo de las vitrinas",
+    "unidad": "Franja de 0,28 m del mismo formato y brillo",
+    "tile_m": [
+      2.4,
+      2.4
+    ],
+    "uso": "Borde de los locales, del pasaje y de la plazuela (y línea de 0,10 m en el borde del campo)",
+    "fuente": "referencia Andrea 3-dic-2026 (foto 1: franja oscura junto a los locales)",
+    "paleta_albedo": [
+      "#c4ac8d"
+    ],
+    "decision": "Beige taupe un poco más oscuro que el campo, igual brillo."
+  },
+  "porcelano_salvia": {
+    "nombre": "Incrustación en verde salvia apagado (anillo en rombo alrededor de la fuente)",
+    "unidad": "Piezas del mismo porcelanato, juntas de 3 mm",
+    "tile_m": [
+      2.4,
+      2.4
+    ],
+    "uso": "Plazuela: anillo a 45° de 0,45 m de ancho centrado en la fuente",
+    "fuente": "referencia Andrea 3-dic-2026 (foto 1: figura angular verde en el centro del pasillo)",
+    "paleta_ref": [
+      "#779377"
+    ],
+    "paleta_albedo": [
+      "#98a498"
+    ],
+    "decision": "Salvia apagada (sat. reducida) para que se lea sutil, como pidió la arquitecta; el centro del piso queda libre de figuras."
+  },
+  "mobiliario_ratan": {
+    "nombre": "Sillón de ratán natural con espaldar abierto tejido",
+    "unidad": "Asiento 0,45 x 0,41 m, altura de asiento 0,42 m, espaldar envolvente hasta 0,86 m; patas de varilla negra tipo horquilla; cojín crema 5 cm",
+    "uso": "Todas las sillas de la plazuela (mismas posiciones del DWG, 0,40 m de radio de mesa)",
+    "fuente": "referencia Andrea 3-dic-2026 (fotos 3 y 4: sillones de ratán con patas negras y cojín crema)",
+    "paleta_albedo": [
+      "#d9b27a",
+      "#f1e9d8"
+    ],
+    "decision": "Geometría real (aros y costillas de tubo), no una textura: el espaldar queda abierto como en las fotos. Sustituye las sillas de listones de madera oscura."
+  },
+  "mobiliario_nogal": {
+    "nombre": "Mesa bistró cuadrada con tapa de nogal sobre pedestal negro redondo",
+    "unidad": "Tapa 0,74 x 0,74 m, espesor 3 cm, altura 0,75 m; pedestal de acero negro Ø 6,4 cm con base Ø 0,44 m",
+    "uso": "4 de las 7 mesas de la plazuela (las otras 3 son redondas, tapa de roble claro sobre pedestal de concreto crema)",
+    "fuente": "referencia Andrea 3-dic-2026 (foto 4: mesas cuadradas de nogal con pedestal negro)",
+    "paleta_albedo": [
+      "#6a4630"
+    ],
+    "decision": "Veta de nogal procedural a lo largo de la tapa. La huella de 0,74 m cabe dentro de la mesa redonda de 0,80 m del DWG, sin mover posiciones."
+  },
+  "mobiliario_roble": {
+    "nombre": "Listones de roble aceitado (bancas, jardineras con ruedas y deck de la plazuela)",
+    "unidad": "Listón 6,5 cm de ancho con junta de 8 mm, canto de 2,8 cm",
+    "uso": "Asiento de las bancas-jardinera, revestimiento de las 4 jardineras, deck de la plazuela",
+    "fuente": "referencia Andrea 3-dic-2026 (fotos 1 y 2: bancas de concreto con listones de roble, jardineras revestidas en madera)",
+    "paleta_albedo": [
+      "#cf9d5d"
+    ],
+    "decision": "Miel claro aceitado, veta procedural orientada al largo del listón. El deck pasa de cedro oscuro a roble para quedar en la misma familia."
+  },
+  "concreto_claro_mobiliario": {
+    "nombre": "Concreto fundido gris claro y concreto crema liso",
+    "unidad": "Módulos de banca 1,5 m (huella del DWG 0,435 m de fondo), jardineras, pedestal redondo Ø 0,32 m con tapa Ø 0,80 m",
+    "uso": "Cajones de las bancas-jardinera y de las jardineras (gris claro); pedestal de las mesas redondas y fuente (crema)",
+    "fuente": "referencia Andrea 3-dic-2026 (foto 2: bancas de concreto gris claro; foto 3: pedestal cilíndrico crema)",
+    "paleta_albedo": [
+      "#e6e9e0",
+      "#f4e8d2"
+    ],
+    "decision": "Mapa de concreto existente aclarado (tinte mayor que 1) para que se lea claro y no gris oscuro. Fuente: tazón y muros en concreto crema con remate de porcelanato, en lugar de ladrillo."
+  },
+  "lona_crema": {
+    "nombre": "Sombrilla de mercado de lona crema con volante festoneado",
+    "unidad": "Ø 3,4 m (2) y Ø 2,6 m (1), borde a 2,16 m, punta a 2,8 m, 16 gajos y 8 costillas",
+    "uso": "3 sombrillas sobre las mesas del sur y oriente de la plazuela, con guirnalda de luz cálida en el borde",
+    "fuente": "referencia Andrea 3-dic-2026 (foto 3: sombrillas grandes de lona crema con volante festoneado)",
+    "paleta_albedo": [
+      "#f0e7d2"
+    ],
+    "decision": "Radios elegidos para no tocar los faroles del muro sur ni los pilares; los mástiles libres cuentan como obstáculo en el recorrido."
+  },
+  "plantas_delicadas": {
+    "nombre": "Plantas finas de las 4 jardineras y los 2 módulos banca-jardinera de la plazuela",
+    "unidad": "Boj recortado bajo (Ø 0,25-0,35 m, h 0,10-0,15 m), pasto mondo (h 0,12-0,17 m), gramíneas con plumas (h 0,28-0,72 m), lavanda (h 0,20-0,56 m), impatiens/begonias blancas y rosa pálido, hortensias pequeñas (cabezas de 0,24-0,34 m) y jazmín colgante; hojas de 1 a 3 cm",
+    "uso": "Las 4 jardineras de roble (cama completa con alturas escalonadas) y la franja de siembra de las 2 bancas-jardinera; el pasaje no lleva plantas ni macetas",
+    "fuente": "cliente 3-dic-2026 (\"algo más sutil, más delicado\"), paleta crema / roble / ratán de la referencia Andrea",
+    "paleta_albedo": [
+      "#3b6636",
+      "#9cae72",
+      "#8c70c7",
+      "#ffffff",
+      "#f6c4cd",
+      "#c9b9ec"
+    ],
+    "decision": "Tarjetas con alfa pintadas a escala fina (sin hojas grandes), montículos de boj con textura de hoja menuda y un vaivén suave en el shader de vértices. Reemplazan filodendro, monstera y cordyline roja."
+  },
+  "puertas_banos": {
+    "nombre": "Puertas de baño y cabinas: hoja delgada de roble claro, marco fino, herraje de acero cepillado",
+    "unidad": "Hoja de 40 mm con chapa de roble claro, marco/jamba de 4 cm en laca blanco cálido, palanca de acero cepillado de 0,12 m, 3 bisagras de acero, mirilla de ocupado/libre en las cabinas; forro de HPL de 12 mm a 2,10 m con luz de 10 cm al piso y zócalo de acero",
+    "uso": "Puertas de los baños (bath-1, bath-2) y cabinas; placa de señal BAÑO de acero cepillado con pictograma",
+    "fuente": "cliente 3-dic-2026 (\"puertas de los baños más finas, más profesionales\")",
+    "paleta_albedo": [
+      "#d9bf98",
+      "#f0ebe0",
+      "#c8ccd0"
+    ],
+    "decision": "Los muros de las cabinas son los del DWG; el HPL es un forro sobre su cara interior. Las puertas son cerradas por defecto y se abren con E como las demás."
+  },
+  "muros_reales": {
+    "nombre": "Muros del proyecto en revoque liso",
+    "unidad": "Solo los polígonos del DWG (A-MUROS, MUROS, PS-ARQ-MUROS, hatch de AR_02, bloques de puerta rellenos), columnas, divisiones y ductos",
+    "uso": "Todos los muros de N1; sin zócalos, muretes ni franjas de ladrillo o laja en la plazuela",
+    "fuente": "cliente 3-dic-2026 (\"deja los reales completamente, los del proyecto\"); registro src/walls.ts",
+    "paleta_albedo": [
+      "#e7d5cf"
+    ],
+    "decision": "Cada malla de muro sale de src/walls.ts con su entidad de origen; npm run verify comprueba que corresponde al DWG."
+  },
+  "zocalo_fachada_revoque": {
+    "nombre": "Zócalo de fachada en revoque liso (bajo las vitrinas, hasta el andén en pendiente)",
+    "uso": "Frente al parque, entre el andén inclinado y N+0.00; muro de contención al oeste",
+    "decision": "Revoque liso para no reponer el zócalo de ladrillo/laja que el cliente quitó; alternativa: ladrillo de fachada (pregunta abierta a la arquitecta)."
+  },
+  "rampa_porcelanato": {
+    "nombre": "Rampa del ingreso en el mismo porcelanato pulido del piso interior",
+    "uso": "Rampa dentro del arco (0,57/0,44 m, 1,75 m de recorrido, pendientes 32,6 % / 25,1 %), sin reflejo",
+    "decision": "Mismo material, escala y juntas que el piso (continúa sin corte); sin antideslizante: pedido del cliente 3-dic-2026."
+  }
+}

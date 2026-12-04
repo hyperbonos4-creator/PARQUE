@@ -16,6 +16,8 @@ uploads/
 *.heic
 *.tif
 *.tiff
+# Generated material textures (scripts/make-textures.py) are tracked.
+!public/tex/*.jpg
 .env
 .env.*
 *.pem
@@ -24,3 +26,8 @@ id_rsa
 id_ed25519
 secrets/
 credentials.json
+
+# SketchUp source (architect file, not public)
+*.skp
+*.skb
+__pycache__/

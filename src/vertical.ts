@@ -1,0 +1,534 @@
+/**
+ * Vertical circulation of the sótanos and Nivel 1 (pure, no three.js; scripts/verify.ts runs it):
+ *  - the two U stairs of AR_02 / DWG (E_piso1a2 / E_tipica blocks, same position on every level):
+ *      "core" west of the lifts  -> escalera común (plazoleta -> S1 -> S2 -> S3),
+ *      "east" by the baños entry -> escalera de emergencia (same levels);
+ *    16 risers of 3.00 / 16 = 0.1875 per storey: flight A (door side, y0..divider) rises east
+ *    over the 8 nosings, landing at the far wall, flight B back west to the next floor;
+ *  - the two lift cars (DWG car blocks A$C67B314FF, doors north onto the corridor) stopping at
+ *    S3, S2, S1 and Nivel 1 (floors 2–7 are out of scope: buttons shown, disabled);
+ *  - the walker: one step function over N1, the basements, the stair wells and the cars.
+ */
+import n1 from "./data/nivel1.audit.json" with { type: "json" };
+
+export type FloorId = "S3" | "S2" | "S1" | "N1";
+export const FLOORS: Array<{ id: FloorId; z: number; label: string; name: string }> = [
+  { id: "S3", z: -9, label: "S3", name: "Sótano 3" },
+  { id: "S2", z: -6, label: "S2", name: "Sótano 2" },
+  { id: "S1", z: -3, label: "S1", name: "Sótano 1" },
+  { id: "N1", z: 0, label: "1", name: "Nivel 1 · Plazoleta" },
+];
+export const FLOOR_Z: Record<FloorId, number> = { S3: -9, S2: -6, S1: -3, N1: 0 };
+export const RISER = 3.0 / 16;
+export const RISERS_PER_STOREY = 16;
+
+/** Floor of a height (feet): the storey whose floor is at or just below it. */
+export function levelOfHeight(h: number): FloorId {
+  if (h > -1.6) return "N1";
+  if (h > -4.6) return "S1";
+  if (h > -7.6) return "S2";
+  return "S3";
+}
+
+export interface StairCore {
+  id: "core" | "east";
+  kind: "normal" | "emergency";
+  name: string;
+  /** inner faces of the well: door wall x0, far wall x1, south y0, north y1 */
+  x0: number;
+  x1: number;
+  y0: number;
+  y1: number;
+  /** first and last nosing of the flights (7 treads of 0.30 between them) */
+  n0: number;
+  n7: number;
+  /** line between flight A (y0..yd) and flight B (yd..y1) */
+  yd: number;
+  /** door opening in the x0 wall (leaf of the DWG door block): N1 *U805, basements *U833 */
+  gapN1: [number, number];
+  gapB: [number, number];
+  doorId: Record<FloorId, string>;
+}
+
+const st = n1.stairs;
+export const STAIR_CORES: StairCore[] = [
+  {
+    id: "core",
+    kind: "normal",
+    name: "Escalera común",
+    x0: 11.651,
+    x1: 15.801,
+    y0: 27.729,
+    y1: 30.129,
+    n0: st.core.nosings[0],
+    n7: st.core.nosings[7],
+    yd: 28.929,
+    gapN1: [27.779, 28.679],
+    gapB: [27.729, 28.729],
+    doorId: { N1: "fire-1", S1: "S1-fire-1", S2: "S2-fire-1", S3: "S3-fire-1" },
+  },
+  {
+    id: "east",
+    kind: "emergency",
+    name: "Escalera de emergencia",
+    x0: 21.156,
+    x1: 25.256,
+    y0: 21.459,
+    y1: 23.859,
+    n0: st.east.nosings[0],
+    n7: st.east.nosings[7],
+    yd: 22.659,
+    gapN1: [21.509, 22.409],
+    gapB: [21.459, 22.459],
+    doorId: { N1: "fire-2", S1: "S1-fire-2", S2: "S2-fire-2", S3: "S3-fire-2" },
+  },
+];
+
+export const coreAt = (x: number, y: number, m = 0) => STAIR_CORES.find((c) => x > c.x0 - m && x < c.x1 + m && y > c.y0 - m && y < c.y1 + m) ?? null;
+
+/** Storeys the stairs run (base floors): S3->S2, S2->S1, S1->N1. N1->N2 is out of scope. */
+const STOREY_BASES = [-9, -6, -3];
+
+/** Every walkable stair / landing height at (x, y) inside a core. */
+export function stairSurfaces(c: StairCore, x: number, y: number): number[] {
+  const T = (c.n7 - c.n0) / 7;
+  const bandA = y < c.yd;
+  const out: number[] = [];
+  if (x <= c.n0) {
+    // floor landings: band A at every floor (door side), band B at the top of each storey
+    if (bandA) out.push(-9, -6, -3, 0);
+    else out.push(-6, -3, 0);
+    return out;
+  }
+  for (const z of STOREY_BASES) {
+    if (x >= c.n7) out.push(z + 8 * RISER);
+    else if (bandA) out.push(z + Math.min(7, Math.floor((x - c.n0) / T) + 1) * RISER);
+    else out.push(z + (8 + Math.min(7, Math.floor((c.n7 - x) / T) + 1)) * RISER);
+  }
+  return out;
+}
+
+/** Stair height under the walker: the surface nearest its current feet height h. */
+export function stairGround(c: StairCore, x: number, y: number, h: number): number {
+  let best = Number.NaN;
+  for (const s of stairSurfaces(c, x, y)) if (!(Math.abs(s - h) >= Math.abs(best - h))) best = s;
+  return best;
+}
+
+// ------------------------------------------------------------------ lifts
+export interface LiftCar {
+  id: "A" | "B";
+  /** car block of the DWG (outside of the car walls) */
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+  /** centre of the landing / car door (2 x 0.46 m centre-opening leaves) */
+  cx: number;
+  /** shaft (between the shaft walls) */
+  sx0: number;
+  sx1: number;
+}
+export const LIFT_FRONT_Y0 = 30.129;
+export const LIFT_FRONT_Y1 = 30.279;
+export const LIFT_DOOR_HALF = 0.46;
+export const LIFT_CARS: LiftCar[] = n1.lifts.map((l, i) => {
+  const [x0, y0, x1, y1] = l.bbox;
+  const cx = (x0 + x1) / 2;
+  return { id: i === 0 ? "A" : "B", x0, y0, x1, y1, cx, sx0: i === 0 ? 15.951 : 18.331, sx1: i === 0 ? 18.181 : 20.261 };
+});
+/** Lift buttons of the panel, top to bottom: floors 7..2 exist but are out of scope (disabled). */
+export const LIFT_BUTTONS: Array<{ label: string; floor: FloorId | null }> = [
+  ...["7", "6", "5", "4", "3", "2"].map((label) => ({ label, floor: null })),
+  { label: "1", floor: "N1" as FloorId },
+  { label: "S1", floor: "S1" as FloorId },
+  { label: "S2", floor: "S2" as FloorId },
+  { label: "S3", floor: "S3" as FloorId },
+];
+export const LIFT_SPEED = 1.5; // m/s
+export const LIFT_ACCEL = 0.9; // m/s²
+export const LIFT_DOOR_SECONDS = 1.6;
+export const LIFT_DWELL = 5;
+
+type LiftState = "closed" | "opening" | "open" | "closing" | "moving";
+
+export class LiftSim {
+  z: number;
+  v = 0;
+  /** door opening 0 (closed) .. 1 (open), car and landing doors together */
+  door = 0;
+  state: LiftState = "closed";
+  timer = 0;
+  queue: FloorId[] = [];
+  target: FloorId | null = null;
+  dir: -1 | 0 | 1 = 0;
+  /** someone in the doorway: the doors do not close */
+  hold = false;
+  onArrive: ((f: FloorId) => void) | null = null;
+  car: LiftCar;
+  constructor(car: LiftCar, start: FloorId = "N1") {
+    this.car = car;
+    this.z = FLOOR_Z[start];
+  }
+  /** Floor the car is level with (stopped), or null while travelling. */
+  at(): FloorId | null {
+    if (this.state === "moving") return null;
+    const f = FLOORS.find((q) => Math.abs(q.z - this.z) < 0.004);
+    return f ? f.id : null;
+  }
+  /** Nearest floor (indicator). */
+  nearest(): FloorId {
+    let best = FLOORS[0];
+    for (const f of FLOORS) if (Math.abs(f.z - this.z) < Math.abs(best.z - this.z)) best = f;
+    return best.id;
+  }
+  /** Car button or landing call: go to `f` (or open if it is already there). */
+  press(f: FloorId) {
+    if (this.at() === f) {
+      this.open();
+      return;
+    }
+    if (!this.queue.includes(f) && this.target !== f) this.queue.push(f);
+  }
+  open() {
+    if (this.at() && (this.state === "closed" || this.state === "closing")) this.state = "opening";
+    if (this.state === "open") this.timer = LIFT_DWELL;
+  }
+  close() {
+    if (this.state === "open") this.state = "closing";
+  }
+  lit(f: FloorId) {
+    return this.queue.includes(f) || this.target === f;
+  }
+  private nextTarget(): FloorId | null {
+    if (!this.queue.length) return null;
+    const ahead = this.queue.filter((f) => this.dir === 0 || Math.sign(FLOOR_Z[f] - this.z) === this.dir);
+    const pool = ahead.length ? ahead : this.queue;
+    return pool.reduce((a, b) => (Math.abs(FLOOR_Z[a] - this.z) <= Math.abs(FLOOR_Z[b] - this.z) ? a : b));
+  }
+  step(dt: number) {
+    switch (this.state) {
+      case "opening":
+        this.door = Math.min(1, this.door + dt / LIFT_DOOR_SECONDS);
+        if (this.door >= 1) {
+          this.state = "open";
+          this.timer = LIFT_DWELL;
+        }
+        break;
+      case "open":
+        if (this.hold) this.timer = Math.max(this.timer, 1.5);
+        this.timer -= dt;
+        if (this.timer <= 0 || (this.queue.length && this.timer < LIFT_DWELL - 2.5 && !this.hold)) this.state = "closing";
+        break;
+      case "closing":
+        if (this.hold) {
+          this.state = "opening";
+          break;
+        }
+        this.door = Math.max(0, this.door - dt / LIFT_DOOR_SECONDS);
+        if (this.door <= 0) this.state = "closed";
+        break;
+      case "closed": {
+        const t = this.nextTarget();
+        if (!t) {
+          this.dir = 0;
+          break;
+        }
+        this.queue = this.queue.filter((f) => f !== t);
+        if (Math.abs(FLOOR_Z[t] - this.z) < 0.004) {
+          this.state = "opening";
+          break;
+        }
+        this.target = t;
+        this.dir = FLOOR_Z[t] > this.z ? 1 : -1;
+        this.state = "moving";
+        break;
+      }
+      case "moving": {
+        const goal = FLOOR_Z[this.target as FloorId];
+        const rem = (goal - this.z) * this.dir;
+        const stopDist = (this.v * this.v) / (2 * LIFT_ACCEL);
+        if (rem <= stopDist + 1e-4) this.v = Math.max(0.06, this.v - LIFT_ACCEL * dt);
+        else this.v = Math.min(LIFT_SPEED, this.v + LIFT_ACCEL * dt);
+        const d = this.v * dt;
+        if (d >= rem) {
+          this.z = goal;
+          this.v = 0;
+          const f = this.target as FloorId;
+          this.target = null;
+          this.state = "opening";
+          if (!this.queue.length) this.dir = 0;
+          this.onArrive?.(f);
+        } else this.z += d * this.dir;
+        break;
+      }
+    }
+  }
+}
+
+// ------------------------------------------------------------------ walker
+type Seg = [number, number, number, number];
+export const WALK_RADIUS = 0.28;
+const STEP = 0.07;
+
+function bump(x: number, y: number, s: Seg, r = WALK_RADIUS): [number, number] {
+  const dx = s[2] - s[0];
+  const dy = s[3] - s[1];
+  const L2 = dx * dx + dy * dy;
+  let t = L2 > 0 ? ((x - s[0]) * dx + (y - s[1]) * dy) / L2 : 0;
+  t = Math.max(0, Math.min(1, t));
+  const px = s[0] + dx * t;
+  const py = s[1] + dy * t;
+  const ox = x - px;
+  const oy = y - py;
+  const d = Math.hypot(ox, oy);
+  if (d < r && d > 1e-7) return [px + (ox / d) * (r + WALK_SKIN), py + (oy / d) * (r + WALK_SKIN)];
+  return [x, y];
+}
+/** Contact skin (as collision.ts SKIN): resolved to radius + skin, tested at the radius. */
+const WALK_SKIN = 0.002;
+/** Contact band for the slide normals (same as collision.ts). */
+const CONTACT = 0.02;
+/** Deepest-first resolution against a list of segments until nothing penetrates (fixed point). */
+function solveSegs(x: number, y: number, segs: Seg[], r = WALK_RADIUS): [number, number, boolean] {
+  for (let iter = 0; iter < 12; iter++) {
+    let best = -1;
+    let bi = -1;
+    for (let i = 0; i < segs.length; i++) {
+      const s = segs[i];
+      const dx = s[2] - s[0];
+      const dy = s[3] - s[1];
+      const L2 = dx * dx + dy * dy;
+      const t = L2 > 0 ? Math.max(0, Math.min(1, ((x - s[0]) * dx + (y - s[1]) * dy) / L2)) : 0;
+      const d = Math.hypot(x - (s[0] + dx * t), y - (s[1] + dy * t));
+      if (d < r && d > 1e-7 && r - d > best) {
+        best = r - d;
+        bi = i;
+      }
+    }
+    if (bi < 0) return [x, y, true];
+    [x, y] = bump(x, y, segs[bi], r);
+  }
+  return [x, y, false];
+}
+const rectSegs = (x0: number, y0: number, x1: number, y1: number): Seg[] => [
+  [x0, y0, x1, y0],
+  [x1, y0, x1, y1],
+  [x1, y1, x0, y1],
+  [x0, y1, x0, y0],
+];
+
+/** Static barriers inside a stair well (the walk inside uses these instead of the level walls). */
+export function coreSegs(c: StairCore, h: number, doorOpen: boolean): Seg[] {
+  const lvl = levelOfHeight(h);
+  const gap = lvl === "N1" ? c.gapN1 : c.gapB;
+  const out: Seg[] = [
+    [c.x0, c.y0, c.x1, c.y0],
+    [c.x1, c.y0, c.x1, c.y1],
+    [c.x1, c.y1, c.x0, c.y1],
+    [c.x0, c.y1, c.x0, gap[1]],
+    [c.x0, gap[0], c.x0, c.y0],
+    ...rectSegs(c.n0, c.yd - 0.05, c.n7, c.yd + 0.05),
+  ];
+  if (!doorOpen) out.push([c.x0, gap[0], c.x0, gap[1]]);
+  // Nivel 1: the flight up to floor 2 (out of scope) is closed by a chain at the first nosing
+  if (h > -0.75) out.push([c.n0, c.y0, c.n0, c.yd]);
+  // Sótano 3: nothing below, the space under the first flight back is closed
+  if (h < -8.4) out.push([c.x0, c.yd, c.n0, c.yd]);
+  return out;
+}
+
+/** Lift-zone plan rect of a car: the car and its door threshold up to the landing door line. */
+export const liftZone = (c: LiftCar) => ({ x0: c.x0, y0: c.y0, x1: c.x1, y1: LIFT_FRONT_Y1 });
+export const inLiftZone = (c: LiftCar, x: number, y: number) => x > c.x0 && x < c.x1 && y > c.y0 && y < LIFT_FRONT_Y1;
+/** Inner faces of the car walls (5 cm panels). */
+export const carInner = (c: LiftCar) => ({ x0: c.x0 + 0.06, y0: c.y0 + 0.06, x1: c.x1 - 0.06, y1: c.y1 });
+
+function carSegs(c: LiftCar, open: boolean): Seg[] {
+  const i = carInner(c);
+  const a = c.cx - LIFT_DOOR_HALF;
+  const b = c.cx + LIFT_DOOR_HALF;
+  const out: Seg[] = [
+    [i.x0, i.y0, i.x1, i.y0],
+    [i.x1, i.y0, i.x1, i.y1],
+    [i.x0, i.y1, i.x0, i.y0],
+    [i.x0, i.y1, a, i.y1],
+    [b, i.y1, i.x1, i.y1],
+    [a, i.y1, a, LIFT_FRONT_Y1],
+    [b, i.y1, b, LIFT_FRONT_Y1],
+  ];
+  if (!open) out.push([a, i.y1, b, i.y1]);
+  return out;
+}
+
+/** Shaft front wall pieces either side of the landing doors (every level) + closed landing doors. */
+function landingSegs(lifts: LiftSim[], lvl: FloorId): Seg[] {
+  const xs = LIFT_CARS.map((c) => c.cx).sort((p, q) => p - q);
+  const out: Seg[] = [];
+  const cuts: Array<[number, number]> = [[15.951, xs[0] - LIFT_DOOR_HALF], [xs[0] + LIFT_DOOR_HALF, xs[1] - LIFT_DOOR_HALF], [xs[1] + LIFT_DOOR_HALF, 20.261]];
+  for (const [a, b] of cuts) out.push(...rectSegs(a, LIFT_FRONT_Y0, b, LIFT_FRONT_Y1));
+  for (const L of lifts) {
+    const open = L.at() === lvl && L.door > 0.85;
+    if (!open) out.push([L.car.cx - LIFT_DOOR_HALF, LIFT_FRONT_Y1, L.car.cx + LIFT_DOOR_HALF, LIFT_FRONT_Y1]);
+  }
+  return out;
+}
+
+export interface Collider {
+  pushOut(x: number, y: number, feet: number): { x: number; y: number; ok?: boolean };
+  contacts?(x: number, y: number, feet: number): Array<[number, number]>;
+}
+export interface WalkerEnv {
+  n1: Collider;
+  levels: Record<"S1" | "S2" | "S3", Collider>;
+  n1Ground: (x: number, y: number) => number;
+  levelGround: (lvl: "S1" | "S2" | "S3", x: number, y: number) => number;
+  /** ramp / street level switching outside the cores and cars (parking.nextWalkLevel) */
+  /** h: feet height before the step (on the street, not on the terrace above the openings) */
+  nextLevel: (lvl: FloorId, x: number, y: number, h: number) => FloorId;
+  doorOpen: (id: string) => boolean;
+  lifts: LiftSim[];
+}
+export interface WalkerState {
+  x: number;
+  y: number;
+  /** feet height */
+  h: number;
+  level: FloorId;
+}
+
+export function where(env: WalkerEnv, x: number, y: number): { kind: "core"; core: StairCore } | { kind: "lift"; lift: LiftSim } | { kind: "level" } {
+  const c = coreAt(x, y);
+  if (c) return { kind: "core", core: c };
+  const l = env.lifts.find((q) => inLiftZone(q.car, x, y));
+  if (l) return { kind: "lift", lift: l };
+  return { kind: "level" };
+}
+
+/** Ground under (x, y) for a walker whose feet are at h on level lvl. */
+export function groundOf(env: WalkerEnv, lvl: FloorId, x: number, y: number, h: number): number {
+  const w = where(env, x, y);
+  if (w.kind === "core") return stairGround(w.core, x, y, h);
+  if (w.kind === "lift") return w.lift.z;
+  return lvl === "N1" ? env.n1Ground(x, y) : env.levelGround(lvl, x, y);
+}
+
+/** One move of the walker by (mx, my) metres, in sub-steps, with collisions and level changes. */
+export function walkMove(env: WalkerEnv, s: WalkerState, mx: number, my: number) {
+  const n = Math.max(1, Math.ceil(Math.hypot(mx, my) / STEP));
+  // resolve a position until stable: the level collider and the core / car / landing segments
+  const resolve = (x: number, y: number): { x: number; y: number; ok: boolean; normals: Array<[number, number]> } => {
+    let settled = false;
+    let segs: Seg[] = [];
+    let col: Collider | null = null;
+    for (let pass = 0; pass < 4; pass++) {
+      const x0 = x;
+      const y0 = y;
+      const w = where(env, x, y);
+      col = null;
+      if (w.kind === "core") segs = coreSegs(w.core, s.h, env.doorOpen(w.core.doorId[levelOfHeight(s.h)]));
+      else if (w.kind === "lift") segs = carSegs(w.lift.car, w.lift.door > 0.85 && w.lift.at() !== null);
+      else {
+        col = s.level === "N1" ? env.n1 : env.levels[s.level];
+        const p = col.pushOut(x, y, s.h);
+        x = p.x;
+        y = p.y;
+        segs = landingSegs(env.lifts, s.level);
+        if (p.ok === false) continue;
+      }
+      const r = solveSegs(x, y, segs);
+      x = r[0];
+      y = r[1];
+      if (r[2] && Math.hypot(x - x0, y - y0) < 1e-9) {
+        settled = true;
+        break;
+      }
+    }
+    const normals: Array<[number, number]> = col?.contacts ? col.contacts(x, y, s.h) : [];
+    for (const sg of segs) {
+      const dx = sg[2] - sg[0];
+      const dy = sg[3] - sg[1];
+      const L2 = dx * dx + dy * dy;
+      const t = L2 > 0 ? Math.max(0, Math.min(1, ((x - sg[0]) * dx + (y - sg[1]) * dy) / L2)) : 0;
+      const ox = x - (sg[0] + dx * t);
+      const oy = y - (sg[1] + dy * t);
+      const d = Math.hypot(ox, oy);
+      if (d < WALK_RADIUS + CONTACT && d > 1e-9) normals.push([ox / d, oy / d]);
+    }
+    return { x, y, ok: settled, normals };
+  };
+  for (let k = 0; k < n; k++) {
+    // collide and slide: move, take the contact normals there, clip the move against them
+    // (the part into a wall is removed, two opposing walls stop it), then move again
+    let ux = mx / n;
+    let uy = my / n;
+    const first = resolve(s.x + ux, s.y + uy);
+    // 2D: clip against the most opposing contact; if the result still goes into another
+    // contact the walker is in a corner and the move is zero (no creeping, no hopping)
+    let worst = 0;
+    let wn: [number, number] | null = null;
+    for (const nn of first.normals) {
+      const d = ux * nn[0] + uy * nn[1];
+      if (d < worst) {
+        worst = d;
+        wn = nn;
+      }
+    }
+    if (wn) {
+      ux -= worst * wn[0];
+      uy -= worst * wn[1];
+      if (first.normals.some((nn) => ux * nn[0] + uy * nn[1] < -1e-9)) ux = uy = 0;
+    }
+    if (Math.hypot(ux, uy) < 1e-7) continue;
+    const res = resolve(s.x + ux, s.y + uy);
+    // still wedged in a tight corner: stay put (no hopping between faces = no camera shake)
+    if (!res.ok) continue;
+    const x = res.x;
+    const y = res.y;
+    const w = where(env, x, y);
+    const g = groundOf(env, s.level, x, y, s.h);
+    // never drop or climb more than a stair riser + a curb in one sub-step (no falling through)
+    if (w.kind !== "lift" && Math.abs(g - s.h) > 0.45 && w.kind === "core") continue;
+    const h0 = s.h;
+    s.x = x;
+    s.y = y;
+    s.h = g;
+    s.level = w.kind === "level" ? env.nextLevel(s.level, x, y, h0) : levelOfHeight(g);
+    if (w.kind === "level" && s.level !== "N1") s.h = env.levelGround(s.level, x, y);
+    else if (w.kind === "level") s.h = env.n1Ground(x, y);
+  }
+}
+
+/**
+ * Level plate inside a stair well (t45: it hung in the door opening and "hit you in the face"):
+ * flat on the door wall x0, never in the door gap. S1/S2: on the band-B side of the floor
+ * landing at eye height; S3 (band B is closed under the flight): over the door head.
+ * Returns the plate centre (plan x on the wall face, height, plan y) and its size.
+ */
+export function levelPlate(c: StairCore, lvl: Exclude<FloorId, "N1">): { x: number; h: number; y: number; w: number; hgt: number } {
+  const z = FLOOR_Z[lvl];
+  const w = 0.5;
+  const hgt = 0.5;
+  if (lvl === "S3") return { x: c.x0 + 0.012, h: z + 2.2 + 0.3 / 2 + 0.02, y: (c.gapB[0] + c.gapB[1]) / 2, w, hgt: 0.3 };
+  return { x: c.x0 + 0.012, h: z + 1.55, y: (c.yd + 0.05 + c.y1) / 2, w, hgt };
+}
+
+/**
+ * One frame of the walk controller (main.ts walkStep and verify use the same code): velocity in
+ * m/s eased toward the input (about 0.15 s), moved with collisions (walkMove), then projected on
+ * what the walls let through, so a walker pressing into a wall or railing stays exactly still
+ * and slides smoothly along it, at any frame rate.
+ */
+export function walkFrame(env: WalkerEnv, s: WalkerState, v: { vx: number; vy: number }, dt: number, ix: number, iy: number, speed: number) {
+  const len = Math.hypot(ix, iy);
+  const k = len > 0.01 ? (Math.min(1, len) / len) * speed : 0;
+  const ease = 1 - Math.exp(-dt * 14);
+  v.vx += (ix * k - v.vx) * ease;
+  v.vy += (iy * k - v.vy) * ease;
+  if (!(Math.hypot(v.vx, v.vy) > 1e-3 && dt > 0)) return;
+  const x0 = s.x;
+  const y0 = s.y;
+  walkMove(env, s, v.vx * dt, v.vy * dt);
+  v.vx = (s.x - x0) / dt;
+  v.vy = (s.y - y0) / dt;
+}
