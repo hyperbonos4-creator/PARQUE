@@ -256,3 +256,24 @@ Ahora la única abertura es la puerta. verify lanza ~33 000 visuales por piso de
 - Sofás y cama con piezas redondeadas (RoundedBoxGeometry). Paleta arena/salvia.
 - Placa con el número del apartamento en cada puerta de acceso (dígitos de 7 segmentos en acero).
 - La pintura blanca cubre también remates de muro, jambas, revelos y caras junto a baños.
+
+## Ajustes Luisa 8 (4-dic-2026): barrido de pintura, cerramientos N1/sótanos, escalera común vs DWG
+
+**Pintura de los apartamentos.** La franja rosa junto a la ventana de la alcoba del 210 era la cara interior de un vano `window?` del DWG (antepecho y dintel en el muro x 25,26–25,55, y 21,31). La pintura solo recorría los muros. Ahora `src/scene/torre/aptPaint.ts`, que es lógica pura del plano y comparten el render y verify, pinta todas las caras sólidas que dan a un recinto del apartamento:
+- muros, dinteles de vanos abiertos y de puertas, antepechos y dinteles de `window?`;
+- revelos, jambas, antepechos y cabezas de ventanas, por **los dos** lados cuando ambos son interiores (antes solo por uno);
+- remates de muro cortos.
+
+Lo hace en tramos de 0,10 m que se fusionan. Las ventanas solo recortan muros de su mismo eje y que de verdad tengan hueco: una ventana dibujada dentro de un muro macizo ya no deja la banda de 1,5–2,4 m en rosa (baño del 301).
+
+verify toma muestras de todas las caras de muros, dinteles, antepechos y vanos visibles desde los recintos de cada apartamento (P2–P7), a 3 alturas por banda, unas 88 500 muestras en total, y falla si alguna queda en el revoque del corredor.
+
+**Cerramientos de escalera en N1 y S1–S3.** Es el mismo barrido de visuales que en P2–P7, para las dos escaleras (común y de emergencia). Parte de los puntos caminables alrededor del núcleo hacia los tramos, con los muros, columnas y jambas de puerta de cada nivel, y solo se admite la visual que cruza la puerta cortafuego. Se lanzan unas 74 000 visuales y no hay fugas. La única que apareció, la rendija de 5 cm entre la hoja de fire-1 y el muro en N1, está tapada por la jamba de acero que ya se dibujaba. En P2–P7 la escalera común llega abierta al corredor, sin puerta (Luisa, 3.ª ronda), así que allí no se le pide cerramiento.
+
+**Escalera común: lo que dibuja el plano** (bloque `E_piso1a2` del DWG, igual en sótanos y torre):
+- Núcleo x 11,651–15,801, y 27,729–30,129 (4,15 × 2,40 m), escalera en U.
+- 8 líneas de nariz cada 0,30 (x 12,701 → 14,801): 7 huellas por tramo, **2 tramos de 8 contrahuellas**. Contrahuellas numeradas 1–8 por el carril sur subiendo al este y 9–16 por el carril norte de regreso al oeste; la 16 llega al descanso de piso en x 12,50.
+- Descanso intermedio de 1,00 m (x 14,801–15,801) contra el muro del fondo. Descanso de piso de 1,05 m del lado de la puerta.
+- Ojo: una sola línea en y = 28,929. Tramos de 1,20 m de ancho.
+
+El modelo coincide: narices, descanso a +8 contrahuellas, 16 contrahuellas por piso (0,1875 en sótanos y 0,2062 en la torre), losas inclinadas bajo cada tramo y pasamanos del mismo modelo de la emergencia. No hizo falta rehacerla. verify compara ahora, para las dos escaleras, las narices, el ojo, el sentido de subida, los tramos y el descanso del modelo contra el bloque DWG, en un piso de sótano y uno de la torre. La comparación gráfica la hace `scripts/stair-dump.ts` + `scripts/stair-plan-vs-model.py`.
