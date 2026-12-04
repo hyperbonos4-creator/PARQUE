@@ -1074,6 +1074,7 @@ function restoreTop() {
   /** Visible surfaces hit by a vertical ray at plan (x, y): [mesh name or parent name, height]. */
   probe: (x: number, y: number) => {
     const ray = new THREE.Raycaster(new THREE.Vector3(x, 30, -y), new THREE.Vector3(0, -1, 0));
+    ray.camera = persp;
     return ray
       .intersectObject(scene, true)
       .filter((h) => {
@@ -1081,6 +1082,19 @@ function restoreTop() {
         return true;
       })
       .map((h) => [h.object.name || h.object.parent?.name || "?", +h.point.y.toFixed(3)]);
+  },
+  /** Surfaces under a screen point (normalised device coords): [name, plan x, plan y, height]. */
+  pick: (nx: number, ny: number) => {
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(new THREE.Vector2(nx, ny), camera);
+    return ray
+      .intersectObject(scene, true)
+      .filter((h) => {
+        for (let o: THREE.Object3D | null = h.object; o; o = o.parent) if (!o.visible) return false;
+        return (h.object as THREE.Mesh).isMesh === true;
+      })
+      .slice(0, 4)
+      .map((h) => [h.object.name || h.object.parent?.name || "?", +h.point.x.toFixed(3), +(-h.point.z).toFixed(3), +h.point.y.toFixed(3)]);
   },
   /** Basement level of the walk ("N1" on the ground level / street). */
   level: () => walk.level,

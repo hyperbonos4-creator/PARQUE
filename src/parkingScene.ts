@@ -339,7 +339,33 @@ export function buildParking(put0: Put, H: ParkingHelpers, front: FrontRampCut, 
     put("slab:parkSlab", slab(ring, holes, z - SLAB_T, z - 0.02));
 
     // ---------------------------------------------------------------- walls (DWG), full height
+    // Street-face walls under the opening of a higher level: the ceiling-high wall would stand up
+    // through that level's ramp / apron (a beige ledge with a dark cap between the sidewalk and
+    // the ramp, t44). There its top follows the street minus the ramp slab.
+    const above = LEVELS.filter((o) => o.z > z).map((o) => o.ramp);
     for (const w of l.walls) {
+      const [wx0, wy0, wx1, wy1] = [Math.min(...w.map((p) => p[0])), Math.min(...w.map((p) => p[1])), Math.max(...w.map((p) => p[0])), Math.max(...w.map((p) => p[1]))];
+      const cutBy = above.filter((o) => wy1 > D - 0.01 && w.length === 4 && o.x0 < wx1 && o.x1 > wx0);
+      if (cutBy.length) {
+        const xs = [...new Set([wx0, wx1, ...cutBy.flatMap((o) => [o.x0, o.x1, ...REAR_STREET_PTS.map((q) => q[0]).filter((x) => x > o.x0 && x < o.x1)])])]
+          .filter((x) => x >= wx0 && x <= wx1)
+          .sort((a, b) => a - b);
+        const capAt = (x: number) => {
+          const o = cutBy.find((q) => x >= q.x0 - 1e-6 && x <= q.x1 + 1e-6);
+          return o ? Math.min(top, streetZ(Math.min(o.gx1, Math.max(o.gx0, x))) - SLAB_T - 0.005) : top;
+        };
+        for (let i = 0; i + 1 < xs.length; i++) {
+          const xa = xs[i];
+          const xb = xs[i + 1];
+          const inCut = cutBy.some((o) => xa >= o.x0 - 1e-6 && xb <= o.x1 + 1e-6);
+          if (inCut) put("walls:parkWall", warpedSolid([xa, xb], [wy0, wy1], (x) => capAt(x), () => z - SLAB_T));
+          else {
+            put("walls:parkWall", box(xa, z - SLAB_T, wy0, xb, top, wy1));
+            put("caps:parkCap", box(xa, top, wy0, xb, top + 0.002, wy1));
+          }
+        }
+        continue;
+      }
       put("walls:parkWall", prismRing(box, w, z - SLAB_T, top));
       // dark cut face on top (hidden under the slab above; reads as a plan in the cutaways)
       put("caps:parkCap", prismRing(box, w, top, top + 0.002));
@@ -498,6 +524,8 @@ export function buildParking(put0: Put, H: ParkingHelpers, front: FrontRampCut, 
       for (let y = 1.6; y < 44; y += 3.4) {
         if (!inRing(l.outline, x, y)) continue;
         if ([CORE.stair, CORE.lifts, CORE.east].some((h) => inRect(h, x, y, 0.8))) continue;
+        // under the ramp of the level above the slab hangs lower than the ceiling
+        if (above.some((o) => inRect([o.x0, o.y0, o.x1, D], x, y, 0.8))) continue;
         if (l.columns.some((c) => inRect(c, x, y, 0.9))) continue;
         if (l.walls.some((w) => {
           const xs = w.map((p) => p[0]);

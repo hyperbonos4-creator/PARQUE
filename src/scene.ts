@@ -3073,6 +3073,9 @@ function buildTerrain(put: Put) {
     return g;
   };
   put("paver", strip(0.25, 2.4, 0.03));
+  // flush concrete curb between the sidewalk and the asphalt (no gap: the three vehicle
+  // entrances are driveways over the sidewalk, t44)
+  put("concrete", strip(2.39, 2.56, 0.025));
   put("asphalt", strip(2.55, 9.4, 0.02));
 }
 
