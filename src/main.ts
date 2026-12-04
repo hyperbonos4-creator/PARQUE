@@ -10,6 +10,8 @@ import { texturesReady } from "./textures";
 import { D, W, sampleGround, sideStairZ } from "./site";
 import { FRONT_BARRIERS, FRONT_SOLID_ZONE } from "./front.ts";
 import { LEVELS, LEVEL_BY_ID, PARKING_DOORS, levelCollision, levelGround, nextWalkLevel, rampZ, stallAt, type LevelId } from "./parking.ts";
+import { FLOORS, LIFT_BUTTONS, LIFT_CARS, LIFT_DOOR_HALF, LIFT_FRONT_Y1, LiftSim, carInner, coreAt, groundOf, inLiftZone, walkMove, type FloorId, type WalkerEnv } from "./vertical.ts";
+import { buildLifts } from "./liftScene.ts";
 
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector<T>(sel);
 const canvas = $<HTMLCanvasElement>("#view");
@@ -197,6 +199,33 @@ const presets: Preset[] = [
     cut: l.id,
     group: "sotanos",
   })),
+  {
+    id: "escalera-comun",
+    label: "Escalera común a los sótanos",
+    caption: "Escalera común junto a los ascensores (AR_02): de la plazoleta baja por el mismo núcleo a S1, S2 y S3, 16 contrahuellas de 0,1875 por piso. E abre la puerta.",
+    pos: [10.75, 0, 28.23],
+    target: [14, 0, 28.23],
+    walk: true,
+    group: "sotanos",
+  },
+  {
+    id: "escalera-emergencia",
+    label: "Escalera de emergencia",
+    caption: "Escalera de emergencia a la entrada de los baños (AR_02): puerta cortafuego, señalización de salida, pasamanos rojos y narices amarillas hasta S3. E abre la puerta.",
+    pos: [20.3, 0, 21.96],
+    target: [24, 0, 21.96],
+    walk: true,
+    group: "sotanos",
+  },
+  {
+    id: "ascensor",
+    label: "Ascensores (1 · S1 · S2 · S3)",
+    caption: "Ascensores: E llama la cabina, adentro el panel (clic o teclas 1 = Nivel 1, 2 = S1, 3 = S2, 4 = S3) lleva al piso. Pisos 2–7 fuera del alcance (botones desactivados).",
+    pos: [17.21, 0, 31.5],
+    target: [17.21, 0, 28.5],
+    walk: true,
+    group: "sotanos",
+  },
   ...LEVELS.map((l): Preset => ({
     id: `rampa-${l.id}`,
     label: `Entrar a ${l.id} a pie`,
@@ -238,14 +267,30 @@ let mode: "orbit" | "walk" = "orbit";
 let active = "parque";
 /** Eye height over the floor in walk mode. */
 const EYE = 1.6;
-const walk = { x: 13.2, y: 13.2, yaw: 0.15, pitch: -0.04, vx: 0, vy: 0, eye: Number.NaN, level: "N1" as "N1" | LevelId };
-/** Floor under the walker on its current level (N1 height field, or the basement and its ramp). */
-const groundAt = (x: number, y: number) => (walk.level === "N1" ? sampleGround(x, y) : levelGround(LEVEL_BY_ID[walk.level], x, y));
-const activeCollider = () => (walk.level === "N1" ? collider : levelColliders[walk.level]);
-/** Cross the street face of a garage opening: N1 (street) <-> the basement behind it. */
-function updateWalkLevel() {
-  walk.level = nextWalkLevel(walk.level, walk.x, walk.y, sampleGround(walk.x, D + 0.1) < -0.3);
+const walk = { x: 13.2, y: 13.2, yaw: 0.15, pitch: -0.04, vx: 0, vy: 0, eye: Number.NaN, h: Number.NaN, level: "N1" as "N1" | LevelId };
+
+// ------------------------------------------------------------------ lifts + walker (src/vertical.ts)
+const lifts = LIFT_CARS.map((c) => new LiftSim(c, "N1"));
+const walkEnv: WalkerEnv = {
+  n1: collider,
+  levels: levelColliders,
+  n1Ground: sampleGround,
+  levelGround: (l, x, y) => levelGround(LEVEL_BY_ID[l], x, y),
+  nextLevel: (l, x, y) => nextWalkLevel(l, x, y, sampleGround(x, D + 0.1) < -0.3),
+  doorOpen: (id) => doorState.isOpen(id),
+  lifts,
+};
+/** Feet height of the walker (lazy after a teleport: the floor of its level). */
+function feetH() {
+  if (!Number.isFinite(walk.h)) walk.h = walk.level === "N1" ? sampleGround(walk.x, walk.y) : levelGround(LEVEL_BY_ID[walk.level], walk.x, walk.y);
+  return walk.h;
 }
+/** Floor under the walker: N1 height field, a basement and its ramp, a stair well, a lift car. */
+const groundAt = (x: number, y: number) => groundOf(walkEnv, walk.level, x, y, feetH());
+const activeCollider = () => (walk.level === "N1" ? collider : levelColliders[walk.level]);
+const liftOf = (x: number, y: number) => lifts.find((l) => inLiftZone(l.car, x, y)) ?? null;
+/** In a stair well or a lift car (the basements are visible / lit from there). */
+const inVertical = () => mode === "walk" && (coreAt(walk.x, walk.y) !== null || liftOf(walk.x, walk.y) !== null);
 
 // ------------------------------------------------------------------ basement cutaways
 const levelNames = Object.keys(levelGroups);
@@ -430,6 +475,7 @@ function applyPreset(p: Preset, opts: { caption?: boolean } = {}) {
     walk.level = p.level ?? "N1";
     walk.vx = walk.vy = 0;
     walk.eye = Number.NaN;
+    walk.h = Number.NaN;
     const dx = p.target[0] - p.pos[0];
     const dz = p.target[2] - p.pos[2];
     walk.yaw = Math.atan2(dx, dz);
@@ -486,6 +532,7 @@ function enterWalk() {
     walk.y = y;
     walk.vx = walk.vy = 0;
     walk.eye = Number.NaN;
+    walk.h = Number.NaN;
     const dir = new THREE.Vector3().subVectors(orbit.target, persp.position);
     walk.yaw = Math.atan2(dir.x, -dir.z);
     walk.pitch = -0.05;
@@ -549,6 +596,13 @@ window.addEventListener("keydown", (e) => {
   }
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   const n = Number(e.key);
+  // in a lift car the number keys are its buttons: 1 Nivel 1, 2 S1, 3 S2, 4 S3
+  const car = mode === "walk" ? liftOf(walk.x, walk.y) : null;
+  if (car && !e.repeat && /^Digit[1-4]$|^Numpad[1-4]$/.test(e.code)) {
+    car.press((["N1", "S1", "S2", "S3"] as FloorId[])[Number(e.code.slice(-1)) - 1]);
+    liftView.refresh();
+    return;
+  }
   if (Number.isInteger(n) && n >= 1 && n <= presets.length && !presets[n - 1].hidden && !e.repeat) {
     applyPreset(presets[n - 1]);
     return;
@@ -586,7 +640,22 @@ canvas.addEventListener("pointermove", (e) => {
   look.x = e.clientX;
   look.y = e.clientY;
 });
+let lookStart: { x: number; y: number } | null = null;
+canvas.addEventListener("pointerdown", (e) => {
+  lookStart = { x: e.clientX, y: e.clientY };
+});
+const liftRay = new THREE.Raycaster();
+/** A click (no drag) on a lift button: car panel or landing call. */
+function clickLift(e: PointerEvent) {
+  if (mode !== "walk" || !lookStart || Math.hypot(e.clientX - lookStart.x, e.clientY - lookStart.y) > 5) return;
+  const r = canvas!.getBoundingClientRect();
+  liftRay.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), persp);
+  liftRay.far = 2.6;
+  const hit = liftRay.intersectObjects(liftView.targets, false)[0];
+  if (hit) liftButton(hit.object.userData as { lift: number; floor?: FloorId; action?: string; disabled?: boolean });
+}
 const endLook = (e: PointerEvent) => {
+  if (e.type === "pointerup") clickLift(e);
   if (look && e.pointerId === look.id) look = null;
 };
 canvas.addEventListener("pointerup", endLook);
@@ -854,6 +923,17 @@ function drawMini() {
 }
 
 function whereAmI(x: number, y: number): [string, string] {
+  const core = coreAt(x, y);
+  if (core) {
+    const h = feetH();
+    const f = FLOORS.find((q) => Math.abs(q.z - h) < 0.02);
+    return [core.name, f ? `${f.name} · ${fmtN(h)}` : `${fmtN(h)} · ${core.kind === "emergency" ? "salida ↑ Nivel 1" : "Nivel 1 ↔ S3"}`];
+  }
+  const car = liftOf(x, y);
+  if (car) {
+    const f = FLOORS.find((q) => q.id === car.nearest())!;
+    return [`Ascensor ${car.car.id}`, `${f.name}${car.dir > 0 ? " ↑" : car.dir < 0 ? " ↓" : ""} · teclas 1 · 2 S1 · 3 S2 · 4 S3`];
+  }
   if (walk.level !== "N1") {
     const l = LEVEL_BY_ID[walk.level];
     const rz = rampZ(l, x, y);
@@ -900,6 +980,87 @@ const outdoorHemiI = outdoorHemi.map((h) => h.intensity);
 // One door system (doors.ts): everything starts closed; E opens/closes the door you look at or
 // the nearest one within 2 m; a swing takes 0.6 s.
 const doorState = new DoorState(ALL_DOORS);
+const liftView = buildLifts(scene.children.find((c) => c.name === "world") as THREE.Object3D, lifts);
+let chimeCtx: AudioContext | null = null;
+/** Arrival gong (two soft tones), only after a user gesture. */
+function chime() {
+  try {
+    chimeCtx ??= new AudioContext();
+    const t0 = chimeCtx.currentTime;
+    for (const [f, dt] of [[880, 0], [698.5, 0.28]] as const) {
+      const o = chimeCtx.createOscillator();
+      const g = chimeCtx.createGain();
+      o.frequency.value = f;
+      o.type = "sine";
+      g.gain.setValueAtTime(0.0001, t0 + dt);
+      g.gain.exponentialRampToValueAtTime(0.18, t0 + dt + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + dt + 0.9);
+      o.connect(g).connect(chimeCtx.destination);
+      o.start(t0 + dt);
+      o.stop(t0 + dt + 1);
+    }
+  } catch {
+    /* no audio */
+  }
+}
+for (const l of lifts) l.onArrive = () => {
+  if (mode === "walk" && (liftOf(walk.x, walk.y) === l || Math.abs(walk.x - l.car.cx) < 3)) chime();
+};
+function liftButton(d: { lift: number; floor?: FloorId; action?: string; disabled?: boolean }) {
+  const l = lifts[d.lift];
+  if (!l) return;
+  if (d.disabled) {
+    flashLiftNote("Pisos 2–7: fuera del alcance de este modelo");
+    return;
+  }
+  if (d.action === "open") l.open();
+  else if (d.action === "close") l.close();
+  else if (d.floor) l.press(d.floor);
+  liftView.refresh();
+}
+// On-screen panel while inside a car (same buttons as the car panel; keys 1–4).
+const liftPanel = document.createElement("div");
+liftPanel.id = "liftPanel";
+liftPanel.hidden = true;
+liftPanel.innerHTML = `<b>Ascensor</b><span class="lp-disp"></span><div class="lp-grid">${LIFT_BUTTONS.map((q) => `<button data-floor="${q.floor ?? ""}" ${q.floor ? "" : "disabled"}>${q.label}${q.floor ? `<small>${({ N1: "1", S1: "2", S2: "3", S3: "4" } as Record<string, string>)[q.floor]}</small>` : ""}</button>`).join("")}<button data-act="open">◀▶</button><button data-act="close">▶◀</button></div><em class="lp-note"></em>`;
+document.body.appendChild(liftPanel);
+const lpStyle = document.createElement("style");
+lpStyle.textContent = `#liftPanel{position:fixed;right:16px;top:50%;transform:translateY(-50%);z-index:30;background:rgba(24,27,31,.88);color:#fff;border-radius:12px;padding:10px 12px;font:600 13px system-ui,sans-serif;display:flex;flex-direction:column;gap:6px;align-items:center;box-shadow:0 6px 24px rgba(0,0,0,.35)}#liftPanel[hidden]{display:none}#liftPanel .lp-disp{font:700 26px system-ui;color:#ffb000;min-width:70px;text-align:center;background:#0b0d10;border-radius:6px;padding:2px 8px}#liftPanel .lp-grid{display:grid;grid-template-columns:repeat(2,48px);gap:6px}#liftPanel button{position:relative;height:44px;border-radius:50%;border:3px solid #d9dde1;background:#2a2e33;color:#fff;font:700 15px system-ui;cursor:pointer}#liftPanel button.lit{border-color:#ffb000;color:#ffb000}#liftPanel button:disabled{opacity:.35;cursor:not-allowed}#liftPanel small{position:absolute;right:-4px;bottom:-4px;font:600 10px system-ui;background:#555;border-radius:4px;padding:0 3px;color:#fff}#liftPanel .lp-note{font:500 11px system-ui;color:#ccc;max-width:120px;text-align:center;min-height:12px}`;
+document.head.appendChild(lpStyle);
+let noteTimer = 0;
+function flashLiftNote(t: string) {
+  const n = liftPanel.querySelector<HTMLElement>(".lp-note");
+  if (n) n.textContent = t;
+  noteTimer = 3;
+}
+liftPanel.addEventListener("click", (e) => {
+  const b = (e.target as HTMLElement).closest("button");
+  const car = liftOf(walk.x, walk.y);
+  if (!b || !car) return;
+  const i = lifts.indexOf(car);
+  if (b.dataset.act) liftButton({ lift: i, action: b.dataset.act });
+  else if (b.dataset.floor) liftButton({ lift: i, floor: b.dataset.floor as FloorId });
+});
+function updateLiftPanel() {
+  const car = mode === "walk" ? liftOf(walk.x, walk.y) : null;
+  liftPanel.hidden = !car;
+  if (noteTimer > 0) {
+    noteTimer -= 0.016;
+    if (noteTimer <= 0) {
+      const n = liftPanel.querySelector<HTMLElement>(".lp-note");
+      if (n) n.textContent = "";
+    }
+  }
+  if (!car) return;
+  const disp = liftPanel.querySelector<HTMLElement>(".lp-disp");
+  const f = FLOORS.find((q) => q.id === car.nearest())!;
+  const txt = `${car.dir > 0 ? "▲ " : car.dir < 0 ? "▼ " : ""}${f.label}`;
+  if (disp && disp.textContent !== txt) disp.textContent = txt;
+  liftPanel.querySelectorAll<HTMLButtonElement>("button[data-floor]").forEach((b) => {
+    const fl = b.dataset.floor as FloorId;
+    b.classList.toggle("lit", Boolean(fl) && car.lit(fl));
+  });
+}
 const doorMeshes: THREE.Mesh[] = [];
 scene.traverse((o) => {
   if ((o as THREE.Mesh).isMesh && o.userData.doorId) doorMeshes.push(o as THREE.Mesh);
@@ -922,9 +1083,27 @@ function findDoor(): string | null {
   const col = activeCollider();
   return pickDoor(ex, ey, aimed, (a, b, c, d) => col.lineClear(a, b, c, d), defs);
 }
+/** Lift at hand: inside a car (open its doors) or in front of a landing door (call it). */
+function liftAction(): boolean {
+  if (mode !== "walk") return false;
+  const inCar = liftOf(walk.x, walk.y);
+  if (inCar) {
+    inCar.open();
+    return true;
+  }
+  for (const l of lifts) {
+    if (Math.abs(walk.x - l.car.cx) < 0.95 && walk.y > LIFT_FRONT_Y1 && walk.y < LIFT_FRONT_Y1 + 1.8) {
+      l.press(walk.level as FloorId);
+      liftView.refresh();
+      return true;
+    }
+  }
+  return false;
+}
 function doorAction() {
   const id = findDoor();
   if (id) doorState.toggle(id);
+  else liftAction();
 }
 doorHintEl?.addEventListener("click", doorAction);
 doorBtnEl?.addEventListener("click", doorAction);
@@ -951,16 +1130,42 @@ function walkStep(dt: number, f: number, s: number, run = false) {
   walk.vx += (mx * k - walk.vx) * ease;
   walk.vy += (my * k - walk.vy) * ease;
   if (Math.hypot(walk.vx, walk.vy) > 1e-4) {
-    const next = activeCollider().move(walk.x, walk.y, walk.vx, walk.vy, (x, y) => groundAt(x, y) + 0.4);
-    walk.x = Math.max(-20, Math.min(W + 16, next.x));
-    walk.y = Math.max(-24, Math.min(D + 18, next.y));
-    updateWalkLevel();
+    const st = { x: walk.x, y: walk.y, h: feetH(), level: walk.level as FloorId };
+    walkMove(walkEnv, st, walk.vx, walk.vy);
+    walk.x = Math.max(-20, Math.min(W + 16, st.x));
+    walk.y = Math.max(-24, Math.min(D + 18, st.y));
+    walk.h = st.h;
+    walk.level = st.level;
   }
+  // riding a lift: the feet follow the car
+  const lf = liftOf(walk.x, walk.y);
+  if (lf) {
+    walk.h = lf.z;
+    walk.level = levelOfFloor(lf.z);
+  }
+}
+
+/** Lifts: doorway hold, motion, doors and the panel UI. */
+function stepLifts(dt: number) {
+  for (const l of lifts) {
+    const c = l.car;
+    const nearDoor = mode === "walk" && Math.abs(walk.x - c.cx) < LIFT_DOOR_HALF + 0.1 && walk.y > carInner(c).y1 - 0.3 && walk.y < LIFT_FRONT_Y1 + 0.35 && Math.abs(feetH() - l.z) < 0.5;
+    l.hold = nearDoor;
+    l.step(dt);
+  }
+}
+function levelOfFloor(z: number): FloorId {
+  let best = FLOORS[0];
+  for (const f of FLOORS) if (Math.abs(f.z - z) < Math.abs(best.z - z)) best = f;
+  return z > best.z + 1.5 ? best.id : best.id;
 }
 
 function tick() {
   const dt = Math.min(0.05, clock.getDelta());
   doorState.update(dt);
+  stepLifts(dt);
+  liftView.update(dt);
+  updateLiftPanel();
   collider.setOpen(doorState.openIds());
   for (const c of Object.values(levelColliders)) c.setOpen(doorState.openIds());
   update(clock.elapsedTime, doorState.amounts());
@@ -989,7 +1194,7 @@ function tick() {
     walkStep(dt, f, s, run);
     // Eye at 1.60 m over the floor, eased over steps and curbs.
     const target = groundAt(walk.x, walk.y) + EYE;
-    walk.eye = Number.isFinite(walk.eye) ? walk.eye + (target - walk.eye) * (1 - Math.exp(-dt * 10)) : target;
+    walk.eye = Number.isFinite(walk.eye) && !liftOf(walk.x, walk.y) ? walk.eye + (target - walk.eye) * (1 - Math.exp(-dt * 10)) : target;
     const eye = walk.eye;
     persp.position.set(walk.x, eye, -walk.y);
     const cp = Math.cos(walk.pitch);
@@ -1005,7 +1210,7 @@ function tick() {
   // Polished-porcelain reflection: perspective views only, off in fast quality and safe modes.
   // (not from the basements or in the cutaways: the plazuela floor is not in view there)
   reflector.visible = camera === persp && quality !== "fast" && safeLevel < 2 && !noReflection && !cut && !(mode === "walk" && walk.level !== "N1");
-  const below = (mode === "walk" && walk.level !== "N1") || Boolean(cut);
+  const below = (mode === "walk" && walk.level !== "N1") || Boolean(cut) || inVertical();
   // Performance: the basements are only drawn (and cast shadows) when they can be seen: in a
   // cutaway, walking in them, or with the camera over the rear street / below N+0.00.
   if (!cut) {
@@ -1098,6 +1303,28 @@ function restoreTop() {
   },
   /** Basement level of the walk ("N1" on the ground level / street). */
   level: () => walk.level,
+  /** Feet height of the walker. */
+  feet: () => feetH(),
+  /** Lifts: state of each car. */
+  lifts: () => lifts.map((l) => ({ id: l.car.id, z: l.z, door: l.door, state: l.state, at: l.at(), queue: [...l.queue], target: l.target })),
+  /** Press a car button / landing call of lift i. */
+  liftPress: (i: number, f: FloorId) => {
+    lifts[i].press(f);
+    liftView.refresh();
+  },
+  /** Advance doors and lifts by `seconds` without input (headless). */
+  advance: (seconds: number) => {
+    for (let t = 0; t < seconds; t += 0.05) {
+      doorState.update(0.05);
+      collider.setOpen(doorState.openIds());
+      for (const c of Object.values(levelColliders)) c.setOpen(doorState.openIds());
+      stepLifts(0.05);
+      walkStep(0.05, 0, 0);
+    }
+    liftView.update(0);
+    return lifts.map((l) => ({ z: l.z, door: l.door, at: l.at() }));
+  },
+  pressE: () => doorAction(),
   /** Walk on a basement level (or "N1"). */
   walkLevel: (level: "N1" | LevelId, x: number, y: number, yaw: number, pitch = -0.05) => {
     resetView();
@@ -1106,6 +1333,7 @@ function restoreTop() {
     walk.y = y;
     walk.vx = walk.vy = 0;
     walk.eye = Number.NaN;
+    walk.h = Number.NaN;
     walk.yaw = yaw;
     walk.pitch = pitch;
     setMode("walk");
@@ -1154,6 +1382,7 @@ function restoreTop() {
     walk.y = y;
     walk.vx = walk.vy = 0;
     walk.eye = Number.NaN;
+    walk.h = Number.NaN;
     walk.yaw = yaw;
     walk.pitch = pitch;
     setMode("walk");
@@ -1179,7 +1408,6 @@ function restoreTop() {
   position: () => ({ x: walk.x, y: walk.y }),
   tags: () => tagEls.filter((t) => t.el.style.display !== "none").map((t) => t.room.id),
   /** Door tests: same action as pressing E; toggle by id; swing amounts; door under the crosshair/nearest. */
-  pressE: () => doorAction(),
   toggleDoor: (id: string) => doorState.toggle(id),
   doorAmounts: () => doorState.amounts(),
   pickedDoor: () => pickedDoor,

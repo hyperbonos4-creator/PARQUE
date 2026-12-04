@@ -140,9 +140,7 @@ export function plazaObstacles(): number[][][] {
     ...BENCHES.map((b) => ring(b)),
     ...TABLES.map((t) => ring({ x0: t.x - t.r, y0: t.y - t.r, x1: t.x + t.r, y1: t.y + t.r })),
   ];
-  for (const s of STAIRS) out.push(ring({ x0: s.nosings[0], y0: s.y0, x1: s.x1, y1: s.y1 }));
-  // the upper landing of each U sits at +3.00 above the start landing
-  for (const s of STAIRS) out.push(ring({ x0: s.x0, y0: s.divider, x1: s.nosings[0], y1: s.y1 }));
+  // the stair wells are walked by src/vertical.ts (down to the sótanos)
   for (const w of audit.fixtures.wc) out.push(ring({ x0: w.bbox[0], y0: w.bbox[1], x1: w.bbox[2], y1: Math.min(w.bbox[3], 27.624) }));
   for (const c of audit.fixtures.counter) out.push(ring({ x0: c[0], y0: c[1], x1: c[2], y1: c[3] }));
   for (const r of TECH_RACKS) out.push(ring(r));

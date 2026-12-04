@@ -59,6 +59,22 @@ def main(ar01: str, ar02: str, shots: str = "/workspace/parque-shots"):
         d.text((10, 8), f"{lv['id']}: líneas de la lámina AR_0{sh['layout']} (rojo) sobre el modelo · registro {sh['residualCm']} cm", fill="black", font=ImageFont.truetype(FONT, 22))
         ov.save(out / f"parq-{lv['id']}-overlay.png", optimize=True)
         print("wrote", out / f"parq-{lv['id']}-overlay.png", out / f"parq-{lv['id']}-lado-a-lado.png", "rotation", page.rotation)
+        # stair cores + lifts close-up (escalera común, ascensores, escalera de emergencia):
+        # sheet | model | overlay, x 10.9..26.0, y 20.9..31.5, 2x
+        cx0, cy0, cx1, cy1 = 10.9, 20.9, 26.0, 31.5
+        box = (round((cx0 - X0) * PX), round((Y1 - cy1) * PX), round((cx1 - X0) * PX), round((Y1 - cy0) * PX))
+        tiles = [sheet.crop(box), model.crop(box), ov.crop(box)]
+        tw, th = tiles[0].size[0] * 2, tiles[0].size[1] * 2
+        tiles = [t.resize((tw, th), Image.LANCZOS) for t in tiles]
+        cap = 50
+        img = Image.new("RGB", (tw * 3 + 40, th + cap), "white")
+        names = [f"Lámina AR_0{sh['layout']} (PDF)", "Modelo 3D (vista superior)", "Lámina en rojo sobre el modelo"]
+        d = ImageDraw.Draw(img)
+        for i, t in enumerate(tiles):
+            img.paste(t, (i * (tw + 20), cap))
+            d.text((i * (tw + 20) + 8, 12), f"{lv['id']} · núcleos de escaleras y ascensores — {names[i]}", fill="black", font=ImageFont.truetype(FONT, 20))
+        img.save(out / f"parq-escaleras-{lv['id']}-plano-vs-modelo.png", optimize=True)
+        print("wrote", out / f"parq-escaleras-{lv['id']}-plano-vs-modelo.png")
 
 
 if __name__ == "__main__":

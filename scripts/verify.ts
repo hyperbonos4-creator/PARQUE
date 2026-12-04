@@ -8,6 +8,8 @@ import { ANDEN_Y, ENTRY, FACADE_X0, FACADE_X1, FRONT_BARRIERS, FRONT_SOLID_ZONE,
 import { ARRIVAL, REAR_CLEARANCES, STAIR_SETBACK, REAR_END_X, REAR_FACE_Y, REAR_STREET_PTS, STAIR_RISER, STAIR_STEPS, STAIR_TREAD, rearGrades, sideStair, sideStairZ, streetZ } from "../src/rear.ts";
 import { SHOP_DOORS, SHOP_DOOR_WIDTH, VITRINA_GLASS_BOTTOM, VITRINA_BOTTOM_RAIL, gappedFronts } from "../src/shopDoors.ts";
 import { CORE, D as PD, W as PW, FLOOR_TO_FLOOR, GATE_HEAD, LEVELS, MIN_HEADROOM, PARKING_DOORS, SLAB_T, STALL_COUNTS, levelBarriers, levelCollision, levelGround, lowHeadroom, minHeadroom, nextWalkLevel, rampZ as parkRampZ, type Rect4 } from "../src/parking.ts";
+import { CORE_STAIR_WALLS } from "../src/parking.ts";
+import { FLOORS, FLOOR_Z, LIFT_ACCEL, LIFT_CARS, LIFT_SPEED, LiftSim, RISER, STAIR_CORES, coreAt, groundOf, levelOfHeight, stairSurfaces, walkMove, type FloorId, type WalkerEnv, type WalkerState } from "../src/vertical.ts";
 import { BENCHES, CHAIRS, COURT, DECK, FIELD, FOUNTAIN, INLAY, PASSAGE, PLANTERS, STAIRS, TABLES, TABLE_STYLES, UMBRELLAS, VOID, TECH_ROOM, TECH_RACKS, plazaObstacles, walkablePartitions } from "../src/plaza.ts";
 
 const geom = JSON.parse(
@@ -750,7 +752,7 @@ console.log(`SKP pilares fachada parque (DWG → SKP): ${skpPierDeltas.join("; "
   {
     const sceneSrc = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../src/scene.ts"), "utf8");
     checks++;
-    if (!/put\(RAMP_MATERIAL,/.test(sceneSrc) || !/put\(FLOOR_MATERIAL, prism\(SLAB_RING/.test(sceneSrc)) fail("frente: scene.ts no construye la rampa/piso con RAMP_MATERIAL/FLOOR_MATERIAL");
+    if (!/put\(RAMP_MATERIAL,/.test(sceneSrc) || !/put\(FLOOR_MATERIAL, holedPlate\(SLAB_RING/.test(sceneSrc)) fail("frente: scene.ts no construye la rampa/piso con RAMP_MATERIAL/FLOOR_MATERIAL");
     checks++;
     if (/rampGrip|rampCurbs/.test(sceneSrc)) fail("frente: quedó el acabado antideslizante o los bordillos de la rampa");
     checks++;
@@ -1093,9 +1095,7 @@ console.log(`SKP pilares fachada parque (DWG → SKP): ${skpPierDeltas.join("; "
       checks++;
       if (n.x > col[0] - 0.2) fail(`${l.id}: se atraviesa la columna en ${col[0].toFixed(2)},${cy.toFixed(2)}`);
     }
-    const n = c.move(18, 31.5, 0, -2.5, g);
-    checks++;
-    if (n.y < 30.279) fail(`${l.id}: se entra al foso de los ascensores`);
+    // (the lift fronts are walker barriers now: see "escaleras y ascensores" below)
     checks++;
     if (!levelBarriers(l).length) fail(`${l.id}: sin barreras`);
   }
@@ -1140,6 +1140,200 @@ console.log(`SKP pilares fachada parque (DWG → SKP): ${skpPierDeltas.join("; "
   for (const s of lines) console.log(`sótanos: ${s}`);
   console.log(`sótanos: parqueaderos S1 ${STALL_COUNTS.S1} · S2 ${STALL_COUNTS.S2} · S3 ${STALL_COUNTS.S3} = ${STALL_COUNTS.S1 + STALL_COUNTS.S2 + STALL_COUNTS.S3} (+ 2 zonas de motos por nivel); puertas ${PARKING_DOORS.length} con el mismo sistema`);
   void (null as unknown as Rect4);
+}
+
+// ------------------------------------------------------------------ escaleras y ascensores (src/vertical.ts)
+{
+  const lines: string[] = [];
+  const cols = Object.fromEntries(LEVELS.map((l) => [l.id, makeCollider(levelCollision(l))])) as Record<"S1" | "S2" | "S3", ReturnType<typeof makeCollider>>;
+  const open = new Set<string>();
+  const lifts = LIFT_CARS.map((c) => new LiftSim(c, "N1"));
+  const env: WalkerEnv = {
+    n1: collider,
+    levels: cols,
+    n1Ground: (x, y) => (y > PD ? streetZ(Math.min(PW, Math.max(0, x))) : 0),
+    levelGround: (l, x, y) => levelGround(LEVELS.find((q) => q.id === l)!, x, y),
+    nextLevel: (l, x, y) => nextWalkLevel(l, x, y, y > PD - 1 && x > 0),
+    doorOpen: (id) => open.has(id),
+    lifts,
+  };
+  const setDoors = () => {
+    collider.setOpen(open);
+    for (const c of Object.values(cols)) c.setOpen(open);
+  };
+  // the DWG nosings: 8 lines 0.30 m apart (7 treads per flight), 16 risers per 3.00 m storey
+  for (const c of STAIR_CORES) {
+    const T = (c.n7 - c.n0) / 7;
+    checks++;
+    if (Math.abs(T - 0.3) > 0.003) fail(`${c.name}: huella ${T.toFixed(3)} ≠ 0,30 del DWG`);
+    checks++;
+    if (Math.abs(RISER * 16 - FLOOR_TO_FLOOR) > 1e-9) fail(`${c.name}: 16 contrahuellas no suman ${FLOOR_TO_FLOOR}`);
+    // stair profile along the walking line: no step larger than one riser, 16 risers per storey
+    for (const base of [-9, -6, -3]) {
+      const path: Array<[number, number]> = [];
+      for (let x = c.n0 - 0.3; x <= c.x1 - 0.2; x += 0.02) path.push([x, (c.y0 + c.yd) / 2]);
+      for (let x = c.x1 - 0.2; x >= c.n0 - 0.3; x -= 0.02) path.push([x, (c.yd + c.y1) / 2]);
+      let h = base;
+      let maxStep = 0;
+      let rises = 0;
+      for (const [x, y] of path) {
+        const s = stairSurfaces(c, x, y);
+        const g = s.reduce((a, b) => (Math.abs(b - h) < Math.abs(a - h) ? b : a));
+        const dh = g - h;
+        if (Math.abs(dh) > 1e-9) rises++;
+        maxStep = Math.max(maxStep, Math.abs(dh));
+        h = g;
+      }
+      checks++;
+      if (maxStep > RISER + 1e-9) fail(`${c.name}: salto de ${maxStep.toFixed(3)} m en el tramo desde ${base}`);
+      checks++;
+      if (Math.abs(h - (base + 3)) > 1e-9 || rises !== 16) fail(`${c.name}: el tramo desde ${base} llega a ${h} con ${rises} contrahuellas (esperado ${base + 3}, 16)`);
+    }
+  }
+  // the core-stair walls of the sheets on every basement (same as the N1 DWG walls)
+  const n1Walls = (geom as { walls: number[][][] }).walls.map((w) => [Math.min(...w.map((p) => p[0])), Math.min(...w.map((p) => p[1])), Math.max(...w.map((p) => p[0])), Math.max(...w.map((p) => p[1]))]);
+  for (const r of CORE_STAIR_WALLS) {
+    checks++;
+    if (!n1Walls.some((q) => q.every((v, i) => Math.abs(v - r[i]) < 0.002))) fail(`muro del núcleo de escalera ${r} no coincide con N1 (DWG)`);
+    for (const l of LEVELS) {
+      checks++;
+      if (!l.sheetWalls.some((w) => Math.abs(w[0][0] - r[0]) < 1e-9 && Math.abs(w[0][1] - r[1]) < 1e-9)) fail(`${l.id}: falta el muro del núcleo ${r}`);
+    }
+  }
+  // walk both stairs from the plazoleta down to S3 and back up (doors open), like the keys do
+  const goTo = (st: WalkerState, x: number, y: number, track: number[]) => {
+    for (let i = 0; i < 400; i++) {
+      const dx = x - st.x;
+      const dy = y - st.y;
+      const d = Math.hypot(dx, dy);
+      if (d < 0.05) return true;
+      const k = Math.min(0.15, d) / d;
+      const h0 = st.h;
+      walkMove(env, st, dx * k, dy * k);
+      track.push(Math.abs(st.h - h0));
+    }
+    return false;
+  };
+  for (const c of STAIR_CORES) {
+    for (const f of FLOORS) open.add(c.doorId[f.id]);
+    setDoors();
+    const yA = (c.y0 + c.yd) / 2 + 0.05;
+    const yB = (c.yd + c.y1) / 2 + 0.05;
+    const xl = c.n0 - 0.5;
+    const xr = c.x1 - 0.45;
+    const st: WalkerState = { x: c.x0 - 0.9, y: (c.gapN1[0] + c.gapN1[1]) / 2, h: 0, level: "N1" };
+    const track: number[] = [];
+    let ok = goTo(st, xl, yA, track);
+    for (let k = 0; k < 3 && ok; k++) ok = goTo(st, xl, yB, track) && goTo(st, xr, yB, track) && goTo(st, xr, yA, track) && goTo(st, xl, yA, track);
+    checks++;
+    if (!ok || st.level !== "S3" || Math.abs(st.h + 9) > 1e-9) fail(`${c.name}: no baja de la plazoleta a S3 (${st.level} ${st.h.toFixed(2)})`);
+    ok = goTo(st, c.x0 - 0.9, (c.gapB[0] + c.gapB[1]) / 2, track);
+    checks++;
+    if (!ok || st.level !== "S3" || Math.abs(st.h + 9) > 1e-9) fail(`${c.name}: no sale por la puerta de S3`);
+    ok = goTo(st, xl, yA, track);
+    for (let k = 0; k < 3 && ok; k++) ok = goTo(st, xr, yA, track) && goTo(st, xr, yB, track) && goTo(st, xl, yB, track) && goTo(st, xl, yA, track);
+    checks++;
+    if (!ok || st.level !== "N1" || Math.abs(st.h) > 1e-9) fail(`${c.name}: no sube de S3 a la plazoleta (${st.level} ${st.h.toFixed(2)})`);
+    const maxJump = Math.max(...track);
+    checks++;
+    if (maxJump > RISER + 1e-9) fail(`${c.name}: salto de ${maxJump.toFixed(3)} m al caminar`);
+    // floors 2–7 are out of scope: the flight up from N1 is closed
+    goTo(st, c.n7, yA, track);
+    checks++;
+    if (st.x > c.n0 + 0.01 || st.h !== 0) fail(`${c.name}: se sube hacia el piso 2 desde N1`);
+    // each door, closed, keeps the walker out of the well
+    for (const f of FLOORS) {
+      open.clear();
+      setDoors();
+      const gap = f.id === "N1" ? c.gapN1 : c.gapB;
+      const s2: WalkerState = { x: c.x0 - 0.9, y: (gap[0] + gap[1]) / 2, h: f.z, level: f.id };
+      goTo(s2, c.x0 + 0.6, s2.y, []);
+      checks++;
+      if (s2.x > c.x0 - 0.1) fail(`${c.name}: la puerta cerrada de ${f.id} no bloquea`);
+    }
+    lines.push(`${c.name} (${c.kind === "emergency" ? "a la entrada de los baños" : "junto a los ascensores"}): plazoleta → S1 → S2 → S3 y regreso a pie, 3 × 16 contrahuellas de ${RISER.toFixed(4)} m, huella ${((c.n7 - c.n0) / 7).toFixed(3)} m, salto máx ${maxJump.toFixed(4)} m; puertas cerradas bloquean; subida al piso 2 cerrada`);
+    open.clear();
+    setDoors();
+  }
+  checks++;
+  if (coreAt(13, 29) === null || levelOfHeight(-4.5) !== "S1" || levelOfHeight(-1.5) !== "N1") fail("núcleos / niveles por altura");
+  // lifts: every stop exact, smooth (≤ speed, ≤ accel), doors open on arrival
+  for (const target of ["S3", "S1", "S2", "N1", "S3"] as FloorId[]) {
+    const L = new LiftSim(LIFT_CARS[0], "N1");
+    if (target === "N1") L.z = FLOOR_Z.S3;
+    L.press(target);
+    let t = 0;
+    let vmax = 0;
+    let amax = 0;
+    let v0 = 0;
+    while ((L.at() !== target || L.state !== "open") && t < 60) {
+      L.step(0.02);
+      t += 0.02;
+      vmax = Math.max(vmax, L.v);
+      // (the levelling stop from the 6 cm/s creep speed to 0 is not counted)
+      if (L.state === "moving") amax = Math.max(amax, Math.abs(L.v - v0) / 0.02);
+      v0 = L.v;
+    }
+    checks++;
+    if (L.at() !== target || L.z !== FLOOR_Z[target] || L.door !== 1) fail(`ascensor: no para en ${target} (z ${L.z}, puerta ${L.door})`);
+    checks++;
+    if (vmax > LIFT_SPEED + 1e-9 || amax > LIFT_ACCEL * 1.01 + 1e-9) fail(`ascensor: velocidad ${vmax} / aceleración ${amax}`);
+  }
+  // ride: call at N1, walk in, press S3, ride down, walk out at S3; closed landing doors block on every level
+  {
+    const L = lifts[0];
+    const c = L.car;
+    const st: WalkerState = { x: c.cx, y: 31.4, h: 0, level: "N1" };
+    const tick = (s: number) => {
+      for (let t = 0; t < s; t += 0.05) {
+        L.hold = Math.abs(st.x - c.cx) < 0.6 && st.y > c.y1 - 0.3 && st.y < 30.65;
+        for (const q of lifts) q.step(0.05);
+        walkMove(env, st, 0, 0);
+        if (env.lifts.some((q) => st.x > q.car.x0 && st.x < q.car.x1 && st.y > q.car.y0 && st.y < 30.279)) {
+          st.h = groundOf(env, st.level, st.x, st.y, st.h);
+          st.level = levelOfHeight(st.h);
+        }
+      }
+    };
+    for (const f of FLOORS) {
+      const s2: WalkerState = { x: c.cx, y: 31.4, h: f.z, level: f.id };
+      goTo(s2, c.cx, 29.0, []);
+      checks++;
+      if (s2.y < 30.279 && !(L.at() === f.id && L.door > 0.85)) fail(`ascensor: se entra al foso en ${f.id} con la puerta cerrada`);
+    }
+    L.press("N1");
+    tick(3);
+    goTo(st, c.cx, 29.0, []);
+    checks++;
+    if (st.y > 29.2) fail("ascensor: no se entra a la cabina abierta en N1");
+    L.press("S3");
+    let hmax = 0;
+    for (let t = 0; t < 20; t += 0.5) {
+      const h0 = st.h;
+      tick(0.5);
+      hmax = Math.max(hmax, Math.abs(st.h - h0));
+    }
+    checks++;
+    if (st.level !== "S3" || st.h !== -9 || L.at() !== "S3") fail(`ascensor: el viaje a S3 deja al caminante en ${st.level} ${st.h}`);
+    L.open(); // E / ◀▶ inside the car
+    tick(2);
+    goTo(st, c.cx, 31.6, []);
+    checks++;
+    if (st.y < 31.5 || st.level !== "S3" || st.h !== -9) fail(`ascensor: no se sale en S3 (${st.y.toFixed(2)}, ${st.level}, ${st.h})`);
+    tick(10);
+    goTo(st, c.cx, 29.0, []);
+    checks++;
+    if (st.y < 30.279) fail("ascensor: con la cabina cerrada se entra al foso en S3");
+    lines.push(`ascensores ${LIFT_CARS.map((q) => q.id).join(" y ")}: paradas ${FLOORS.map((f) => f.label).join(" · ")} (pisos 2–7 desactivados), ${LIFT_SPEED} m/s, ${LIFT_ACCEL} m/s², puertas 2 × 0,46 m; viaje N1 → S3 con el caminante adentro; puertas de piso cerradas bloquean el foso en los 4 niveles`);
+  }
+  // scene: N1 plate open over the wells and shafts; S3 floor under the stairs; no static landing leaves
+  const scn = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../src/scene.ts"), "utf8");
+  const pks = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../src/parkingScene.ts"), "utf8");
+  checks++;
+  if (!/N1_FLOOR_HOLES/.test(scn) || /put\("stainless", box\(cx - 0\.48/.test(scn) || /lifts:stainlessP/.test(pks)) fail("escena: losa N1 sin vanos de escaleras/ascensores o puertas de piso estáticas");
+  checks++;
+  if (!/l\.id === "S3" \? \[CORE\.lifts\]/.test(pks)) fail("escena: S3 sin piso bajo las escaleras");
+  for (const s of lines) console.log(`vertical: ${s}`);
 }
 
 console.log(`plan audit: ${checks} checks, DWG walls ${audit.walls.length} (worst ${(wallWorst * 1000).toFixed(1)} mm), doors ${doors.length}, WCs ${fx.wc.length}, tables ${TABLES.length}, chairs ${CHAIRS.length}`);

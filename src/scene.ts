@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import geom from "./data/nivel1.geometry.json";
 import { ARRIVAL, D, REAR_STREET_PTS, STAIR_RISER, STAIR_STEPS, STAIR_TREAD, W, sampleGround, sideStair, streetZ } from "./site";
-import { BENCHES, CHAIRS, CORE_STRIPS, COURT, DECK, FIELD, FOUNTAIN, INLAY, PASSAGE, PLANTERS, PORCELAIN, SQUARE_TABLE, STAIRS, STAIR_RISE, TABLES, TABLE_STYLES, TECH_RACKS, TECH_ROOM, UMBRELLAS, VOID } from "./plaza";
+import { BENCHES, CHAIRS, CORE_STRIPS, COURT, DECK, FIELD, FOUNTAIN, INLAY, PASSAGE, PLANTERS, PORCELAIN, SQUARE_TABLE, STAIRS, TABLES, TABLE_STYLES, TECH_RACKS, TECH_ROOM, UMBRELLAS, VOID } from "./plaza";
 import { Reflector } from "three/examples/jsm/objects/Reflector.js";
 import audit from "./data/nivel1.audit.json";
 import { doorOnFront, SHOP_DOORS, SHOP_DOOR_HEAD, SHOP_DOOR_SILL, VITRINA_BOTTOM_RAIL, VITRINA_GLASS_BOTTOM, type ShopDoor } from "./shopDoors";
@@ -11,7 +11,8 @@ import { BLOCK_LEAF, DOORS, LEAF_TO_DOOR, type DoorLeaf } from "./doors.ts";
 import { ANDEN_X0, ANDEN_X1, ANDEN_Y, ENTRY, DOOR_SHIFT, FACADE_X1, FLOOR_MATERIAL, P0, P1, RAMP, RAMP_MATERIAL, RECESS_WALL_INTO, RECESS_WALL_Y1, SIDEWALK_PTS, STEP_RISER, STREET_DROP, STREET_Y, rampSlopeAt, rampVertices, rampVisualZ, rampZ, recessWallBottom, sidewalkZ } from "./front.ts";
 import { GARDEN_MATERIAL_NAMES, benchStrip, gardenBed, gardenMaterials, jasmineHang, setSwayTime } from "./garden.ts";
 import { makePBR, makeTextures, type PBR, type PBRSet, type TexSet } from "./textures";
-import { buildParking, PARK_HINGES, PARK_LEVEL_GROUPS, PARK_SHADOWLESS, PARK_TILE, parkingMaterials } from "./parkingScene.ts";
+import { LIFT_FRONT_Y0, RISER as STAIR_R, STAIR_CORES } from "./vertical.ts";
+import { stairRails, buildParking, PARK_HINGES, PARK_LEVEL_GROUPS, PARK_SHADOWLESS, PARK_TILE, parkingMaterials } from "./parkingScene.ts";
 import { PARKING_LEAF_TO_DOOR } from "./parking.ts";
 
 const SLAB = geom.levels.slab;
@@ -106,7 +107,7 @@ export function createScene(): ParqueScene {
   buildTerrain(put);
   // Sótanos S1–S3 (src/parkingScene.ts): one group per level, see ParqueScene.levels.
   const parkPending: Array<[string, THREE.Object3D]> = [];
-  buildParking(put, { box, fireLeaf, techLeaf, exitSign, techSign }, { x0: ENTRY.x0, x1: ENTRY.x1, y1: RAMP.y1, bottom: RAMP_FILL_BOTTOM }, parkPending);
+  buildParking(put, { box, fireLeaf, techLeaf, exitSign, techSign, textSign }, { x0: ENTRY.x0, x1: ENTRY.x1, y1: RAMP.y1, bottom: RAMP_FILL_BOTTOM }, parkPending);
   const levels: Record<string, THREE.Group> = {};
   for (const id of PARK_LEVEL_GROUPS) {
     const g = new THREE.Group();
@@ -293,6 +294,7 @@ function materials(tex: TexSet, P: PBRSet): Record<string, THREE.Material> {
     // Painted graphite fire-door leaf (satin metallic) and brushed stainless (chutes).
     steelFire: std("#3a3e44", 0.34, { metalness: 0.82 }),
     steelBrush: std("#d8dce0", 0.3, { map: brushedSteelTex(), metalness: 0.72 }),
+    railRed: std("#b3261e", 0.42, { metalness: 0.35 }),
     shutter: std("#ffffff", 0.48, { map: tex.shutter, metalness: 0.35 }),
     sign: std("#2a2420", 0.6),
     // Clear, reflective shop glass: the interior reads through, the sky reflects on top.
@@ -1111,6 +1113,36 @@ function bathSign(x: number, y: number, z: number, nx: number, ny: number, w = 0
 }
 
 /** Safety-blue plate 'CUARTO TÉCNICO' with a smaller authorised-personnel line. */
+/** Plate with text lines ([text, px, weight]) on a coloured ground, slightly emissive. */
+function textSign(lines: Array<[string, number, number?]>, bg: string, fg: string, x: number, y: number, z: number, nx: number, ny: number, w: number, h: number) {
+  const PW = 1024;
+  const PH = Math.round((PW * h) / w);
+  const map = canvasTex((g, W, H) => {
+    g.fillStyle = bg;
+    g.fillRect(0, 0, W, H);
+    g.strokeStyle = fg;
+    g.lineWidth = 8;
+    g.strokeRect(12, 12, W - 24, H - 24);
+    g.fillStyle = fg;
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    const total = lines.reduce((a, l) => a + l[1] * 1.15, 0);
+    let yy = (H - total) / 2;
+    for (const [t, px, wt] of lines) {
+      g.font = `${wt ?? 700} ${px}px system-ui, Arial, sans-serif`;
+      g.fillText(t, W / 2, yy + px * 0.6, W - 40);
+      yy += px * 1.15;
+    }
+  }, PW, PH);
+  const mat = new THREE.MeshStandardMaterial({ map, roughness: 0.4, metalness: 0.05, emissive: "#ffffff", emissiveMap: map, emissiveIntensity: 0.2 });
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+  mesh.position.set(x, y, z);
+  mesh.rotation.y = Math.atan2(nx, ny);
+  mesh.scale.x = -1;
+  mesh.name = "text-sign";
+  return mesh;
+}
+
 function techSign(x: number, y: number, z: number, nx: number, ny: number, w = 0.52, h = 0.2) {
   const map = canvasTex((g, W, H) => {
     g.fillStyle = "#0057b8";
@@ -1243,9 +1275,11 @@ function buildStructure(put: Put) {
     if (ox1 - ox0 > oy1 - oy0) put("stucco", box(ox0, h + 0.05, oy0, ox1, lintelTop, oy0 + (rear ? 0.15 : 0.1)));
     else put("stucco", box(ox0, h + 0.05, oy0, ox0 + 0.1, SLAB, oy1));
     if (isStairDoor(d)) {
-      // Sign on the public (plazuela / corridor) side of the wall, above the opening.
+      // Sign on the public (plazuela / corridor) side of the wall, above the opening: the core
+      // stair is the escalera común (to the sótanos), the east one by the baños the emergency stair.
       const my = (oy0 + oy1) / 2;
-      pending.push(exitSign(ox0 - 0.03, Math.max(h + 0.24, 2.36), my, -1, 0, 0.46, 0.2));
+      if (ox0 < 15) pending.push(textSign([["ESCALERA", 84, 800], ["Sótanos S1 · S2 · S3 ↓", 40, 600]], "#2b3440", "#ffffff", ox0 - 0.03, Math.max(h + 0.24, 2.36), my, -1, 0, 0.5, 0.2));
+      else pending.push(exitSign(ox0 - 0.03, Math.max(h + 0.24, 2.36), my, -1, 0, 0.46, 0.2));
     }
     // One plate over the double *U829 opening, on the lavamanos-corridor (south) face.
     if (isTechDoor(d) && d.bbox[0] < 24.5) {
@@ -1259,7 +1293,8 @@ function buildStructure(put: Put) {
   buildTechRoom(put);
   buildStairs(put);
 
-  put(FLOOR_MATERIAL, prism(SLAB_RING, 0.0, 0.03));
+  // N1 plate with the stair wells (down to the sótanos) and the lift shafts open
+  put(FLOOR_MATERIAL, holedPlate(SLAB_RING, N1_FLOOR_HOLES, 0.0, 0.03));
   for (const room of geom.rooms) {
     put("tile", prism(room.polygon, 0.03, 0.06));
     put(
@@ -1303,8 +1338,7 @@ function buildStructure(put: Put) {
   for (const l of audit.lifts) {
     const cx = (l.bbox[0] + l.bbox[2]) / 2;
     const y1 = 30.279;
-    put("stainless", box(cx - 0.48, 0.03, y1 - 0.06, cx - 0.005, 2.1, y1 - 0.02));
-    put("stainless", box(cx + 0.005, 0.03, y1 - 0.06, cx + 0.48, 2.1, y1 - 0.02));
+    // landing door leaves: animated with the car (main.ts / src/vertical.ts)
     put("frame", box(cx - 0.56, 0.0, y1 - 0.01, cx - 0.48, 2.2, y1 + 0.03));
     put("frame", box(cx + 0.48, 0.0, y1 - 0.01, cx + 0.56, 2.2, y1 + 0.03));
     put("frame", box(cx - 0.56, 2.1, y1 - 0.01, cx + 0.56, 2.2, y1 + 0.03));
@@ -1638,38 +1672,41 @@ function cableTray(put: Put) {
 }
 
 /**
- * The two U stairs of AR_02 (core stair by the lifts, east stair by the toilets): 16 risers,
- * nosings at the drawn lines (~0.30 m), first flight on the door side, landing at the far
- * wall, second flight back over the flight divider. Riser height is not dimensioned:
- * 3.00 m / 16 = 0.1875 (the same stair serves the 3.00 m basement storeys).
+ * The two U stairs of AR_02 at Nivel 1 (core stair by the lifts = escalera común, east stair by
+ * the baños = escalera de emergencia): 16 risers of 3.00 / 16 = 0.1875, nosings at the drawn
+ * lines (0.30 m), first flight on the door side, landing at the far wall, second flight back.
+ * The plate is open past the floor landing (N1_FLOOR_HOLES): the same U continues down to S1,
+ * S2 and S3 (src/parkingScene.ts). Flights are hanging slabs (0.25 m) so the flight below
+ * keeps its headroom. The flight up to floor 2 (out of scope) is closed with a chain.
  */
 function buildStairs(put: Put) {
   for (const s of STAIRS) {
+    const core = STAIR_CORES.find((c) => c.id === s.id)!;
     const n = s.nosings;
-    const h = STAIR_RISE;
+    const h = STAIR_R;
     const lo0 = s.y0;
-    const lo1 = s.divider - 0.03;
-    const up0 = s.divider + 0.03;
+    const lo1 = s.divider - 0.05;
+    const up0 = s.divider + 0.05;
     const up1 = s.y1;
-    // first flight: risers 1..8 at the nosing lines, treads between them
-    for (let i = 0; i < n.length - 1; i++) {
-      put("stone", box(n[i], 0.03, lo0, n[i + 1], 0.03 + (i + 1) * h, lo1));
-    }
-    // landing at the far wall at 8 risers
-    put("stone", box(n[n.length - 1], 0.03, s.y0, s.x1, 0.03 + n.length * h, s.y1));
-    // second flight: risers 9..16 running back
+    const T = 0.25;
+    for (let i = 0; i < n.length - 1; i++) put("stone", box(n[i], (i + 1) * h - T, lo0, n[i + 1], (i + 1) * h, lo1));
+    put("stone", box(n[n.length - 1], n.length * h - T, s.y0, s.x1, n.length * h, s.y1));
     for (let i = n.length - 1; i > 0; i--) {
-      const k = n.length + (n.length - i); // 9 at the landing side
-      put("stone", box(n[i - 1], 0.03, up0, n[i], 0.03 + k * h, up1));
+      const k = n.length + (n.length - i);
+      put("stone", box(n[i - 1], k * h - T, up0, n[i], k * h, up1));
     }
-    // arrival landing at 16 risers on the door side, over the second flight's start
-    put("stone", box(s.x0, 0.03, up0, n[0], 0.03 + 16 * h, up1));
-    // divider wall (the line between the flights) and a handrail on it
-    put("stucco", box(n[0], 0.03, s.divider - 0.03, n[n.length - 1], 0.03 + 16 * h + 0.9, s.divider + 0.03));
-    put("lamp", box(n[0], 0.03 + 16 * h + 0.9, s.divider - 0.035, n[n.length - 1], 0.03 + 16 * h + 0.94, s.divider + 0.035));
-    ceilingLight(put, (s.x0 + s.x1) / 2, (s.y0 + s.y1) / 2);
+    put("stone", box(s.x0, 16 * h - T, up0, n[0], 16 * h, up1));
+    // divider wall between the flights (continues the one of the S1 storey below)
+    put("stucco", box(n[0], -0.25, s.divider - 0.05, n[n.length - 1], 16 * h + 0.9, s.divider + 0.05));
+    // chain across the flight up to floor 2 (floors 2–7 out of scope)
+    const chain = core.kind === "emergency" ? "railRed" : "steelBrush";
+    put("steelBrush", box(n[0] - 0.03, 0.03, s.y0 + 0.06, n[0] + 0.03, 0.95, s.y0 + 0.12));
+    put("steelBrush", box(n[0] - 0.03, 0.03, s.divider - 0.12, n[0] + 0.03, 0.95, s.divider - 0.06));
+    put(chain, box(n[0] - 0.012, 0.86, s.y0 + 0.12, n[0] + 0.012, 0.885, s.divider - 0.12));
+    stairRails(put, box, core, 0, core.kind === "emergency" ? "railRed" : "steelBrush");
   }
 }
+
 
 
 /**
@@ -3079,6 +3116,29 @@ function buildTerrain(put: Put) {
   put("asphalt", strip(2.55, 9.4, 0.02));
 }
 
+/** Openings of the N1 plate: each stair well past its floor landing, and the two lift shafts. */
+const N1_FLOOR_HOLES: number[][] = [
+  ...STAIR_CORES.map((c) => [c.n0, c.y0, c.x1, c.y1]),
+  [15.951, 27.729, 20.261, LIFT_FRONT_Y0],
+];
+/** Horizontal plate over a plan ring with rectangular holes, y0..y1 (world up). */
+function holedPlate(ring: number[][], holes: number[][], y0: number, y1: number) {
+  const shape = new THREE.Shape(ring.map((p) => new THREE.Vector2(p[0], -p[1])));
+  for (const [x0, a0, x1, a1] of holes) {
+    const h = new THREE.Path();
+    h.moveTo(x0, -a0);
+    h.lineTo(x0, -a1);
+    h.lineTo(x1, -a1);
+    h.lineTo(x1, -a0);
+    h.closePath();
+    shape.holes.push(h);
+  }
+  const g = new THREE.ExtrudeGeometry(shape, { depth: y1 - y0, bevelEnabled: false });
+  g.translate(0, 0, y0);
+  g.rotateX(-Math.PI / 2);
+  return g;
+}
+
 /**
  * Planar reflection of the polished porcelain: a Reflector over the N1 slab, alpha-blended with a
  * Fresnel term so the floor mirrors lights and shopfronts at grazing angles and stays matte
@@ -3087,6 +3147,15 @@ function buildTerrain(put: Put) {
 function makeFloorReflector(): Reflector {
   const ring = SLAB_RING;
   const shape = new THREE.Shape(ring.map(([x, y]) => new THREE.Vector2(x, y)));
+  for (const [x0, a0, x1, a1] of N1_FLOOR_HOLES) {
+    const h = new THREE.Path();
+    h.moveTo(x0, a0);
+    h.lineTo(x1, a0);
+    h.lineTo(x1, a1);
+    h.lineTo(x0, a1);
+    h.closePath();
+    shape.holes.push(h);
+  }
   const g = new THREE.ShapeGeometry(shape);
   const r = new Reflector(g, {
     color: 0xffffff,

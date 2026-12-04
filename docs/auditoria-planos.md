@@ -416,3 +416,24 @@ arriba), `parq-S*-calle.png` / `parq-S*-rampa.png` / `parq-S*-interior.png` (rec
 por cada puerta), `parq-S*-planta.png` (vista superior ortogonal, 40 px/m),
 `parq-S*-lado-a-lado.png` y `parq-S*-overlay.png` (lámina contra modelo). Se generan con
 `scripts/shots-sotanos.mjs` y `scripts/overlay-sotanos.py`.
+
+## 15. Escaleras, ascensores y entradas vehiculares (pt43u / t44u, 3-dic-2026)
+
+**Escaleras.** Dos núcleos en U, ambos de la plazoleta (N1) hasta S3, a pie y sin cortes (`src/vertical.ts`, comprobado en `npm run verify` con el mismo caminante del visor):
+
+| Núcleo | Plano (x, y) | Uso | Puertas |
+|---|---|---|---|
+| Escalera común (junto a los ascensores) | 11,651–15,801 × 27,729–30,129 | normal: letrero «ESCALERA · Sótanos S1 · S2 · S3», pasamanos de acero | `fire-1` en N1 y `S1/S2/S3-fire-1` |
+| Escalera de emergencia (entrada de los baños) | 21,156–25,256 × 21,459–23,859 | evacuación: letreros de salida verdes, pasamanos rojos, narices amarillas | `fire-2` en N1 y `S1/S2/S3-fire-2` |
+
+- 16 contrahuellas de 3,00/16 = 0,1875 m por piso, huellas de 0,30 m (narices del DWG), dos tramos de 7 huellas, descanso intermedio a +1,50 m y rellano de piso a cada nivel. Losa de N1 perforada sobre el pozo (`holedPlate`).
+- El tramo N1 → N2 queda cerrado con una cadena (pisos 2–7 fuera de alcance).
+- Puertas de acero cortafuego en el vano del DWG (*U833), cerradas por defecto, **E** abre/cierra.
+- **Muros que faltan en el DWG de sótanos.** Los muros sur y norte de la escalera común (11,549–15,951 × 27,577–27,731 y 11,553–15,802 × 30,130–30,279) están rayados en AR_01/AR_02 y en el DWG de N1, pero no en las capas de S1–S3; sin ellos la escalera quedaba abierta al parqueadero. Se agregan a todos los sótanos (`CORE_STAIR_WALLS`).
+- La escalera de S2 que se veía como una línea era el tramo dibujado sin espesor: ahora todos los tramos son losas colgadas de 0,25 m con huellas.
+
+**Ascensores A y B** (x ≈ 17,21 y 19,29). Paradas 1 (plazoleta), S1, S2, S3; botones 2–7 visibles y deshabilitados. Llamada desde el rellano, puertas de cabina y de piso animadas (1,6 s, se sostienen si alguien está en el vano), espera 5 s, movimiento trapezoidal 1,5 m/s y 0,9 m/s², indicador de piso en cabina y en cada rellano, campanilla. Dentro de la cabina: clic en la botonera o teclas 1–4 (1, S1, S2, S3); el jugador viaja con la cabina y no cae al foso, ni con puertas cerradas.
+
+**Entradas vehiculares (t44u).** La franja beige entre andén y rampa de S1 era el muro de fachada de S2 (y el de S3 bajo S2) que sobresalía por encima de la rampa superior, con su remate oscuro: se recorta bajo la losa de la rampa. Sardinel de concreto a ras entre adoquín y asfalto. Las tres entradas: vado en material de andén y luego rampa de concreto, sin escalón ni banda (`parq-S1/S2/S3-calle.png`).
+
+Preguntas para Andrea: altura de contrahuella no acotada (se asume 0,1875); vano de 0,45 m en el muro norte de la escalera de emergencia y holgura de 0,30 m entre el descanso (x 25,256) y el muro exterior (25,559); ¿la escalera común también es ruta de evacuación (mismo bloque de puerta)?; velocidad y acabados de cabina; ¿escaleras/ascensores a pisos 2–7 en esta fase?

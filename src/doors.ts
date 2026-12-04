@@ -124,7 +124,7 @@ function build(): DoorDef[] {
     const kind: DoorKind = d0.bbox[1] > 40 ? "rear" : isStair(d0) ? "fire" : isTech(d0) ? "tech" : "bath";
     const n = kind === "fire" ? ++fire : kind === "bath" ? ++bath : 0;
     const id = kind === "fire" || kind === "bath" ? `${kind}-${n}` : kind;
-    const label = { rear: "Acceso posterior", fire: "Salida de emergencia", tech: "Cuarto técnico", bath: "Baño", park: "", shop: "" }[kind];
+    const label = kind === "fire" && n === 1 ? "Escalera común · sótanos S1–S3" : kind === "fire" ? "Escalera de emergencia · sótanos S1–S3" : { rear: "Acceso posterior", fire: "", tech: "Cuarto técnico", bath: "Baño", park: "", shop: "" }[kind];
     const leaves = g.map((b, i) => {
       const len = Math.max(b.leafOpen[2] - b.leafOpen[0], b.leafOpen[3] - b.leafOpen[1]);
       return blockLeaf(b, g.length > 1 ? `${id}-${"ab"[i]}` : id, len > 1.0 ? 2.3 : 2.1);

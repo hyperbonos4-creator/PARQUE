@@ -9,9 +9,10 @@
  * createScene can route the meshes into one group per level (cutaway views, visibility).
  */
 import * as THREE from "three";
-import { CORE, D, FLOOR_TO_FLOOR, LEVELS, PARKING_DOORS, SLAB_T, type Level, type Rect4 } from "./parking.ts";
+import { CORE, D, LEVELS, PARKING_DOORS, SLAB_T, type Level, type Rect4 } from "./parking.ts";
 import { REAR_STREET_PTS, streetZ } from "./rear.ts";
 import type { DoorLeaf } from "./doors.ts";
+import { RISER, STAIR_CORES, type StairCore } from "./vertical.ts";
 
 type Put = (n: string, g: THREE.BufferGeometry) => void;
 type Box = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number) => THREE.BufferGeometry;
@@ -22,6 +23,36 @@ export interface ParkingHelpers {
   techLeaf: (put: Put, leaf: DoorLeaf) => void;
   exitSign: (x: number, y: number, z: number, nx: number, ny: number, w?: number, h?: number) => THREE.Object3D;
   techSign: (x: number, y: number, z: number, nx: number, ny: number, w?: number, h?: number) => THREE.Object3D;
+  /** Plate with text lines: [text, size px, weight] on bg colour (emissive a little). */
+  textSign: (lines: Array<[string, number, number?]>, bg: string, fg: string, x: number, y: number, z: number, nx: number, ny: number, w: number, h: number) => THREE.Object3D;
+}
+
+/**
+ * Handrails of one storey of a U stair (base floor z): wall rails on the outer walls of both
+ * flights, rails on both faces of the divider and along the far landing, 0.90 m over the
+ * nosings, on brackets.
+ */
+export function stairRails(put: Put, box: Box, c: StairCore, z: number, mat: string) {
+  const R = RISER;
+  const H = 0.9;
+  const rail = (xa: number, za: number, xb: number, zb: number, y: number) => {
+    const g = new THREE.BoxGeometry(1, 0.04, 0.04);
+    g.scale(Math.hypot(xb - xa, zb - za), 1, 1);
+    g.rotateZ(Math.atan2(zb - za, xb - xa));
+    g.translate((xa + xb) / 2, (za + zb) / 2 + H, y);
+    put(mat, g);
+    for (const t of [0.12, 0.5, 0.88]) {
+      const bx = xa + (xb - xa) * t;
+      const bz = za + (zb - za) * t + H;
+      const wy = Math.abs(y - c.y0) < 0.1 ? c.y0 : Math.abs(y - c.y1) < 0.1 ? c.y1 : y > c.yd ? c.yd + 0.05 : c.yd - 0.05;
+      put("steelBrush", box(bx - 0.01, bz - 0.06, Math.min(y, wy), bx + 0.01, bz - 0.02, Math.max(y, wy)));
+    }
+  };
+  rail(c.n0, z + R * 0.5, c.n7, z + 7.5 * R, c.y0 + 0.06);
+  rail(c.n0, z + R * 0.5, c.n7, z + 7.5 * R, c.yd - 0.1);
+  rail(c.n7, z + 8.5 * R, c.n0, z + 15.5 * R, c.y1 - 0.06);
+  rail(c.n7, z + 8.5 * R, c.n0, z + 15.5 * R, c.yd + 0.1);
+  put(mat, box(c.x1 - 0.08, z + 8 * R + H - 0.02, c.y0 + 0.06, c.x1 - 0.04, z + 8 * R + H + 0.02, c.y1 - 0.06));
 }
 
 /** Front entrance ramp area of N1 (front.ts ENTRY / RAMP): the S1 ceiling has a drop there. */
@@ -334,7 +365,8 @@ export function buildParking(put0: Put, H: ParkingHelpers, front: FrontRampCut, 
     let ring = l.outline.map((p) => [...p]);
     ring = notch(ring, D, r.x0, r.x1, r.y0);
     if (l.id === "S2") ring = notch(ring, D, 1.46, 5.026, 40.839);
-    const holes: Rect4[] = [CORE.stair, CORE.lifts, CORE.east];
+    // S3 is the bottom of both stairs: its floor runs under them (only the lift pits are open)
+    const holes: Rect4[] = l.id === "S3" ? [CORE.lifts] : [CORE.stair, CORE.lifts, CORE.east];
     put("floor:parkFloor", slab(ring, holes, z - 0.02, z));
     put("slab:parkSlab", slab(ring, holes, z - SLAB_T, z - 0.02));
 
@@ -343,7 +375,7 @@ export function buildParking(put0: Put, H: ParkingHelpers, front: FrontRampCut, 
     // through that level's ramp / apron (a beige ledge with a dark cap between the sidewalk and
     // the ramp, t44). There its top follows the street minus the ramp slab.
     const above = LEVELS.filter((o) => o.z > z).map((o) => o.ramp);
-    for (const w of l.walls) {
+    for (const w of [...l.walls, ...l.sheetWalls]) {
       const [wx0, wy0, wx1, wy1] = [Math.min(...w.map((p) => p[0])), Math.min(...w.map((p) => p[1])), Math.max(...w.map((p) => p[0])), Math.max(...w.map((p) => p[1]))];
       const cutBy = above.filter((o) => wy1 > D - 0.01 && w.length === 4 && o.x0 < wx1 && o.x1 > wx0);
       if (cutBy.length) {
@@ -442,40 +474,52 @@ export function buildParking(put0: Put, H: ParkingHelpers, front: FrontRampCut, 
     for (const xg of [r.gx0, r.gx1 - 0.09]) put("door:parkHousing", box(xg, z, rd[1], xg + 0.09, top - 0.42, rd[3]));
     put("door:hazard", box(r.gx0, top - 0.42 - 0.12, rd[1] - 0.43, r.gx1, top - 0.42, rd[1] - 0.41));
 
-    // ---------------------------------------------------------------- stairs (dog-leg, 16 x 0.1875)
-    const R = FLOOR_TO_FLOOR / 16;
-    const flights: Array<{ x0: number; x1: number; yA: [number, number]; yB: [number, number]; land: Rect4; upper: Rect4 }> = [
-      { x0: 12.701, x1: 14.801, yA: [27.729, 28.929], yB: [28.929, 30.129], land: [14.801, 27.729, 15.801, 30.129], upper: [11.651, 28.929, 12.701, 30.129] },
-      { x0: 22.156, x1: 24.256, yA: [21.459, 22.659], yB: [22.659, 23.859], land: [24.256, 21.459, 25.256, 23.859], upper: [21.156, 22.659, 22.156, 23.859] },
-    ];
-    for (const f of flights) {
-      const T = (f.x1 - f.x0) / 7;
+    // ---------------------------------------------------------------- stairs (U, 16 x 0.1875)
+    // The storey z..z+3 of both U stairs (src/vertical.ts STAIR_CORES); the flights hang
+    // (0.25 m slab) over the flight of the storey below. Escalera común (core): concrete and
+    // brushed-steel rails; escalera de emergencia (east): red rails, yellow nosings, exit signs.
+    const R = RISER;
+    for (const c of STAIR_CORES) {
+      const T = (c.n7 - c.n0) / 7;
+      const em = c.kind === "emergency";
+      const yA: [number, number] = [c.y0, c.yd - 0.05];
+      const yB: [number, number] = [c.yd + 0.05, c.y1];
       for (let i = 1; i <= 7; i++) {
-        const xa = f.x0 + (i - 1) * T;
-        put("stair:parkSlab", box(xa, z + (i - 1) * R - 0.25, f.yA[0], xa + T, z + i * R, f.yA[1]));
+        const xa = c.n0 + (i - 1) * T;
+        put("stair:parkSlab", box(xa, z + i * R - 0.25, yA[0], xa + T, z + i * R, yA[1]));
+        if (em) put("stair:parkYellowPaint", box(xa, z + i * R, yA[0] + 0.05, xa + 0.05, z + i * R + 0.003, yA[1] - 0.05));
       }
-      put("stair:parkSlab", box(f.land[0], z + 8 * R - 0.25, f.land[1], f.land[2], z + 8 * R, f.land[3]));
+      put("stair:parkSlab", box(c.n7, z + 8 * R - 0.25, c.y0, c.x1, z + 8 * R, c.y1));
       for (let j = 9; j <= 15; j++) {
-        const xb = f.x1 - (j - 8) * T;
-        put("stair:parkSlab", box(xb, z + j * R - 0.3, f.yB[0], xb + T, z + j * R, f.yB[1]));
+        const xb = c.n7 - (j - 8) * T;
+        put("stair:parkSlab", box(xb, z + j * R - 0.25, yB[0], xb + T, z + j * R, yB[1]));
+        if (em) put("stair:parkYellowPaint", box(xb + T - 0.05, z + j * R, yB[0] + 0.05, xb + T, z + j * R + 0.003, yB[1] - 0.05));
       }
-      // lower landing at the floor of the level (inside the slab hole of the core)
-      const low: Rect4 = f.x0 < 20 ? [11.651, 27.729, 12.701, 28.929] : [21.156, 21.459, 22.156, 22.659];
-      put("stair:parkFloor", box(low[0], z - SLAB_T, low[1], low[2], z, low[3]));
-      // landing of the upper floor (S1: the N1 plate covers it)
-      if (l.id !== "S1") put("stair:parkFloor", box(f.upper[0], z + 16 * R - SLAB_T, f.upper[1], f.upper[2], z + 16 * R, f.upper[3]));
-      // middle wall between the flights + steel handrail on it
-      const ym = f.yA[1];
-      put("stair:parkWall", box(f.x0, z, ym - 0.05, f.x1, z + 16 * R - 0.25, ym + 0.05));
-      put("stair:metal", box(f.x0, z + 16 * R - 0.25, ym - 0.02, f.x1, z + 16 * R - 0.2, ym + 0.02));
+      // floor landing on the door side (S1/S2: inside the slab hole; S3 has a full floor)
+      if (l.id !== "S3") put("stair:parkFloor", box(c.x0, z - SLAB_T, c.y0, c.n0, z, c.yd - 0.05));
+      // landing of the floor above (band B) — S1: the N1 plate
+      if (l.id !== "S1") put("stair:parkFloor", box(c.x0, z + 16 * R - SLAB_T, c.yd - 0.05, c.n0, z + 16 * R, c.y1));
+      // divider wall between the flights, continuous through the slabs
+      put("stair:parkWall", box(c.n0, l.id === "S3" ? z : z - 0.25, c.yd - 0.05, c.n7, z + 16 * R - 0.25, c.yd + 0.05));
+      // S3: the space under the first flight back is closed
+      if (l.id === "S3") put("stair:parkWall", box(c.x0, z, c.yd - 0.05, c.n0, z + 2.75, c.yd + 0.05));
+      stairRails(put, box, c, z, em ? "railRed" : "steelBrush");
+      // bulkhead lights: floor landing and mid landing
+      put("stair:parkLed", box(c.x0 + 0.02, z + 2.35, c.y0 + 0.35, c.x0 + 0.06, z + 2.45, c.y0 + 0.75));
+      put("stair:parkLed", box(c.x1 - 0.06, z + 1.5 + 2.2, (c.y0 + c.y1) / 2 - 0.2, c.x1 - 0.02, z + 1.5 + 2.3, (c.y0 + c.y1) / 2 + 0.2));
+      // level plate on the wall of the floor landing (band B side wall, facing the door)
+      const name = l.id;
+      const lines: Array<[string, number, number?]> = em
+        ? [[name, 150, 800], ["SALIDA ↑ NIVEL 1", 46, 700], ["Escalera de emergencia", 34, 500]]
+        : [[name, 150, 800], ["↑ Nivel 1 · Plazoleta", 44, 700], [l.id === "S3" ? "Escalera común" : "↓ " + (l.id === "S1" ? "S2 · S3" : "S3"), 38, 500]];
+      pending.push([l.id, H.textSign(lines, em ? "#00843d" : "#2b3440", "#ffffff", c.x0 + 0.03, z + 1.65, (c.y0 + c.yd) / 2 + 0.05, 1, 0, 0.5, 0.5)]);
     }
 
     // ---------------------------------------------------------------- lift landing doors (north face)
     for (const lf of l.lifts) {
       const cx = (lf[0] + lf[2]) / 2;
       const y1 = 30.279;
-      put("lifts:stainlessP", box(cx - 0.48, z + 0.03, y1 - 0.06, cx - 0.005, z + 2.1, y1 - 0.02));
-      put("lifts:stainlessP", box(cx + 0.005, z + 0.03, y1 - 0.06, cx + 0.48, z + 2.1, y1 - 0.02));
+      // landing door leaves: animated with the car (main.ts)
       put("lifts:metal", box(cx - 0.56, z, y1 - 0.01, cx - 0.48, z + 2.2, y1 + 0.03));
       put("lifts:metal", box(cx + 0.48, z, y1 - 0.01, cx + 0.56, z + 2.2, y1 + 0.03));
       put("lifts:metal", box(cx - 0.56, z + 2.1, y1 - 0.01, cx + 0.56, z + 2.2, y1 + 0.03));
@@ -515,7 +559,9 @@ export function buildParking(put0: Put, H: ParkingHelpers, front: FrontRampCut, 
       put("doors:steelFire", box(x0, z + 2.1, y0, x1, z + 2.16, y1));
       put("doors:parkWall", box(x0 + 0.01, z + 2.16, y0 - 0.05, x1 - 0.01, top, y1 + 0.05));
       const cy = (y0 + y1) / 2;
-      if (d.kind === "fire") pending.push([l.id, H.exitSign(x0 - 0.03, z + 2.4, cy, -1, 0, 0.46, 0.2)]);
+      const common = d.kind === "fire" && d.id.endsWith("-fire-1"); // escalera común (core)
+      if (common) pending.push([l.id, H.textSign([["ESCALERA", 84, 800], ["Nivel 1 · Plazoleta ↑", 40, 600]], "#2b3440", "#ffffff", x0 - 0.03, z + 2.4, cy, -1, 0, 0.5, 0.2)]);
+      else if (d.kind === "fire") pending.push([l.id, H.exitSign(x0 - 0.03, z + 2.4, cy, -1, 0, 0.46, 0.2)]);
       else pending.push([l.id, H.techSign(x0 - 0.016, z + 2.4, cy, -1, 0, 0.54, 0.2)]);
     }
 

@@ -81,6 +81,11 @@ export interface Level {
   slabHoles: Rect4[];
   /** Stair flights and the upper landing (not walkable from this level). */
   stairBlocks: Rect4[];
+  /**
+   * Walls of the sheets missing from the basement DWG layers: south and north walls of the core
+   * stair (hatched on AR_01 / AR_02 for S1–S3, same as the N1 DWG walls of the core).
+   */
+  sheetWalls: number[][][];
   /** Shut containers of the S1 container room (0.58 x 1.08 A-MUROS rectangles, not walls). */
   containers: Rect4[];
   spawn: { x: number; y: number; yaw: number };
@@ -96,6 +101,11 @@ export const CORE = {
   lifts: [15.951, 27.729, 20.261, 30.279] as Rect4,
   east: [21.156, 21.459, 25.256, 23.859] as Rect4,
 };
+/** Core-stair walls of AR_01 / AR_02 (sheet hatch, registration ≤ 1 cm) at the N1 DWG coordinates. */
+export const CORE_STAIR_WALLS: Rect4[] = [
+  [11.549, 27.577, 15.951, 27.731],
+  [11.553, 30.13, 15.802, 30.279],
+];
 /** S2 "vacio" over the S3 ramp (between MUROS 1.31–1.46 / 5.026–5.176 and A-MUROS y 40.689–40.839). */
 export const VACIO_S2: Rect4 = [1.46, 40.839, 5.026, D];
 
@@ -179,6 +189,7 @@ function build(): Level[] {
       lifts: raw.lifts as Rect4[],
       slabHoles: holes,
       stairBlocks,
+      sheetWalls: CORE_STAIR_WALLS.map((r) => [[r[0], r[1]], [r[2], r[1]], [r[2], r[3]], [r[0], r[3]]]),
       containers,
       // inside, just past the rolling door, looking into the level (toward -y)
       spawn: { x: mx, y: ramp.y0 - 1.6, yaw: Math.PI },
@@ -228,12 +239,12 @@ const ringOf = (r: Rect4) => [
 
 /**
  * Collision barriers of a level: its DWG walls, the 40 columns, the outline (open at the
- * ramp opening), the containers and the stair flights (the walk stays on its level).
+ * ramp opening) and the containers (stairs and lifts: src/vertical.ts).
  */
 export function levelBarriers(l: Level): number[][][] {
-  // lift landing doors (closed) on the open north face of the shafts, y 30.129–30.279
-  const liftFront: Rect4 = [CORE.lifts[0], 30.129, CORE.lifts[2], 30.279];
-  const out: number[][][] = [...l.walls, ...l.containers.map(ringOf), ...l.stairBlocks.map(ringOf), ringOf(liftFront), ...lowHeadroom(l).map(ringOf)];
+  // The stair wells, the lift fronts (landing doors) and the cars are handled by the walker of
+  // src/vertical.ts (stairs between the levels, lifts that move): not barriers of the level.
+  const out: number[][][] = [...l.walls, ...l.sheetWalls, ...l.containers.map(ringOf), ...lowHeadroom(l).map(ringOf)];
   // outline as open segments, cut at the opening on the rear face
   const o = l.outline;
   for (let i = 0; i < o.length; i++) {
@@ -360,7 +371,7 @@ function parkingDoors(): DoorDef[] {
     for (const q of stair) {
       const id = `${l.id}-fire-${++fire}`;
       q.leaf.id = id;
-      out.push({ id, kind: "fire", label: `Escalera · salida de emergencia (${l.id})`, leaves: [q.leaf], center: [(q.leaf.rect.x0 + q.leaf.rect.x1) / 2, (q.leaf.rect.y0 + q.leaf.rect.y1) / 2] });
+      out.push({ id, kind: "fire", label: fire === 1 ? `Escalera común · Nivel 1 / sótanos (${l.id})` : `Escalera de emergencia · salida (${l.id})`, leaves: [q.leaf], center: [(q.leaf.rect.x0 + q.leaf.rect.x1) / 2, (q.leaf.rect.y0 + q.leaf.rect.y1) / 2] });
     }
     const dbl = leaves.filter((q) => q.block === "*U832" || q.block === "*U831").sort((a, b) => a.leaf.pivot[1] - b.leaf.pivot[1]);
     if (dbl.length === 2) {
