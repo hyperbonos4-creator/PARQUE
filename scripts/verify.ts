@@ -2156,6 +2156,101 @@ console.log(`SKP pilares fachada parque (DWG → SKP): ${skpPierDeltas.join("; "
       console.log(`cerramiento escalera de emergencia P2–P7: ${rays} visuales desde el corredor, solo por la puerta`);
     }
 
+    // Luisa 4-dic-2026 (pass 4): same sightline sweep for both stair cores at N1 and S1–S3
+    // (behind their fire doors), from every walkable point around the core.
+    {
+      const allDoors = [...DOORS, ...PARKING_DOORS] as Array<{ id: string; leaves: Array<{ rect: { x0: number; x1: number; y0: number; y1: number } }> }>;
+      const n1Jambs = ((audit as unknown as { doors?: Array<{ jambs?: number[][] }> }).doors ?? []).flatMap((d) => d.jambs ?? []).map((j) => [[j[0], j[1]], [j[2], j[1]], [j[2], j[3]], [j[0], j[3]]]);
+      const levelSolids: Array<[string, number[][][]]> = [["N1", [...barrierRings(geom as CollisionGeom), ...n1Jambs]]];
+      for (const l of LEVELS) levelSolids.push([l.id, [...levelBarriers(l), ...l.columns.map((c) => [[c[0], c[1]], [c[2], c[1]], [c[2], c[3]], [c[0], c[3]]])]]);
+      let rays = 0;
+      const leakLog: string[] = [];
+      for (const c of STAIR_CORES) {
+        for (const [lv, solids] of levelSolids) {
+          const did = (c.doorId as Record<string, string>)[lv];
+          const d = allDoors.find((q) => q.id === did);
+          if (!d) { checks++; fail(`cerramiento ${c.name} ${lv}: sin puerta ${did}`); continue; }
+          const rx0 = Math.min(...d.leaves.map((l) => l.rect.x0)) - 0.25;
+          const rx1 = Math.max(...d.leaves.map((l) => l.rect.x1)) + 0.25;
+          const ry0 = Math.min(...d.leaves.map((l) => l.rect.y0)) - 0.01;
+          const ry1 = Math.max(...d.leaves.map((l) => l.rect.y1)) + 0.01;
+          const inSolid = (x: number, y: number) => solids.some((r) => pointInRing(x, y, r));
+          const targets: Array<[number, number]> = [];
+          for (let x = c.x0 + 0.3; x < c.x1 - 0.2; x += 0.6) for (let y = c.y0 + 0.2; y < c.y1 - 0.1; y += 0.5) if (!inSolid(x, y)) targets.push([x, y]);
+          let bad = 0;
+          for (let x = c.x0 - 2.5; x < c.x1 + 2.5; x += 0.45)
+            for (let y = c.y0 - 2.5; y < c.y1 + 2.5; y += 0.45) {
+              if (x > c.x0 - 0.25 && x < c.x1 + 0.25 && y > c.y0 - 0.25 && y < c.y1 + 0.25) continue;
+              if (inSolid(x, y)) continue;
+              for (const [tx, ty] of targets) {
+                rays++;
+                const n = Math.ceil(Math.hypot(tx - x, ty - y) / 0.03);
+                let blocked = false;
+                let viaDoor = false;
+                for (let i = 1; i < n; i++) {
+                  const px = x + ((tx - x) * i) / n;
+                  const py = y + ((ty - y) * i) / n;
+                  if (px >= rx0 && px <= rx1 && py >= ry0 && py <= ry1) viaDoor = true;
+                  if (inSolid(px, py)) { blocked = true; break; }
+                }
+                checks++;
+                if (!blocked && !viaDoor) {
+                  if (process.env.LEAK_DUMP) leakLog.push(`LEAK ${c.id} ${lv} from ${x.toFixed(2)},${y.toFixed(2)} to ${tx.toFixed(2)},${ty.toFixed(2)}`);
+                  if (bad++ < 3) fail(`cerramiento ${c.name} ${lv}: se ve la escalera desde (${x.toFixed(2)}, ${y.toFixed(2)}) sin pasar por la puerta ${did}`);
+                }
+              }
+            }
+        }
+      }
+      for (const s of leakLog) console.log(s);
+      console.log(`cerramiento escaleras común y de emergencia N1, S1–S3: ${rays} visuales, solo por la puerta`);
+    }
+
+    // Luisa 4-dic-2026 (pass 4): both U stairs match their DWG blocks (E_piso1a2 / E_tipica):
+    // 8 nosing lines 0.30 apart, eye on the dividing line, mid landing to the far wall, 8 + 8 risers
+    // per storey (A up along the low-y lane, B back along the high-y lane), on every storey.
+    {
+      const sot = JSON.parse(readFileSync(join(root, "src/data/sotanos.geometry.json"), "utf8")) as { levels: Array<{ stairs: Array<{ block: string; bbox: number[]; lines: number[][]; numbers: Array<{ n: number; at: number[] }> }> }> };
+      const lines: string[] = [];
+      for (const c of STAIR_CORES) {
+        const blk = sot.levels[0].stairs.find((s) => s.bbox[0] < c.x0 + 0.2 && s.bbox[2] > c.x1 - 0.2 && s.bbox[1] < c.y0 + 0.2 && s.bbox[3] > c.y1 - 0.2);
+        checks++;
+        if (!blk) { fail(`escalera ${c.name}: sin bloque DWG`); continue; }
+        const nos = blk.lines.filter((l) => Math.abs(l[0] - l[2]) < 1e-3 && Math.abs(Math.abs(l[3] - l[1]) - (c.y1 - c.y0)) < 0.02 && l[0] < c.x1 - 0.1).map((l) => l[0]).sort((a, b) => a - b);
+        const eye = blk.lines.find((l) => Math.abs(l[1] - l[3]) < 1e-3 && Math.abs(l[0] - nos[0]) < 0.02);
+        const lowA = blk.numbers.filter((q) => q.n <= 8).every((q) => q.at[1] < c.yd);
+        const upA = blk.numbers.filter((q) => q.n <= 8).sort((a, b) => a.n - b.n).every((q, i, arr) => i === 0 || q.at[0] > arr[i - 1].at[0]);
+        checks++;
+        if (nos.length !== 8 || Math.abs(nos[0] - c.n0) > 0.01 || Math.abs(nos[7] - c.n7) > 0.01) fail(`escalera ${c.name}: narices del modelo ${c.n0.toFixed(3)}–${c.n7.toFixed(3)} ≠ DWG ${nos[0]?.toFixed(3)}–${nos[7]?.toFixed(3)} (${nos.length} líneas)`);
+        checks++;
+        if (!eye || Math.abs(eye[1] - c.yd) > 0.01) fail(`escalera ${c.name}: ojo del modelo y ${c.yd} ≠ DWG`);
+        checks++;
+        if (!lowA || !upA) fail(`escalera ${c.name}: sentido de subida distinto del DWG`);
+        for (const { base: z, h } of [{ base: FLOOR_Z.S3, h: FLOOR_Z.S2 - FLOOR_Z.S3 }, { base: FLOOR_Z.P3, h: FLOOR_Z.P4 - FLOOR_Z.P3 }]) {
+          const r = h / 16;
+          const prof = (y: number) => {
+            const steps: number[] = [];
+            let prev = NaN;
+            for (let x = c.n0 - 0.2; x < c.x1 - 0.01; x += 0.005) {
+              const s = stairSurfaces(c, x, y).filter((q) => q > z - 0.01 && q < z + h - 0.01);
+              const cur = s.length ? Math.max(...s) : NaN;
+              if (Number.isFinite(prev) && Number.isFinite(cur) && Math.abs(cur - prev) > r / 2) steps.push(x);
+              prev = cur;
+            }
+            return steps;
+          };
+          const a = prof((c.y0 + c.yd) / 2);
+          const b = prof((c.yd + c.y1) / 2);
+          const land = stairSurfaces(c, (c.n7 + c.x1) / 2, (c.y0 + c.y1) / 2).some((q) => Math.abs(q - (z + 8 * r)) < 0.005);
+          checks++;
+          const near = (xs: number[]) => xs.length >= 7 && xs.slice(-7).every((x, i) => Math.abs(x - nos[i + 1]) < 0.012);
+          if (!near(a) || !near(b) || !land) fail(`escalera ${c.name} N+${z.toFixed(2)}: tramos/descanso del modelo no siguen el DWG (A ${a.length}, B ${b.length}, descanso ${land})`);
+        }
+        lines.push(`${c.name}: ${blk.block}, 8 narices ${nos[0].toFixed(3)}–${nos[7].toFixed(3)} (huella ${((nos[7] - nos[0]) / 7).toFixed(3)}), ojo y ${c.yd}, descanso ${(c.x1 - c.n7).toFixed(2)} m, 8 + 8 contrahuellas`);
+      }
+      for (const s of lines) console.log(`escaleras vs DWG: ${s}`);
+    }
+
     // Luisa 4-dic-2026: U-stair railings rebuilt from the plan — no rail crosses another, every
     // rail end rests on a newel, a wall bracket/return or the next rail, nothing isolated.
     {
@@ -2394,7 +2489,7 @@ function fmtTower(z: number) {
             if (pointInRing(mx + nx * 0.02, my + ny * 0.02, r)) continue;
             if (solids.some((o) => o.ring !== r && (o.wall || L < 0.2) && (pointInRing(mx + nx * 0.02, my + ny * 0.02, o.ring) || (L < 0.2 && pointInRing(mx + nx * 0.045, my + ny * 0.045, o.ring))))) continue;
             if (sol.win && Math.abs(sol.win.axis === "x" ? ny : nx) > 0.5 && !sol.win.ins.includes(Math.sign(sol.win.axis === "x" ? ny : nx))) continue;
-            if (!room(mx + nx * 0.25, my + ny * 0.25) || (!sol.wall && (!room(mx + nx * 0.6, my + ny * 0.6) || !aptIndoor(id, mx + nx * 0.5, my + ny * 0.5)))) continue;
+            if (![0.1, 0.25, 0.5].some((o) => room(mx + nx * o, my + ny * o)) || (!sol.wall && (!room(mx + nx * 0.6, my + ny * 0.6) || !aptIndoor(id, mx + nx * 0.5, my + ny * 0.5)))) continue;
             if (sol.wall && aptInGap(mx, my, aptDoorsHere, 0.03)) continue;
             for (const [h0, h1] of sol.bands)
               for (const f of [0.15, 0.5, 0.85]) {

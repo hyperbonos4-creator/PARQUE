@@ -116,18 +116,20 @@ function aptPaintWalls(add: (b: PaintBox) => void, id: TowerId, z: number) {
           if (walls.some((o) => o.ring !== r && pointInRingT(mx + s * px * 0.02, my + s * py * 0.02, o.ring))) continue;
           const reach = Math.min(0.1, Math.max(0.03, L / 2));
           const along = [0, -(s1 - s0) / 2 + 0.01, (s1 - s0) / 2 - 0.01];
-          if (!along.some((d) => [0.1, 0.25, 0.3, reach].some((o) => isAptPainted(id, mx + ux * d + s * px * o, my + uy * d + s * py * o)))) continue;
+          if (!along.some((d) => [0.1, 0.25, 0.3, 0.5, reach].some((o) => isAptPainted(id, mx + ux * d + s * px * o, my + uy * d + s * py * o)))) continue;
           const ax = Math.abs(ux) > 0.9 ? "x" : Math.abs(uy) > 0.9 ? "y" : undefined;
           const win = sol.wall && ax ? (windowAt(id, mx, my, ax) ?? windowAt(id, a[0] + ux * (s0 + 0.02), a[1] + uy * (s0 + 0.02), ax) ?? windowAt(id, a[0] + ux * (s1 - 0.02), a[1] + uy * (s1 - 0.02), ax)) : null;
+          // a window drawn inside a solid wall ring (no hole) does not cut that wall's faces
+          const winCuts = win && !pointInRingT((win.x0 + win.x1) / 2, (win.y0 + win.y1) / 2, r) ? win : null;
           const pieces: Array<[number, number, Array<[number, number]>]> = [];
-          if (!win) pieces.push([s0, s1, sol.bands]);
+          if (!winCuts) pieces.push([s0, s1, sol.bands]);
           else {
             const proj = (x: number, y: number) => (x - a[0]) * ux + (y - a[1]) * uy;
-            const cs = [proj(win.x0, win.y0), proj(win.x1, win.y1), proj(win.x0, win.y1), proj(win.x1, win.y0)];
+            const cs = [proj(winCuts.x0, winCuts.y0), proj(winCuts.x1, winCuts.y1), proj(winCuts.x0, winCuts.y1), proj(winCuts.x1, winCuts.y0)];
             const w0 = Math.max(s0, Math.min(...cs));
             const w1 = Math.min(s1, Math.max(...cs));
             if (w0 > s0 + 0.01) pieces.push([s0, w0, [[0, H]]]);
-            if (w1 > w0) pieces.push([w0, w1, [[0, glazingSill(win)], [WINDOW_HEAD, H]]]);
+            if (w1 > w0) pieces.push([w0, w1, [[0, glazingSill(winCuts)], [WINDOW_HEAD, H]]]);
             if (s1 > w1 + 0.01) pieces.push([Math.max(w1, s0), s1, [[0, H]]]);
           }
           (runs[s] ??= []).push(...pieces);
