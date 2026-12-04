@@ -384,7 +384,8 @@ export type FurnitureKind =
   | "armchair"
   | "counter"
   | "vanity"
-  | "closet";
+  | "closet"
+  | "table";
 export interface FurnitureItem {
   kind: FurnitureKind;
   x0: number;
@@ -414,8 +415,8 @@ const BLOCK_KIND: Record<string, FurnitureKind> = {
 const furnCache = new Map<TowerId, FurnitureItem[]>();
 /**
  * Furniture of a floor: the DWG blocks that have a kind, plus the H-251 hatches (counters):
- * a counter in a bedroom or study is a closet (2.10), in a bath a vanity, otherwise a kitchen /
- * laundry counter (0.90).
+ * a counter in a bedroom or study is a closet (2.10), in a bath a vanity, in a living/dining room
+ * a table, otherwise a kitchen / laundry counter (0.90).
  */
 export function furnitureOf(id: TowerId): FurnitureItem[] {
   const hit = furnCache.get(id);
@@ -432,14 +433,14 @@ export function furnitureOf(id: TowerId): FurnitureItem[] {
     const [x0, y0, x1, y1] = c;
     const room = roomAt(id, (x0 + x1) / 2, (y0 + y1) / 2);
     const n = (room ?? "").toLowerCase();
-    const kind: FurnitureKind = /hab|estudio/.test(n) ? "closet" : /baño/.test(n) ? "vanity" : "counter";
+    const kind: FurnitureKind = /hab|estudio/.test(n) ? "closet" : /baño/.test(n) ? "vanity" : /comedor|sala/.test(n) ? "table" : "counter";
     out.push({ kind, x0, y0, x1, y1, room });
   }
   furnCache.set(id, out);
   return out;
 }
 /** Furniture that stops the walker (not chairs, sinks or cooktops on a counter). */
-const BLOCKING: ReadonlySet<FurnitureKind> = new Set(["wc", "bed", "sofa", "fridge", "washer", "counter", "vanity", "closet", "showerScreen", "basin"]);
+const BLOCKING: ReadonlySet<FurnitureKind> = new Set(["wc", "bed", "sofa", "fridge", "washer", "counter", "vanity", "closet", "showerScreen", "basin", "table"]);
 
 /** Corridor in front of the lifts on every tower floor (arrival point of "Ir a… Piso n"). */
 export const TOWER_LOBBY = { x: 17.21, y: 31.15, yaw: Math.PI };

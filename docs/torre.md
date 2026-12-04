@@ -216,3 +216,11 @@ x 25.45–26.96, y 9.79–11.35), basta cambiar `exteriorGrilles` en `src/torre.
   tomado de Edificio Almendra). Los recintos tienen suelo de roble o cerámica, zócalos,
   mesones con salpicadero, sanitarios y luces de detalle (apagadas en calidad «baja»).
   No se mueven los muros del plano.
+
+- **Ajustes Luisa 6 (PAR-6.1)**: pintura interior blanco cálido (el revoque rosa
+  queda en fachada y zonas comunes), cielo neutro, luces más frías; cocinas con
+  alacenas, campana, grifo curvo y quemadores redondos; salas con sofá de
+  cojines, alfombra, mesa de centro y TV; alcobas con ropa de cama y mesas de
+  noche; baños con azulejo de gran formato, espejo y toallero. El detalle fino
+  se apaga en calidad «baja». El plano no se mueve.
+

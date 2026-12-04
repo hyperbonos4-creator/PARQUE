@@ -26,6 +26,7 @@ const FURNITURE_NAMES: Record<FurnitureKind, string> = {
   counter: "Mesón",
   vanity: "Mueble de lavamanos",
   closet: "Closet",
+  table: "Mesa",
 };
 
 type Room = (typeof geom.rooms)[number];

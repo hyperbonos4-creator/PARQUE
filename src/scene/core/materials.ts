@@ -33,14 +33,17 @@ const TILE: Record<string, number | [number, number]> = {
   vado: 2.4,
   wood: 1.2,
   woodFloor: [2.0, 0.22],
-  bathTile: 0.4,
+  bathTile: 1.2,
+  quartz: 1.2,
+  fabric: 0.7,
+  aptPaint: 2.4,
   oakDoor: 1.0,
   shutter: 2.2,
   grass: 5,
   ...PARK_TILE,
 };
 
-const SHADOWLESS = new Set(["ceramic", "mirror", "wash", "halo", "plaza", "borde", "grate", "glass", "foliage", "foliageFlower", "frond", "water", "leaf", "leaf2", "grass", "paver", "adoquin", "asphalt", "lineWhite", "andenTile", "glow", "sign", "ledGreen", "ledAmber", "sage", ...GARDEN_MATERIAL_NAMES, "stem", ...PARK_SHADOWLESS]);
+const SHADOWLESS = new Set(["ceramic", "mirror", "wash", "halo", "aptHalo", "aptGlow", "rug", "curtain", "plaza", "borde", "grate", "glass", "foliage", "foliageFlower", "frond", "water", "leaf", "leaf2", "grass", "paver", "adoquin", "asphalt", "lineWhite", "andenTile", "glow", "sign", "ledGreen", "ledAmber", "sage", ...GARDEN_MATERIAL_NAMES, "stem", ...PARK_SHADOWLESS]);
 
 function materials(tex: TexSet, P: PBRSet): Record<string, THREE.Material> {
   // FrontSide by default: every solid here is closed and wound outward.
@@ -182,9 +185,24 @@ function materials(tex: TexSet, P: PBRSet): Record<string, THREE.Material> {
     oakDoor: std("#fdf6ea", 0.42, { map: oakTex() }), // light oak veneer door leaf
     woodFloor: std("#ffffff", 0.48, { map: woodFloorTex() }),
     bathTile: std("#ffffff", 0.28, { map: bathTileTex() }),
-    aptCeiling: std("#f4f1ea", 0.92),
+    aptCeiling: std("#f7f6f3", 0.95, { envMapIntensity: 0.35 }),
     cushionInk: std("#3d4a5c", 0.9),
     cushionSage: std("#7d8a6a", 0.9),
+    // Apartment interiors (Almendra-like): clean warm-white paint, not the pink façade stucco.
+    aptPaint: std("#f3f1eb", 0.9, { map: aptPaintTex(), envMapIntensity: 0.4 }),
+    fabric: std("#ffffff", 0.96, { map: fabricTex() }),
+    sofaFabric: std("#8e8d8a", 0.96, { map: fabricTex() }),
+    linen: std("#f4f2ed", 0.92, { map: fabricTex() }),
+    duvet: std("#efeeeb", 0.93, { map: fabricTex() }),
+    pillowBlue: std("#c3d4e2", 0.95, { map: fabricTex() }),
+    throwBlue: std("#9fb3c4", 0.95, { map: fabricTex() }),
+    rug: std("#d2cfc8", 1, { map: fabricTex() }),
+    quartz: std("#ffffff", 0.2, { map: quartzTex(), metalness: 0.05 }),
+    shade: std("#f4ecdd", 0.9, { emissive: "#f0e6d0", emissiveIntensity: 0.35, side: THREE.DoubleSide }),
+    aptGlow: std("#f4f1e8", 0.4, { emissive: "#ece6d4", emissiveIntensity: 0.85 }),
+    aptHalo: aptHaloCard(),
+    blackMatte: std("#1e1f21", 0.42, { metalness: 0.55 }),
+    tvGlass: std("#0c0d0f", 0.08, { metalness: 0.4 }),
     hpl: std("#e6dccb", 0.4), // HPL / phenolic panel, light oak tone
     ledRed: std("#7a3a34", 0.5, { emissive: "#3a0a08", emissiveIntensity: 0.25 }), // "ocupado" window, unlit while the cabin is free
     ledGreen: std("#3cff7a", 0.35, { emissive: "#22ff66", emissiveIntensity: 1.1 }),
@@ -373,14 +391,14 @@ function woodFloorTex() {
   }, 256, 256);
 }
 
-/** Glossy 20 cm bath/kitchen wall-and-floor tile, light ceramic with a grout grid. */
+/** Large-format (~60 cm) bathroom tile, warm white with a slim grout — Edificio Almendra wtile. */
 function bathTileTex() {
   return canvasTex((g, W, H) => {
-    g.fillStyle = "#ece8e1";
+    g.fillStyle = "#efede8";
     g.fillRect(0, 0, W, H);
-    g.strokeStyle = "rgba(170,164,154,0.85)";
-    g.lineWidth = 3;
-    const n = 8;
+    g.strokeStyle = "#a9a49b";
+    g.lineWidth = 5;
+    const n = 2;
     for (let i = 0; i <= n; i++) {
       const t = (i / n) * W;
       g.beginPath(); g.moveTo(t, 0); g.lineTo(t, H); g.stroke();
@@ -389,11 +407,96 @@ function bathTileTex() {
     let s = 3;
     const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
     for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
-      const v = 0.97 + 0.05 * rnd();
-      g.fillStyle = `rgba(255,252,247,${0.08 * (v - 0.97) * 20})`;
-      g.fillRect((i / n) * W + 2, (j / n) * H + 2, W / n - 4, H / n - 4);
+      const v = 0.97 + 0.04 * rnd();
+      g.fillStyle = `rgba(255,253,250,${0.1 + 0.08 * rnd()})`;
+      g.fillRect((i / n) * W + 4, (j / n) * H + 4, W / n - 8, H / n - 8);
+      void v;
+    }
+  }, 512, 512);
+}
+
+function aptPaintTex() {
+  return canvasTex((g, W, H) => {
+    g.fillStyle = "#f3f1eb";
+    g.fillRect(0, 0, W, H);
+    let s = 11;
+    const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+    for (let i = 0; i < 1200; i++) {
+      const v = 235 + rnd() * 18;
+      g.fillStyle = `rgba(${v|0},${(v - 1)|0},${(v - 4)|0},${0.04 + 0.05 * rnd()})`;
+      g.fillRect(rnd() * W, rnd() * H, 2 + rnd() * 4, 2 + rnd() * 3);
     }
   }, 256, 256);
+}
+
+function fabricTex() {
+  return canvasTex((g, W, H) => {
+    g.fillStyle = "#d8d5cf";
+    g.fillRect(0, 0, W, H);
+    let s = 21;
+    const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+    for (let y = 0; y < H; y += 2) {
+      g.fillStyle = `rgba(90,85,78,${0.04 + 0.05 * rnd()})`;
+      g.fillRect(0, y, W, 1);
+    }
+    for (let x = 0; x < W; x += 2) {
+      g.fillStyle = `rgba(255,252,247,${0.04 + 0.05 * rnd()})`;
+      g.fillRect(x, 0, 1, H);
+    }
+  }, 256, 256);
+}
+
+function quartzTex() {
+  return canvasTex((g, W, H) => {
+    g.fillStyle = "#e8e6e1";
+    g.fillRect(0, 0, W, H);
+    let s = 13;
+    const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+    for (let i = 0; i < 900; i++) {
+      const v = 210 + rnd() * 35;
+      g.fillStyle = `rgba(${v|0},${(v - 2)|0},${(v - 6)|0},${0.05 + 0.08 * rnd()})`;
+      g.fillRect(rnd() * W, rnd() * H, 3, 2);
+    }
+    for (let i = 0; i < 18; i++) {
+      g.strokeStyle = `rgba(160,156,148,${0.12 + 0.2 * rnd()})`;
+      g.lineWidth = 0.6 + rnd();
+      const y = rnd() * H;
+      g.beginPath();
+      g.moveTo(0, y);
+      g.bezierCurveTo(W * 0.3, y + (rnd() - 0.5) * 40, W * 0.7, y + (rnd() - 0.5) * 40, W, y + (rnd() - 0.5) * 20);
+      g.stroke();
+    }
+  }, 512, 512);
+}
+
+function aptHaloCard() {
+  const c = document.createElement("canvas");
+  c.width = 128;
+  c.height = 128;
+  const g = c.getContext("2d");
+  if (!g) throw new Error("2d");
+  const img = g.createImageData(128, 128);
+  for (let j = 0; j < 128; j++) for (let i = 0; i < 128; i++) {
+    const u = (i + 0.5) / 128 - 0.5;
+    const v = (j + 0.5) / 128 - 0.5;
+    const a = Math.pow(Math.max(0, 1 - Math.hypot(u, v) * 2), 2.4);
+    const k = (j * 128 + i) * 4;
+    img.data[k] = 248;
+    img.data[k + 1] = 246;
+    img.data[k + 2] = 236;
+    img.data[k + 3] = Math.round(140 * a);
+  }
+  g.putImageData(img, 0, 0);
+  const map = new THREE.CanvasTexture(c);
+  map.colorSpace = THREE.SRGBColorSpace;
+  return new THREE.MeshBasicMaterial({
+    map,
+    transparent: true,
+    opacity: 0.28,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
 }
 
 /** Oiled oak: honey colour, long grain along u (slat UVs are set by hand, see slat()). */
