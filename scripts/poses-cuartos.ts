@@ -162,93 +162,88 @@ function cornersOf(f: FurnitureItem, inset = 0.12): Array<[number, number]> {
 }
 
 /** Stand in the bedroom, on the door side, with every corner of the bed in view. */
+function nearestWindow(x: number, y: number) {
+  const wins = [...plan(id).windows, ...plan(id).glazing];
+  let best: { x: number; y: number; d: number } | null = null;
+  for (const w of wins) {
+    const wx = (w.x0 + w.x1) / 2;
+    const wy = (w.y0 + w.y1) / 2;
+    const d = Math.hypot(wx - x, wy - y);
+    if (d < 4.8 && (!best || d < best.d)) best = { x: wx, y: wy, d };
+  }
+  return best;
+}
+
+/** From the bedroom door, wide lens, looking at the bed and its window. Never on the headboard. */
 function frameBed(file: string, bed: FurnitureItem, aptRing: number[][]): boolean {
   const cx = (bed.x0 + bed.x1) / 2;
   const cy = (bed.y0 + bed.y1) / 2;
   const { foot } = headFoot(bed);
-  const pts: Array<[number, number]> = [];
+  const win = nearestWindow(cx, cy);
+  const lx = win ? cx * 0.72 + win.x * 0.28 : cx;
+  const ly = win ? cy * 0.72 + win.y * 0.28 : cy;
+  const pts: Array<[number, number, boolean]> = [];
   for (const b of aptBuiltOf(id)) {
     const h = b.def.leaves[0].pivot;
-    if (Math.hypot(h[0] - cx, h[1] - cy) > 4.6) continue;
-    const vx = cx - h[0];
-    const vy = cy - h[1];
-    const L = Math.hypot(vx, vy) || 1;
+    if (Math.hypot(h[0] - cx, h[1] - cy) > 4.8) continue;
     const len = b.def.leaves[0].len;
-    for (const dist of [0.65, 0.9, 1.15, 1.45, 1.8]) pts.push([h[0] + (vx / L) * dist, h[1] + (vy / L) * dist]);
-    for (const s of [1, -1]) {
-      for (const dist of [0.75, 1.15, 1.55]) {
-        pts.push([h[0] + b.ux * len * 0.45 + b.nx * s * dist, h[1] + b.uy * len * 0.45 + b.ny * s * dist]);
+    const into = (cx - h[0]) * b.nx + (cy - h[1]) * b.ny >= 0 ? 1 : -1;
+    for (const along of [0.3, 0.55, 0.8]) {
+      for (const dist of [0.9, 1.25, 1.6, 2.05, 2.5]) {
+        pts.push([h[0] + b.ux * len * along + b.nx * into * dist, h[1] + b.uy * len * along + b.ny * into * dist, true]);
       }
     }
   }
-  for (let x = bed.x0 - 2.4; x <= bed.x1 + 2.4; x += 0.32) {
-    for (let y = bed.y0 - 2.4; y <= bed.y1 + 2.4; y += 0.32) pts.push([x, y]);
+  const perp: [number, number] = [-foot[1], foot[0]];
+  for (const dist of [1.7, 2.2, 2.7, 3.3]) {
+    for (const lat of [0, 0.45, -0.45]) {
+      pts.push([cx + foot[0] * dist + perp[0] * lat, cy + foot[1] * dist + perp[1] * lat, false]);
+    }
   }
-  const span = Math.max(bed.x1 - bed.x0, bed.y1 - bed.y0);
-  const tall = (x: number, y: number, tx: number, ty: number) =>
-    furn.some((f) => {
-      if (f === bed || !["closet", "counter", "fridge", "vanity", "shower"].includes(f.kind)) return false;
-      for (let i = 1; i <= 8; i++) {
-        const t = i / 9;
-        const px = x + (tx - x) * t;
-        const py = y + (ty - y) * t;
-        if (px > f.x0 + 0.05 && px < f.x1 - 0.05 && py > f.y0 + 0.05 && py < f.y1 - 0.05) return true;
-      }
-      return false;
-    });
-  const cands: Array<{ x: number; y: number; sc: number; d: number; align: number; clear: number; open?: string }> = [];
-  for (const [x, y] of pts) {
-    if (!pointInRingT(x, y, aptRing) || !free(x, y, bed) || wallDist(x, y) < 0.42) continue;
+  const span = Math.min(bed.x1 - bed.x0, bed.y1 - bed.y0);
+  let best: { x: number; y: number; sc: number; d: number; open?: string } | null = null;
+  for (const [x, y, door] of pts) {
+    if (!pointInRingT(x, y, aptRing) || !free(x, y, bed) || wallDist(x, y) < 0.38 || onLeaf(x, y)) continue;
+    const room = roomOf(x, y);
+    if (badRoom(room)) continue;
     const qx = Math.max(bed.x0, Math.min(x, bed.x1));
     const qy = Math.max(bed.y0, Math.min(y, bed.y1));
     const clear = Math.hypot(x - qx, y - qy);
-    if (clear < 0.45) continue;
-    const room = roomOf(x, y);
-    if (badRoom(room)) continue;
+    if (clear < 0.5) continue;
     const d = Math.hypot(x - cx, y - cy);
-    if (d < Math.max(1.85, span * 0.9) || d > 4.2) continue;
-    if (cornersOf(bed).some((c) => !los(x, y, c[0], c[1])) || !los(x, y, cx, cy)) continue;
-    if (tall(x, y, cx, cy)) continue;
-    if (onLeaf(x, y)) continue;
+    if (d < 1.35 || d > 4.6) continue;
+    const align = ((x - cx) / d) * foot[0] + ((y - cy) / d) * foot[1];
+    // The geometric foot often opens into the kitchen. Stay off the headboard face,
+    // and allow a side view from the bedroom door.
+    const headX = cx - foot[0] * Math.max(bed.x1 - bed.x0, bed.y1 - bed.y0) * 0.45;
+    const headY = cy - foot[1] * Math.max(bed.x1 - bed.x0, bed.y1 - bed.y0) * 0.45;
+    if (Math.hypot(x - headX, y - headY) < 0.9) continue;
+    if (!los(x, y, cx, cy)) continue;
+    const seen = cornersOf(bed, 0.18).filter((c) => los(x, y, c[0], c[1])).length;
+    if (seen < 2) continue;
     const leaf = leafInView(x, y, cx, cy);
     if (leaf === "blocked") continue;
-    const align = ((x - cx) / d) * foot[0] + ((y - cy) / d) * foot[1];
-    let sc = align * 8 + Math.min(clear, 1.8) * 5 - Math.abs(d - Math.max(2.6, span * 1.2));
-    if (habRoom(room)) sc += 4;
+    const seesWin = win ? los(x, y, win.x, win.y) : false;
+    let sc = align * 2 + (door ? 8 : 0) + (seesWin ? 3 : 0) - Math.abs(d - 2.2);
     if (bed.room && room === bed.room.toLowerCase()) sc += 2;
-    if (!leaf) sc += 2;
-    cands.push({ x, y, sc, d, align, clear, open: leaf ?? undefined });
-  }
-  const squared = cands.filter((c) => c.align > 0.4 && c.clear >= 0.5 && c.clear <= 1.25);
-  const footSide = squared.length ? squared : cands.filter((c) => c.align > 0.3);
-  let best = footSide.sort((a, b) => b.sc - a.sc)[0];
-  if (!best) {
-    for (let x = bed.x0 - 1.6; x <= bed.x1 + 1.6; x += 0.28) {
-      for (let y = bed.y0 - 1.6; y <= bed.y1 + 1.6; y += 0.28) {
-        if (!pointInRingT(x, y, aptRing) || !free(x, y, bed) || onLeaf(x, y)) continue;
-        if (badRoom(roomOf(x, y)) || !los(x, y, cx, cy)) continue;
-        const d = Math.hypot(x - cx, y - cy);
-        if (d < 1.4 || d > 3.2) continue;
-        best = { x, y, sc: 0, d, align: 0, clear: d, open: undefined };
-        break;
-      }
-      if (best) break;
-    }
+    if (!best || sc > best.sc) best = { x, y, sc, d, open: leaf && leaf !== "blocked" ? leaf : undefined };
   }
   if (!best) return false;
-  const fov = Math.max(42, Math.min(56, (2 * Math.atan((span * 0.72) / best.d) * 180) / Math.PI + 6));
-  shot(file, best.x, best.y, cx, cy, 0.72, fov, best.open);
+  const ang = (2 * Math.atan((Math.max(span, 1.3) * 0.85) / best.d) * 180) / Math.PI + 20;
+  const fov = Math.max(best.d < 2.4 ? 76 : 68, Math.min(85, ang));
+  shot(file, best.x, best.y, lx, ly, win ? 1.15 : 0.85, fov, best.open);
   return true;
 }
 
 function frameBath(file: string, cluster: FurnitureItem[], aptRing: number[][]): boolean {
   const cx = cluster.reduce((s, f) => s + (f.x0 + f.x1) / 2, 0) / cluster.length;
   const cy = cluster.reduce((s, f) => s + (f.y0 + f.y1) / 2, 0) / cluster.length;
+  const shower = cluster.find((f) => f.kind === "shower");
   let best: { x: number; y: number; sc: number; open?: string } | null = null;
   let doorId: string | undefined;
-  let doorD = 2.4;
   let hx = cx;
   let hy = cy;
+  let doorD = 3;
   for (const b of aptBuiltOf(id)) {
     const h = b.def.leaves[0].pivot;
     const d = Math.hypot(h[0] - cx, h[1] - cy);
@@ -259,27 +254,30 @@ function frameBath(file: string, cluster: FurnitureItem[], aptRing: number[][]):
       hy = h[1];
     }
   }
-  for (let x = cx - 2.2; x <= cx + 2.2; x += 0.18) {
-    for (let y = cy - 2.2; y <= cy + 2.2; y += 0.18) {
-      if (!pointInRingT(x, y, aptRing) || !free(x, y)) continue;
-      const room = roomOf(x, y);
-      if (!/baño|bano/.test(room)) continue;
+  for (let x = cx - 2.3; x <= cx + 2.3; x += 0.16) {
+    for (let y = cy - 2.3; y <= cy + 2.3; y += 0.16) {
+      if (!pointInRingT(x, y, aptRing) || !free(x, y) || wallDist(x, y) < 0.42 || onLeaf(x, y)) continue;
+      if (!/baño|bano/.test(roomOf(x, y))) continue;
+      if (shower) {
+        const sx = Math.max(shower.x0, Math.min(x, shower.x1));
+        const sy = Math.max(shower.y0, Math.min(y, shower.y1));
+        if (Math.hypot(x - sx, y - sy) < 0.72) continue;
+      }
       const sees = cluster.every((f) => los(x, y, (f.x0 + f.x1) / 2, (f.y0 + f.y1) / 2));
       if (!sees) continue;
       const d = Math.hypot(x - cx, y - cy);
-      if (d < 1.25 || d > 2.5) continue;
-      if (onLeaf(x, y)) continue;
+      if (d < 1.35 || d > 2.7) continue;
       const leaf = leafInView(x, y, cx, cy);
       if (leaf === "blocked") continue;
       const lookx = cx - x;
       const looky = cy - y;
       const behind = lookx * (hx - x) + looky * (hy - y) < 0;
-      const sc = -Math.abs(d - 1.85) + (behind ? 3 : 0) + (leaf ? 0 : 3);
-      if (!best || sc > best.sc) best = { x, y, sc, open: leaf ?? (doorD < 2.2 ? doorId : undefined) };
+      const sc = -Math.abs(d - 1.9) + (behind ? 4 : 0) + (leaf ? 0 : 2);
+      if (!best || sc > best.sc) best = { x, y, sc, open: leaf && leaf !== "blocked" ? leaf : doorD < 2.4 ? doorId : undefined };
     }
   }
   if (!best) return false;
-  shot(file, best.x, best.y, cx, cy, 1.05, 64, best.open);
+  shot(file, best.x, best.y, cx, cy, 1.15, 78, best.open);
   return true;
 }
 

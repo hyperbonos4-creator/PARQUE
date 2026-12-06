@@ -9,7 +9,8 @@ import { Reflector } from "three/examples/jsm/objects/Reflector.js";
 import { LEAF_TO_DOOR } from "../doors.ts";
 import { APT_LEAF_TO_DOOR, aptDoorHinges } from "../apartmentDoors.ts";
 import { TOWER_LEAF_TO_DOOR, towerFireHinges } from "../towerDoors.ts";
-import { floorZ } from "../torre.ts";
+import { apartmentAt, ceilingZ, floorZ, plan } from "../torre.ts";
+import { TOWER_IDS } from "../vertical.ts";
 import { ENTRY, RAMP } from "../front.ts";
 import { PARKING_LEAF_TO_DOOR } from "../parking.ts";
 import { D, W } from "../site";
@@ -130,6 +131,27 @@ export function createScene(): ParqueScene {
     if (!merged) for (const extra of cleaned.slice(1)) parent.add(new THREE.Mesh(extra, mats[matName]));
   }
   for (const id of [...PARK_LEVEL_GROUPS, ...TOWER_GROUPS]) scene.add(levels[id]);
+  // Warm downlights in each apartment room (Almendra's interior exposure). They live in the
+  // interior group, so a cutaway that hides the floor hides the lights with it.
+  for (const id of TOWER_IDS) {
+    const host = levels[`${id}i`];
+    if (!host) continue;
+    const z0 = floorZ(id);
+    const seen = new Set<string>();
+    for (const r of plan(id).rooms) {
+      const n = r.name.toLowerCase();
+      if (/vacio|vacío|escalera|shut|tecnico|ascensor|balcon|terraza/.test(n)) continue;
+      if (!apartmentAt(id, r.x, r.y)) continue;
+      const key = `${r.x.toFixed(1)},${r.y.toFixed(1)}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const wet = /baño|bano|cocina|ropas/.test(n);
+      const light = new THREE.PointLight("#fff1d4", wet ? 3.6 : 6.4, 5.8, 2);
+      light.position.set(r.x, Math.min(z0 + 2.4, ceilingZ(id) - 0.18), r.y);
+      light.castShadow = false;
+      host.add(light);
+    }
+  }
   scene.userData.roofs = roofs;
   for (const obj of pending) scene.add(obj);
 
@@ -144,8 +166,8 @@ export function createScene(): ParqueScene {
   // warm bounce from the ground; lanterns and downlights add the warm glows.
   // (dic-2026) sun and ground bounce a touch less saturated: the stucco read too pink and the
   // whites took the same tint; still a late-afternoon warmth.
-  scene.add(new THREE.HemisphereLight(0xcdd3e4, 0xa8917f, 0.6));
-  const sun = new THREE.DirectionalLight(0xffd8c0, 2.3);
+  scene.add(new THREE.HemisphereLight(0xd5d8e0, 0xc4b29a, 0.55));
+  const sun = new THREE.DirectionalLight(0xffe6cf, 1.85);
   sun.position.set(W * 0.45 - 30, 17, D * 0.35 - 42);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
@@ -155,7 +177,7 @@ export function createScene(): ParqueScene {
   sun.shadow.radius = 4;
   sun.target.position.set(W * 0.45, 1.4, D * 0.35);
   scene.add(sun, sun.target);
-  const fill = new THREE.DirectionalLight(0xf2d6c8, 0.45);
+  const fill = new THREE.DirectionalLight(0xfff0e0, 0.32);
   fill.position.set(W + 30, 12, -25);
   scene.add(fill);
 
