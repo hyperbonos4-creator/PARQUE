@@ -168,8 +168,6 @@ function furniture(put: Put, putD: Put, id: TowerId, z: number) {
           B("blackMatte", hx - 0.008, d, hx + 0.008, d + 0.016, 0.48, 0.72);
         }
         if (f.kind === "counter" && wallBacked) {
-          const hasCook = items.some((c) => c.kind === "cooktop" && c.x0 < f.x1 && c.x1 > f.x0 && c.y0 < f.y1 && c.y1 > f.y0);
-          B(hasCook ? "tvGlass" : "bathTile", 0, -0.01, w, 0.02, top, top + 0.58);
           // upper cabinets, skipping the cooktop hood span and windows
           const cuts: Array<[number, number]> = [];
           for (const c of items) {
@@ -269,9 +267,78 @@ function furniture(put: Put, putD: Put, id: TowerId, z: number) {
         const side = backSide(walls, f);
         const { w, d, B } = frame(put, f, side, z);
         // extractor hood over the burners, against the wall
-        B("stainless", w / 2 - 0.32, 0.0, w / 2 + 0.32, 0.48, 1.52, 1.6);
-        B("blackMatte", w / 2 - 0.28, 0.04, w / 2 + 0.28, 0.44, 1.515, 1.52);
-        B("stainless", w / 2 - 0.13, 0.0, w / 2 + 0.13, 0.24, 1.6, 2.48);
+        B("stainless", w / 2 - 0.32, 0.0, w / 2 + 0.32, 0.42, 1.5, 1.58);
+        B("steelBrush", w / 2 - 0.24, 0.02, w / 2 + 0.24, 0.36, 1.5, 1.54);
+        B("stainless", w / 2 - 0.12, 0.0, w / 2 + 0.12, 0.2, 1.58, 2.2);
+        // Salpicadero claro de 60 cm sobre el muro más cercano, con un remate.
+        const host = items.find((q) => q.kind === "counter" && f.x0 < q.x1 && f.x1 > q.x0 && f.y0 < q.y1 && f.y1 > q.y0) ?? f;
+        let bestD = 99;
+        let px = mx;
+        let py = my;
+        let tx = 1;
+        let ty = 0;
+        for (const ring of walls) {
+          for (let i = 0; i < ring.length; i++) {
+            const a = ring[i];
+            const b = ring[(i + 1) % ring.length];
+            const dx = b[0] - a[0];
+            const dy = b[1] - a[1];
+            const l2 = dx * dx + dy * dy || 1;
+            let t = ((mx - a[0]) * dx + (my - a[1]) * dy) / l2;
+            t = Math.max(0, Math.min(1, t));
+            const qx = a[0] + dx * t;
+            const qy = a[1] + dy * t;
+            const dist = Math.hypot(mx - qx, my - qy);
+            if (dist < bestD) {
+              bestD = dist;
+              px = qx;
+              py = qy;
+              const L = Math.hypot(dx, dy) || 1;
+              tx = dx / L;
+              ty = dy / L;
+            }
+          }
+        }
+        if (bestD < 0.75) {
+          let nx = -ty;
+          let ny = tx;
+          if ((mx - px) * nx + (my - py) * ny < 0) {
+            nx = -nx;
+            ny = -ny;
+          }
+          const cookT = (mx - px) * tx + (my - py) * ty;
+          let tMin = cookT;
+          let tMax = cookT;
+          for (const [x, y] of [
+            [host.x0, host.y0],
+            [host.x1, host.y0],
+            [host.x1, host.y1],
+            [host.x0, host.y1],
+          ]) {
+            const t = (x - px) * tx + (y - py) * ty;
+            tMin = Math.min(tMin, t);
+            tMax = Math.max(tMax, t);
+          }
+          tMin = Math.max(tMin, cookT - 1.5);
+          tMax = Math.min(tMax, cookT + 1.5);
+          if (tMax - tMin < 1.05) {
+            tMin = cookT - 0.6;
+            tMax = cookT + 0.6;
+          }
+          const len = tMax - tMin;
+          const mid = (tMin + tMax) / 2;
+          const sx = px + tx * mid + nx * 0.02;
+          const sy = py + ty * mid + ny * 0.02;
+          const ang = -Math.atan2(ty, tx);
+          const tile = new THREE.BoxGeometry(len, 0.6, 0.016);
+          tile.rotateY(ang);
+          tile.translate(sx, z + COUNTER_TOP + 0.3, sy);
+          put("bathTile", tile);
+          const cap = new THREE.BoxGeometry(len, 0.018, 0.026);
+          cap.rotateY(ang);
+          cap.translate(sx + nx * 0.004, z + COUNTER_TOP + 0.61, sy + ny * 0.004);
+          put("oak", cap);
+        }
         void d;
         break;
       }
@@ -303,26 +370,21 @@ function furniture(put: Put, putD: Put, id: TowerId, z: number) {
         break;
       }
       case "basin": {
+        // Mueble flotante (Almendra): nogal desde 0,38 m, mesón de cuarzo, poceta y espejo en el muro.
         const side = backSide(walls, f);
         const { w, d, B } = frame(put, f, side, z);
-        const m = w / 2;
-        const [ax, ay] = toward(side);
-        B("oak", 0.0, 0.0, w, d, 0, 0.78);
-        B("hpl", 0.04, d - 0.02, w - 0.04, d + 0.004, 0.1, 0.72);
-        B("quartz", -0.01, -0.01, w + 0.01, d + 0.02, 0.78, 0.86);
-        B("ceramic", m - 0.18, 0.08, m + 0.18, d - 0.06, 0.72, 0.85);
-        B("water2", m - 0.14, 0.12, m + 0.14, d - 0.1, 0.8, 0.844);
-        const fx = (f.x0 + f.x1) / 2 - ax * 0.08;
-        const fy = (f.y0 + f.y1) / 2 - ay * 0.08;
-        swanFaucet(put, fx, fy, z + 0.86, ax, ay);
-        B("mirror", 0.06, -0.01, w - 0.06, 0.014, 1.08, 1.95);
-        B("oak", 0.04, -0.014, w - 0.04, 0.016, 1.06, 1.1);
-        B("oak", 0.04, -0.014, w - 0.04, 0.016, 1.93, 1.97);
-        // towel bar on the wall beside the basin, if the long wall has room
-        B("chrome", 0.08, -0.02, 0.1, 0.0, 1.12, 1.14);
-        B("chrome", Math.min(w - 0.1, 0.7), -0.02, Math.min(w - 0.08, 0.72), 0.0, 1.12, 1.14);
-        B("chrome", 0.1, -0.05, Math.min(w - 0.1, 0.7), -0.035, 1.12, 1.14);
-        void d;
+        const W0 = 0.02;
+        const W1 = Math.max(w - 0.02, W0 + 0.4);
+        const D = Math.min(Math.max(d, 0.36), 0.5);
+        const m = (W0 + W1) / 2;
+        B("walnut", W0, 0.012, W1, D - 0.01, 0.38, 0.82);
+        B("blackMatte", W0 + 0.02, D - 0.012, W1 - 0.02, D - 0.004, 0.58, 0.595);
+        B("chrome", m - 0.06, D - 0.004, m + 0.06, D + 0.012, 0.68, 0.7);
+        B("quartz", W0 - 0.004, 0.0, W1 + 0.004, D + 0.012, 0.82, 0.855);
+        B("ceramic", m - 0.16, D * 0.28, m + 0.16, Math.min(D * 0.72, D - 0.05), 0.855, 0.91);
+        B("chrome", m - 0.012, D * 0.42, m + 0.012, D * 0.48, 0.855, 1.08);
+        B("chrome", m - 0.01, D * 0.4, m + 0.1, D * 0.46, 1.04, 1.06);
+        B("mirror", W0 + 0.04, 0.004, W1 - 0.04, 0.016, 1.15, 1.9);
         break;
       }
       case "shower": {
@@ -354,9 +416,9 @@ function furniture(put: Put, putD: Put, id: TowerId, z: number) {
             const gap = Math.min(0.55, span * 0.38);
             if (face === "y0" || face === "y1") {
               const v = face === "y0" ? 0.012 : d - 0.02;
-              B("glazing", 0.02, span - gap - 0.02, v, v + 0.008, 0.06, 1.95);
-              B("chrome", 0.02, span - gap - 0.02, v - 0.004, v + 0.012, 0.05, 0.065);
-              B("chrome", 0.012, 0.024, v - 0.006, v + 0.014, 0.05, 1.95);
+              B("glazing", 0.02, v, span - gap - 0.02, v + 0.008, 0.06, 1.95);
+              B("chrome", 0.02, v - 0.004, span - gap - 0.02, v + 0.012, 0.05, 0.065);
+              B("chrome", 0.012, v - 0.006, 0.024, v + 0.014, 0.05, 1.95);
             } else {
               const u = face === "x0" ? 0.012 : w - 0.02;
               B("glazing", u, u + 0.008, 0.02, span - gap - 0.02, 0.06, 1.95);

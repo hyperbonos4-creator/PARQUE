@@ -197,7 +197,7 @@ function materials(tex: TexSet, P: PBRSet): Record<string, THREE.Material> {
     lacquer: std("#f0ebe0", 0.34), // warm-white lacquer jambs
     oakDoor: std("#fdf6ea", 0.42, { map: oakTex() }), // light oak veneer door leaf
     woodFloor: std("#ffffff", 0.48, { map: woodFloorTex() }),
-    bathTile: std("#ffffff", 0.28, { map: bathTileTex() }),
+    bathTile: std("#f7f4ee", 0.16, { map: bathTileTex(), metalness: 0.06 }),
     aptCeiling: std("#f7f6f3", 0.95, { envMapIntensity: 0.35 }),
     cushionInk: std("#3d4a5c", 0.9),
     cushionSage: std("#7d8a6a", 0.9),
@@ -409,8 +409,8 @@ function bathTileTex() {
   return canvasTex((g, W, H) => {
     g.fillStyle = "#efede8";
     g.fillRect(0, 0, W, H);
-    g.strokeStyle = "#a9a49b";
-    g.lineWidth = 5;
+    g.strokeStyle = "#7c766c";
+    g.lineWidth = 8;
     const n = 2;
     for (let i = 0; i <= n; i++) {
       const t = (i / n) * W;

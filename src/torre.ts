@@ -501,9 +501,125 @@ export function furnitureOf(id: TowerId): FurnitureItem[] {
     const kind: FurnitureKind = /hab|estudio/.test(n) ? "closet" : /baño/.test(n) ? "vanity" : /comedor|sala/.test(n) ? "table" : "counter";
     out.push({ kind, x0, y0, x1, y1, room });
   }
-  const cleared = out.map((f) => clearOfWalls(id, f));
+  const withBeds = [...out, ...bedsForEmptyRooms(id, out)];
+  const cleared = withBeds.map((f) => clearOfWalls(id, clearOfDoorSwing(id, f)));
   furnCache.set(id, cleared);
   return cleared;
+}
+
+/** Slide a bed off the door swing so the leaf can open (the plan often parks the bed in the arc). */
+function clearOfDoorSwing(id: TowerId, f: FurnitureItem): FurnitureItem {
+  if (f.kind !== "bed") return f;
+  let { x0, y0, x1, y1 } = f;
+  for (let pass = 0; pass < 4; pass++) {
+    let moved = false;
+    for (const d of plan(id).doors) {
+      const hx = d.hinge[0];
+      const hy = d.hinge[1];
+      const dx = d.closed[0] - hx;
+      const dy = d.closed[1] - hy;
+      const len = Math.hypot(dx, dy) || 1;
+      const ux = dx / len;
+      const uy = dy / len;
+      const cross = ux * (d.open[1] - hy) - uy * (d.open[0] - hx);
+      const sign = cross >= 0 ? 1 : -1;
+      const a0 = Math.atan2(uy, ux);
+      const inside = (x: number, y: number) => x > x0 - 0.12 && x < x1 + 0.12 && y > y0 - 0.12 && y < y1 + 0.12;
+      let hit = inside(hx, hy);
+      for (let i = 0; i <= 6 && !hit; i++) {
+        const a = a0 + sign * (Math.PI / 2) * (i / 6);
+        hit = inside(hx + Math.cos(a) * (len - 0.04), hy + Math.sin(a) * (len - 0.04));
+      }
+      if (!hit) continue;
+      if (hx > x0 && hx < x1 && hy > y0 && hy < y1) {
+        const sides = [
+          { k: "x0", d: hx - x0 },
+          { k: "x1", d: x1 - hx },
+          { k: "y0", d: hy - y0 },
+          { k: "y1", d: y1 - hy },
+        ].sort((a, b) => a.d - b.d);
+        const cut = sides[0].k;
+        if (cut === "x0") x0 = hx + 0.2;
+        else if (cut === "x1") x1 = hx - 0.2;
+        else if (cut === "y0") y0 = hy + 0.2;
+        else y1 = hy - 0.2;
+      } else {
+        const mx = (x0 + x1) / 2;
+        const my = (y0 + y1) / 2;
+        const vx = mx - hx;
+        const vy = my - hy;
+        const L = Math.hypot(vx, vy) || 1;
+        x0 += (vx / L) * 0.4;
+        x1 += (vx / L) * 0.4;
+        y0 += (vy / L) * 0.4;
+        y1 += (vy / L) * 0.4;
+      }
+      if (x1 - x0 < 1.05 || y1 - y0 < 1.05) break;
+      moved = true;
+    }
+    if (!moved) break;
+  }
+  return { ...f, x0, y0, x1, y1 };
+}
+
+/**
+ * 206 and 207 (and any hab without bloque de cama) quedan sin cama en el DWG.
+ * Se apoya una cama de 1,50 × 2,00 contra el muro, dentro del cuarto, sin pisar otros muebles.
+ */
+function bedsForEmptyRooms(id: TowerId, items: FurnitureItem[]): FurnitureItem[] {
+  const extra: FurnitureItem[] = [];
+  const walls = plan(id).walls;
+  const inW = (x: number, y: number) => walls.some((w) => !w.railing && pointInRingT(x, y, w.ring));
+  const hits = (x0: number, y0: number, x1: number, y1: number) =>
+    [...items, ...extra].some((f) => x0 < f.x1 - 0.05 && x1 > f.x0 + 0.05 && y0 < f.y1 - 0.05 && y1 > f.y0 + 0.05);
+  const insideApt = (apt: { ring: number[][] }, x0: number, y0: number, x1: number, y1: number) =>
+    [[x0, y0], [x1, y0], [x1, y1], [x0, y1], [(x0 + x1) / 2, (y0 + y1) / 2]].every(([x, y]) => pointInRingT(x, y, apt.ring) && !inW(x, y));
+  for (const apt of apartments(id)) {
+    for (const r of plan(id).rooms) {
+      if (!/hab/.test(r.name.toLowerCase()) || !pointInRingT(r.x, r.y, apt.ring)) continue;
+      if ([...items, ...extra].some((f) => f.kind === "bed" && Math.hypot((f.x0 + f.x1) / 2 - r.x, (f.y0 + f.y1) / 2 - r.y) < 1.5)) continue;
+      const dirs: Array<[number, number]> = [[0, -1], [0, 1], [-1, 0], [1, 0]];
+      let placed = false;
+      for (const [dx, dy] of dirs) {
+        let hit = 0;
+        for (let t = 0.25; t <= 2.2 && !hit; t += 0.1) if (inW(r.x + dx * t, r.y + dy * t)) hit = t;
+        if (!hit) continue;
+        for (const [len, wid] of [[1.95, 1.4], [1.8, 1.35], [1.6, 1.2]] as Array<[number, number]>) {
+        let x0: number, y0: number, x1: number, y1: number;
+        // The probe walked toward the wall; the head sits on that wall and the bed comes back into the room.
+        if (dy === -1) {
+          y0 = r.y - hit + 0.08;
+          y1 = y0 + len;
+          x0 = r.x - wid / 2;
+          x1 = r.x + wid / 2;
+        } else if (dy === 1) {
+          y1 = r.y + hit - 0.08;
+          y0 = y1 - len;
+          x0 = r.x - wid / 2;
+          x1 = r.x + wid / 2;
+        } else if (dx === -1) {
+          x0 = r.x - hit + 0.08;
+          x1 = x0 + len;
+          y0 = r.y - wid / 2;
+          y1 = r.y + wid / 2;
+        } else {
+          x1 = r.x + hit - 0.08;
+          x0 = x1 - len;
+          y0 = r.y - wid / 2;
+          y1 = r.y + wid / 2;
+        }
+        if (x1 - x0 < 1 || y1 - y0 < 1) continue;
+        if (r.x < x0 - 0.4 || r.x > x1 + 0.4 || r.y < y0 - 0.4 || r.y > y1 + 0.4) continue;
+        if (!insideApt(apt, x0, y0, x1, y1) || hits(x0, y0, x1, y1)) continue;
+        extra.push({ kind: "bed", x0, y0, x1, y1, room: r.name });
+        placed = true;
+        break;
+        }
+        if (placed) break;
+      }
+    }
+  }
+  return extra;
 }
 
 /** Pull a fixture out of the wall it overlaps (DWG blocks often bite 4–8 cm into the wall). */
