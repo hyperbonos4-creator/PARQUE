@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0c1016" />
+    <title>Edificio Parque · PLANEX · Modelo 3D</title>
+    <link rel="icon" href="data:," />
+    <script type="module" crossorigin src="/PARQUE/assets/index-BNNJZrRa.js"></script>
+    <link rel="modulepreload" crossorigin href="/PARQUE/assets/three-D_YiASNv.js">
+    <link rel="stylesheet" crossorigin href="/PARQUE/assets/index-CZyFbL70.css">
+  </head>
+  <body>
+    <canvas
+      id="view"
+      role="img"
+      tabindex="0"
+      aria-label="Modelo 3D del Edificio Parque en Cocorná: Nivel 1 (locales 101 a 118, plazoleta y núcleo), fachada al parque, calle posterior y sótanos S1 a S3 con parqueaderos, rampas, escaleras y ascensores."
+    ></canvas>
+    <div id="tags" aria-hidden="true"></div>
+    <div id="fade" aria-hidden="true"></div>
+
+    <!-- Marca compacta + modo activo -->
+    <header id="brand" class="glass">
+      <div class="logo" aria-hidden="true">P</div>
+      <div class="bt">
+        <div class="kicker">PLANEX · Edificio Parque<span class="kl"> · Cocorná, Antioquia</span></div>
+        <div id="modeChip" class="mode-chip" aria-live="polite"><i></i><span>Visualizar</span></div>
+      </div>
+    </header>
+
+    <!-- Indicador de nivel -->
+    <div id="levelBadge" class="glass" aria-live="polite">Nivel 1 · N +0.00</div>
+
+    <!-- Riel de iconos (panel recogido) -->
+    <nav id="rail" class="glass" aria-label="Herramientas">
+      <button type="button" id="railMenu" class="ri" data-tip="Panel" aria-controls="side" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+      <span class="rsep"></span>
+      <button type="button" class="ri" data-open="secViews" data-tip="Vistas"><svg viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
+      <button type="button" class="ri" data-open="secLevels" data-tip="Plantas y niveles"><svg viewBox="0 0 24 24"><path d="M12 3 2 8l10 5 10-5-10-5z"/><path d="m2 13 10 5 10-5"/><path d="m2 17.5 10 5 10-5"/></svg></button>
+      <button type="button" class="ri" data-open="secCirc" data-tip="Escaleras y ascensores"><svg viewBox="0 0 24 24"><path d="M3 20h5v-5h5v-5h5V5h3"/></svg></button>
+      <button type="button" class="ri" data-open="secPoi" data-tip="Ir a…"><svg viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-12a7 7 0 0 1 14 0c0 5.8-7 12-7 12z"/><circle cx="12" cy="9" r="2.5"/></svg></button>
+      <span class="rsep"></span>
+      <button type="button" class="ri" data-open="secLayers" data-tip="Capas y elementos"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg></button>
+      <button type="button" class="ri" data-open="secSettings" data-tip="Ajustes"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+      <span class="rsep"></span>
+      <button type="button" class="ri" id="railTour" data-tip="Recorrido guiado"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></button>
+      <button type="button" class="ri" id="railWalk" data-tip="Recorrer a pie (F)"><svg viewBox="0 0 24 24"><circle cx="13" cy="4" r="2"/><path d="m9 22 3-8 3 3v5M12 14l-1-5 4 1 3 3M11 9 7 11l-1 4"/></svg></button>
+    </nav>
+
+    <button type="button" id="menuBtn" class="glass" aria-expanded="false" aria-controls="side" aria-label="Abrir el panel"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+
+    <!-- Panel completo (bajo demanda) -->
+    <aside id="side" class="glass" aria-label="Controles del visor">
+      <div class="sh">
+        <div class="kicker">PLANEX · Edificio Parque</div>
+        <button type="button" id="sideClose" class="x" aria-label="Recoger el panel">×</button>
+      </div>
+      <div class="seg" role="group" aria-label="Experiencia">
+        <button type="button" id="orbit" class="on" aria-pressed="true">Visualizar<small>órbita · vistas</small></button>
+        <button type="button" id="walk" aria-pressed="false">Recorrer<small>a pie · 1,65 m</small></button>
+      </div>
+
+      <h2>Navegación</h2>
+      <details id="secViews" open>
+        <summary>Vistas predefinidas</summary>
+        <div id="presets" class="list" role="group" aria-label="Vistas predefinidas"></div>
+      </details>
+      <details id="secLevels">
+        <summary>Plantas y niveles</summary>
+        <div id="levelNav"></div>
+        <div id="presetsPlantas" class="list" role="group" aria-label="Plantas, cortes y sótanos"></div>
+      </details>
+      <details id="secCirc">
+        <summary>Escaleras y ascensores</summary>
+        <div id="presetsCirc" class="list" role="group" aria-label="Circulación vertical"></div>
+      </details>
+      <details id="secPoi">
+        <summary>Ir a…</summary>
+        <div id="poi"></div>
+      </details>
+      <button type="button" id="tourBtn" class="btn w tourb">Recorrido guiado</button>
+
+      <h2>Visualización</h2>
+      <details id="secLayers">
+        <summary>Capas y elementos</summary>
+        <label class="sw"><span>Etiquetas de locales</span><input id="tTags" type="checkbox" checked /></label>
+        <label class="sw"><span>Niveles y puertas S1–S3</span><input id="levels" type="checkbox" /></label>
+        <label class="sw"><span>Losa N+4.20</span><input id="tRoof" type="checkbox" checked /></label>
+        <label class="sw"><span>Sombras</span><input id="tShadows" type="checkbox" checked /></label>
+        <label class="sw"><span>Minimapa (recorrido)</span><input id="tMini" type="checkbox" checked /></label>
+        <label class="sw"><span>Leyenda de materiales</span><input id="tLegend" type="checkbox" /></label>
+        <label class="sw"><span>Inspector (clic en un elemento)</span><input id="tInspect" type="checkbox" checked /></label>
+      </details>
+      <details id="secSettings">
+        <summary>Ajustes</summary>
+        <label class="fld"><span>Calidad gráfica</span>
+          <select id="quality" aria-label="Calidad gráfica">
+            <option value="auto">Automática</option>
+            <option value="high">Alta</option>
+            <option value="fast">Rápida (equipos modestos)</option>
+          </select>
+        </label>
+        <label class="sw"><span>Mostrar fps (depuración)</span><input id="tFps" type="checkbox" /></label>
+      </details>
+      <p class="hint" id="hint">WASD · Moverse · Ratón · Mirar</p>
+    </aside>
+
+    <!-- Controles flotantes -->
+    <div id="tools">
+      <button type="button" id="infoBtn" class="glass tb" aria-haspopup="dialog" aria-controls="approx" data-tip="Información del proyecto"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg></button>
+      <button type="button" id="fsBtn" class="glass tb" data-tip="Pantalla completa"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+    </div>
+
+    <aside id="panel" class="glass" aria-live="polite" aria-label="Ficha"></aside>
+
+    <div id="caption" class="glass" role="status" aria-live="polite"></div>
+
+    <button type="button" id="doorHint" class="glass" hidden></button>
+
+    <div id="tour" class="glass" hidden>
+      <div class="tt"><b id="tourStep">1/8</b><span id="tourTitle"></span></div>
+      <div class="tc">
+        <button type="button" id="tourPrev" aria-label="Anterior"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button>
+        <button type="button" id="tourPlay" aria-label="Pausa"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button>
+        <button type="button" id="tourNext" aria-label="Siguiente"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
+        <button type="button" id="tourEnd" aria-label="Terminar el recorrido guiado"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+      </div>
+      <i id="tourBar"></i>
+    </div>
+
+    <div id="fp" hidden>
+      <div id="fpTop" class="glass">
+        <div class="loc"><b id="fpWhere">Recorrido</b><span id="fpSub">N+0.00</span></div>
+        <span class="fh">WASD · Moverse · Ratón · Mirar · Shift corre · <b>E</b> puertas y ascensores · <b>Esc</b> suelta el ratón</span>
+        <span class="fm">Joystick para caminar · arrastra para mirar · botón E = puertas</span>
+        <button type="button" id="fpOut" class="btn">Volver al exterior</button>
+        <button type="button" id="fpExit" class="btn">Visualizar <kbd>Esc</kbd></button>
+      </div>
+      <div id="lockHint" class="glass" hidden>Clic para mirar con el ratón · <b>Esc</b> lo suelta</div>
+      <canvas id="mini" width="300" height="420" aria-label="Minimapa con su posición y dirección"></canvas>
+      <div id="joy" aria-hidden="true"><i></i></div>
+      <button type="button" id="doorBtn" aria-label="Abrir o cerrar la puerta (E)">E</button>
+      <div id="cross" aria-hidden="true"></div>
+    </div>
+
+    <div id="legend" class="glass" hidden aria-label="Leyenda de materiales">
+      <span><b style="background:#e8d3cc"></b>Estuco rosa palo</span>
+      <span><b style="background:#7b8887"></b>Vitrina (PS-ARQ-PUERTAS)</span>
+      <span><b style="background:#8f593d"></b>Ladrillo tolete</span>
+      <span><b style="background:#ffd27a;box-shadow:0 0 8px #ffb547"></b>Local</span>
+    </div>
+
+    <div id="perf" class="glass" aria-hidden="true" hidden><span id="fps">–</span> fps <span id="tier"></span></div>
+
+    <div id="approx" role="dialog" aria-modal="true" aria-labelledby="approxTitle" hidden>
+      <div class="glass">
+        <button type="button" class="x" id="approxClose" aria-label="Cerrar">×</button>
+        <h2 id="approxTitle">Información del proyecto</h2>
+        <p class="lead"><b>Edificio Parque</b> · PLANEX · Cocorná, Antioquia. Modelo informativo basado en el DWG y las láminas AR_02 y AR_06 (26-06-26). <b>No apto para construcción.</b> Incluye el Nivel 1 (N+0.00 a N+4.20) con sus fachadas y la plazuela, las calles y los sótanos S1–S3 del DWG (parqueaderos, rampas, escaleras y ascensores). Los pisos 2 a 7 y la cubierta son la siguiente fase.</p>
+        <h3>Controles</h3>
+        <ul>
+          <li><b>Visualizar:</b> arrastra para girar · rueda o pellizco para acercar · clic derecho o dos dedos para desplazar · teclas 1–8 vistas · clic en un elemento para ver su ficha.</li>
+          <li><b>Recorrer:</b> WASD o flechas · clic para mirar con el ratón (Esc lo suelta; Esc otra vez vuelve a Visualizar) · Shift corre · E abre puertas y llama ascensores · M minimapa.</li>
+        </ul>
+        <h3>Qué viene del plano y qué es aproximado</h3>
+        <h3>Del plano</h3>
+        <ul>
+          <li><b>Muros:</b> solo lo que dibuja el DWG, en revoque liso (sin zócalos ni muretes de ladrillo o laja en la plazuela): todas las capas de muro del DWG en la planta Nivel 1 (A-MUROS, MUROS, PS-ARQ-MUROS) más las vitrinas y tabiques de PS-ARQ-PUERTAS. Las dos paredes de la escalera salen de la lámina AR_02 vectorial.</li>
+          <li><b>Columnas:</b> las 40 del bloque estructural <i>columnas</i> del DWG (capa 30_COLUMNA; 0,45 × 0,50 y 1,00 × 0,50 m), con error de posición ≤ 2 mm.</li>
+          <li><b>Registro con la lámina:</b> escala con las 18 áreas rotuladas y traslación con los dos ductos de 0,70 m (shut de basura). Residual &lt; 1 cm; ver <i>docs/verificacion/06</i>.</li>
+          <li><b>Locales 101–118:</b> polígono y área del DWG (90,08 a 15,73 m²).</li>
+          <li><b>Fachada al parque:</b> posiciones de vanos del DWG (la planta gobierna en horizontal); alturas de vitrinas, travesaños, arcos y franja de ladrillo de la fachada frontal AR_06 (la elevación gobierna en vertical). Vitrinas a piso, sin zócalo, por decisión del cliente (3-dic-2026).</li>
+          <li><b>Fachada N2 (solo el frente del balcón):</b> cinco módulos según AR_06; los antepechos de ladrillo de los módulos 1, 3 y 5 y barandas en 2 y 4. El módulo central queda centrado exactamente sobre la puerta.</li>
+          <li><b>Puertas de los locales:</b> el DWG y el SketchUp dibujan las fachadas de vidrio sin puertas. Se modeló una hoja de vidrio provisional de 0,90 m en cada local (marco de aluminio oscuro, manija, al travesaño de la vitrina), marcada como <i>propuesta, no está en el plano</i> (ver <i>docs/auditoria-planos.md</i> §7). Los locales siguen vacíos por dentro, como en el render. <b>Todas las puertas del edificio (25) usan el mismo sistema:</b> arrancan cerradas, <b>E</b> abre o cierra la que apuntas (o la más cercana a menos de 2 m), giro de 0,6 s, y cerradas bloquean el paso.</li>
+          <li><b>Plazoleta, baños, escaleras y ascensores:</b> fuente, 7 mesas, 24 sillas, jardineras, bancas y deck del bloque X-253; aparatos sanitarios, mesón y ejes de lavamanos; dos escaleras en U con puertas de acero de emergencia (letrero «SALIDA DE EMERGENCIA»); dos shuts de basura junto a los lavamanos (definidos por el cliente el 3-dic-2026 sobre los ductos de 0,70 m del DWG); cuarto técnico junto a los baños con puerta doble de acero, letrero «CUARTO TÉCNICO» y racks de red (decisión del cliente, 3-dic-2026); puertas de ascensor en la cara norte. Auditoría en <i>docs/auditoria-planos.md</i>.</li>
+          <li><b>Frente al parque (terreno real):</b> el andén baja 1,00 m en 16,22 m de P-0 (N+0.00, a la derecha) a P-1 (N−1.00, a la izquierda), con dos escalones hacia la calle y un zócalo de revoque bajo las vitrinas. El ingreso salva el hueco de 0,57 m (jamba izquierda) y 0,44 m (derecha) con una rampa que está toda dentro del arco, en el mismo porcelanato del piso, de 1,75 m hasta la puerta del DWG (pendiente real 32,6 % / 25,1 %; la cota 16,25 % del tooltip no se aplicó); no cumple la NTC 4143 (ver <i>docs/auditoria-planos.md</i> §12). En recorrido se sube suave por los escalones y la rampa hasta N+0.00.</li>
+          <li><b>Calle posterior:</b> tres sótanos y tres puertas vehiculares del plano vigente (S3 N−9.00, S2 N−6.00, S1 N−3.00); perfil por los tres umbrales. Los renders son anteriores y muestran menos accesos.</li>
+          <li><b>Sótanos S1, S2 y S3:</b> de las plantas S1/S2/S3 del DWG (capas A-MUROS, MUROS, PS-ARQ-MUROS, 30_COLUMNA, bloque «Parqueaderos», X-253, PS-ARQ-PISO01), registradas sobre las láminas con error &lt; 1 cm: muros y columnas exactos, 24 parqueaderos de 5,00 × 2,50 m numerados por nivel (72 en total), 2 zonas de motos, flechas, núcleos de escaleras y ascensores, puertas de acero (mismo sistema de puertas, E) y la rampa de cada puerta de 4,50 m de largo entre la calle (perfil real) y el piso del nivel: S1 y S2 suben desde la calle, S3 baja. Cotas N−3.00 / N−6.00 / N−9.00 del corte AR_07. Menú <i>Sótanos</i>: vista de cada nivel y «Entrar a pie» desde la calle.</li>
+        </ul>
+        <h3>Aproximado</h3>
+        <ul>
+          <li><b>Sótanos:</b> acabados propuestos (concreto pulido, muros pintados, franjas amarillo/negro en las columnas, líneas blancas, luminarias LED lineales; el plano no los especifica). La superficie de cada rampa se interpola entre el perfil de la calle y el piso del nivel (el DWG solo da su planta). Cortinas enrollables abiertas; el paño del cuarto técnico de S2 no tiene puerta en el DWG.</li>
+          <li><b>Decisiones de diseño tomadas de las fotos</b> (la arquitecta no tiene más especificación; ver <i>docs/materiales.json</i>):
+            <ul>
+              <li>Ladrillo: tolete prensado a soga, terracota-pardo parejo, junta fina; anillos de arco y jambas a sardinel radial; faja de ladrillo bajo el borde de cada losa (no un antepecho macizo).</li>
+              <li>Zócalo: ladrillo hasta 1,00 m en los machones (AR_06); piedra laja en los muros de la plazoleta (render).</li>
+              <li>Piso y mobiliario de la plazuela (referencia de la arquitecta Andrea, 3-dic-2026): porcelanato pulido crema de formato grande con cenefa beige oscura e incrustación salvia en rombo; mesas bistró de nogal y redondas con tapa de roble sobre pedestal de concreto crema, sillones de ratán, bancas-jardinera de concreto y roble, jardineras con plantas finas (boj bajo, pasto mondo, gramíneas, lavanda, begonias, hortensias y jazmín), sombrillas de lona crema; el pasaje queda vacío. Posiciones del DWG sin cambio; texturas y mobiliario son procedurales, una interpretación de las fotos.</li>
+              <li>Pintura: rosa palo claro mate (blanco rosado cálido), tomado de los renders; sin código de marca.</li>
+              <li>Carpintería: bronce oscuro hacia el parque y negra atrás. Vitrinas de vidrio claro con travesaño y un parante; ingreso en arco con dos hojas de madera y vidrio con cabeza en arco, sin parante central (abren solas al acercarse y dejan el vano libre); faroles negros tipo cochero. El render mostraba antepecho y escalones en las vitrinas; el 3-dic-2026 el cliente decidió que en todo el edificio el vidrio llega al piso, sin zócalo, con un marco inferior delgado. Se quitó el antepecho de ladrillo del pasaje, la plazuela, los corredores, la fachada al parque y la posterior.</li>
+              <li>Calle del parque en asfalto con línea de ladrillo junto al sardinel y línea blanca, como en los renders (la foto real muestra hoy adoquín).</li>
+              <li>Señalización: los renders no muestran avisos; solo una placa discreta de bronce con el número del local junto a cada vitrina.</li>
+              <li>Parqueaderos: se sigue el DWG (tres puertas vehiculares); el ingreso nuevo del SketchUp no está en el plano.</li>
+            </ul></li>
+          <li>Espesor de losa 0,32 m (constante editable; el plano no lo da). Alturas de puertas interiores 2,30 / 2,10 y acabados de baños (cerámica clara) son supuestos: el plano no los acota.</li>
+          <li>Escaleras con 16 contrahuellas de 0,1875 m como en la planta; N1→N2 mide 4,20 m y pediría unas 23–24 (pendiente con PLANEX). El andén se deja plano en N+0: la "rampa de bajada" del ingreso no tiene cota.</li>
+          <li>Iluminación de tarde cálida y cielo generado imitan el ambiente de los renders; no es un estudio solar. Los lavados de luz de las luminarias y faroles están pintados (no son luces dinámicas). Si la tarjeta gráfica no dibuja bien la escena, el visor baja solo a un modo seguro; también se puede forzar con <i>?seguro=1</i>.</li>
+          <li>Sobre la fachada al parque solo se modela la losa N+4.20 con el balcón de 1,00 m de AR_03, sus luces empotradas y la faja de ladrillo del borde. Balcones, muros y ventanas del piso 2 se ven en los renders pero pertenecen a la fase de apartamentos y no se modelan todavía.</li>
+          <li>La jardinera de ladrillo y las materas con palmas del frente son ambientación de los renders. Las matas del pasaje se quitaron porque no están en planos ni renders. Se quitaron sombrillas, mesas, árboles y carros del parque porque no aparecen en los renders.</li>
+          <li>N+0.00 es el cero arquitectónico; no está amarrado a la topografía (V-NODE Z 992–1016).</li>
+        </ul>
+        <h3>No incluido</h3>
+        <ul>
+          <li>Pisos 2 a 7 y cubierta (siguiente fase). Los sótanos S1–S3 sí están: parqueaderos, rampas, portones, escaleras y ascensores.</li>
+          <li>El SketchUp (.skp) que mostró PLANEX (2-dic-2026) no se ha entregado (solo capturas y video); este modelo sigue el DWG (21-oct) y los PDF 26-06-26 (20-oct).</li>
+        </ul>
+      </div>
+    </div>
+
+  </body>
+</html>
