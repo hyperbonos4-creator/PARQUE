@@ -1,5 +1,5 @@
 /** Warm-white apartment paint: which faces get it (pure plan logic, shared by the builder and verify). */
-import { DOOR_HEAD, WINDOW_HEAD, WINDOW_SILL, apartmentAt, ceilingZ, floorZ, glazingSill, plan, pointInRingT, roomAt } from "../../torre.ts";
+import { DOOR_HEAD, WINDOW_HEAD, WINDOW_SILL, apartmentAt, ceilingZ, floorZ, openingSill, plan, pointInRingT, roomAt } from "../../torre.ts";
 import { type TowerId } from "../../vertical.ts";
 import { aptBuiltOf, type AptBuilt } from "../../apartmentDoors.ts";
 
@@ -108,7 +108,7 @@ function aptPaintWalls(add: (b: PaintBox) => void, id: TowerId, z: number) {
         const s1 = (k + 1) * sl;
         const mx = a[0] + ux * ((s0 + s1) / 2);
         const my = a[1] + uy * ((s0 + s1) / 2);
-        if (sol.wall && inGap(mx, my, doors, 0.03)) continue;
+        if (sol.wall && inGap(mx, my, doors, 0.02)) continue;
         for (const s of [1, -1] as const) {
           const qx = mx + s * px * 0.1;
           const qy = my + s * py * 0.1;
@@ -129,7 +129,8 @@ function aptPaintWalls(add: (b: PaintBox) => void, id: TowerId, z: number) {
             const w0 = Math.max(s0, Math.min(...cs));
             const w1 = Math.min(s1, Math.max(...cs));
             if (w0 > s0 + 0.01) pieces.push([s0, w0, [[0, H]]]);
-            if (w1 > w0) pieces.push([w0, w1, [[0, glazingSill(winCuts)], [WINDOW_HEAD, H]]]);
+            const sill = openingSill(id, winCuts);
+            if (w1 > w0) pieces.push([w0, w1, [...(sill > 0.08 ? [[0, sill] as [number, number]] : []), [WINDOW_HEAD, H]]]);
             if (s1 > w1 + 0.01) pieces.push([Math.max(w1, s0), s1, [[0, H]]]);
           }
           (runs[s] ??= []).push(...pieces);
@@ -164,7 +165,7 @@ function paintWindowReveals(add: (b: PaintBox) => void, id: TowerId, z: number) 
     const alongX = w.axis === "x";
     const midX = (w.x0 + w.x1) / 2;
     const midY = (w.y0 + w.y1) / 2;
-    const sill = glazingSill(w);
+    const sill = openingSill(id, w);
     for (const s of [-1, 1] as const) {
       const qx = midX + (alongX ? 0 : s * 0.5);
       const qy = midY + (alongX ? s * 0.5 : 0);

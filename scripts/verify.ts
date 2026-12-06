@@ -5,7 +5,7 @@ const GATES_OPEN = ["S1-gate", "S2-gate", "S3-gate"];
 import { DOORS, DOOR_BY_ID, DoorState, GATE_SECONDS, LEAF_TO_DOOR, SWING_SECONDS, pickDoor } from "../src/doors.ts";
 import { wallPieces } from "../src/walls.ts";
 import { aptPaintPieces, aptSolids, inGap as aptInGap, isIndoorPoint as aptIndoor } from "../src/scene/torre/aptPaint.ts";
-import { ceilingZ as ceilingZOf, roomAt as towerRoomAt, WINDOW_HEAD as T_WIN_HEAD, glazingSill as tGlazingSill } from "../src/torre.ts";
+import { ceilingZ as ceilingZOf, roomAt as towerRoomAt, WINDOW_HEAD as T_WIN_HEAD, openingSill, pointInRingT } from "../src/torre.ts";
 import { stairRailPlan } from "../src/scene/circulacion/stairDraw.ts";
 import { barrierRings, makeCollider, pointInRing, type CollisionGeom } from "../src/collision.ts";
 import { ANDEN_Y, ENTRY, FACADE_X0, FACADE_X1, FRONT_BARRIERS, FRONT_SOLID_ZONE, P0, P1, RAMP, DOOR_SHIFT, DWG_DOOR_Y, FLOOR_MATERIAL, RAMP_MATERIAL, RAMP_MID_X, RAMP_SLOPE_LABELLED, RECESS_WALL_INTO, frontGround, rampCorners, rampSlopeAt, rampVertices, rampVisualZ, rampZ, recessWallBottom, SIDEWALK_RUN, STEPS, STEP_RISER, STREET_DROP, sidewalkSlope, sidewalkZ } from "../src/front.ts";
@@ -2335,6 +2335,70 @@ console.log(`SKP pilares fachada parque (DWG → SKP): ${skpPierDeltas.join("; "
       console.log(`puertas: ${n} con cabeza horizontal, hojas a escuadra del muro y del ancho del vano, sin ranura sobre la hoja`);
     }
 
+    // Recorrido: an open apartment leaf must not pass through a wall, the closed leaf
+    // must sit in the opening (not inside the wall), and a balcony door must have glass
+    // to the floor — no opaque paint plate across the pane.
+    {
+      let openHits = 0;
+      let closedBuried = 0;
+      let bare = 0;
+      for (const b of aptBuilt()) {
+        const l = b.def.leaves[0];
+        const walls = towerPlan(b.floor).walls.filter((w) => !w.railing);
+        const inside = (x: number, y: number) => walls.some((w) => pointInRingT(x, y, w.ring));
+        const a0 = Math.atan2(b.uy, b.ux);
+        const ang = l.swing ?? Math.PI / 2;
+        const a = a0 + l.sign * ang;
+        const ox = Math.cos(a);
+        const oy = Math.sin(a);
+        let hit = false;
+        for (let i = 3; i <= 8 && !hit; i++) {
+          const s = (l.len * i) / 8;
+          for (const k of [0, 0.018, -0.018]) {
+            if (inside(l.pivot[0] + ox * s - oy * k, l.pivot[1] + oy * s + ox * k)) hit = true;
+          }
+        }
+        checks++;
+        if (hit) {
+          openHits++;
+          if (openHits <= 6) fail(`puerta ${b.def.id} (${b.def.label}): la hoja abierta atraviesa un muro`);
+        }
+        const mx = l.pivot[0] + b.ux * l.len * 0.55;
+        const my = l.pivot[1] + b.uy * l.len * 0.55;
+        checks++;
+        if (inside(mx, my)) {
+          closedBuried++;
+          if (closedBuried <= 4) fail(`puerta ${b.def.id}: la hoja cerrada queda dentro del muro`);
+        }
+      }
+      for (const id of TOWER_IDS) {
+        const p = towerPlan(id);
+        for (const w of [...p.windows, ...(p.glazing ?? [])]) {
+          if (openingSill(id, w) !== 0) continue;
+          const mx = (w.x0 + w.x1) / 2;
+          const my = (w.y0 + w.y1) / 2;
+          const z = floorZOf(id);
+          const covered = aptPaintPieces(id).some((b) => {
+            const h = z + 1.2;
+            if (h < b.z0 + 0.02 || h > b.z1 - 0.02) return false;
+            const dx = mx - b.cx;
+            const dy = my - b.cy;
+            return Math.abs(dx * b.ux + dy * b.uy) <= b.len / 2 && Math.abs(dx * b.uy - dy * b.ux) <= b.T / 2 + 0.004;
+          });
+          checks++;
+          if (covered) {
+            bare++;
+            if (bare <= 4) fail(`balcón ${id}: pintura opaca tapa el vidrio en (${mx.toFixed(2)}, ${my.toFixed(2)})`);
+          }
+        }
+      }
+      const src = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../src/scene/torre/index.ts"), "utf8");
+      const park = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../src/scene/fachadas/balcones.ts"), "utf8");
+      checks++;
+      if (!src.includes('"glazing"') || !park.includes('"glazing"')) fail("balcón: las puertas-ventana no usan el vidrio con reflejo (glazing)");
+      console.log(`recorrido: hojas abiertas fuera de muros (${openHits} fallos), cerradas en el vano (${closedBuried}), vidrio de balcón sin placa opaca (${bare})`);
+    }
+
     // Luisa 4-dic-2026 (ajustes): terrace dividers, ventiladero grilles, tile roof, no lámina, rear plate
     {
       const inObs = (id: TowerId, x: number, y: number) => towerCollision(id).obstacles.some((r) => pointInRing(x, y, r));
@@ -2453,7 +2517,11 @@ function fmtTower(z: number) {
       const mxw = (w.x0 + w.x1) / 2;
       const myw = (w.y0 + w.y1) / 2;
       const ins = [-1, 1].filter((sg) => aptIndoor(id, mxw + (w.axis === "x" ? 0 : sg * 0.5), myw + (w.axis === "x" ? sg * 0.5 : 0)));
-      solids.push({ ring, bands: [[0, Math.max(0, tGlazingSill(w) - 0.02)], [T_WIN_HEAD + 0.02, Math.min(2.5, ceilingZOf(id) - z - 0.03)]], wall: false, win: { axis: w.axis, ins } });
+      const sill = openingSill(id, w);
+      const bands: Array<[number, number]> = [];
+      if (sill > 0.08) bands.push([0, Math.max(0.05, sill - 0.02)]);
+      bands.push([T_WIN_HEAD + 0.02, Math.min(2.5, ceilingZOf(id) - z - 0.03)]);
+      solids.push({ ring, bands, wall: false, win: { axis: w.axis, ins } });
     }
     const gaps = p.doors.filter((d) => d.gap).map((d) => d.gap!);
     const aptDoorsHere = aptBuilt().filter((b) => b.floor === id);

@@ -431,7 +431,7 @@ function windowFrame(put: Put, wd: { x0: number; y0: number; x1: number; y1: num
     const m = (a0 + a1) / 2;
     B(m - 0.03, h0 + F, m + 0.03, h1 - F, "frame");
   }
-  B(a0 + F, h0 + F, a1 - F, h1 - F, "glass", 0.01);
+  B(a0 + F, h0 + F, a1 - F, h1 - F, "glazing", 0.012);
 }
 
 export function buildTower(put: Put) {

@@ -134,7 +134,7 @@ function gridWindow(put: Put, putD: Put, x0: number, x1: number, y0: number, y1:
       putD("woodDark", box(a + 0.02, h - 0.016, c - 0.02, b - 0.02, h + 0.016, c + 0.02)); // glazing bars
     }
   }
-  B(x0 + F, h0 + 0.1, x1 - F, h1 - F, "glass", 0.012);
+  B(x0 + F, h0 + 0.1, x1 - F, h1 - F, "glazing", 0.016);
 }
 
 /** Segmental arch of the Piso 3 windows (render + AR_06: arched heads on the middle floor). */
@@ -213,7 +213,7 @@ function archedWindow(put: Put, putD: Put, x0: number, x1: number, y0: number, y
     gl.lineTo(x, at(x) - F);
   }
   gl.lineTo(x0 + F, h0 + 0.1);
-  put("glass", extrudeZ(gl, c - 0.006, c + 0.006, 1));
+  put("glazing", extrudeZ(gl, c - 0.008, c + 0.008, 1));
 }
 
 /** Park front of one floor: grid windows, per-window balconies, sconces. `put` is the floor group. */

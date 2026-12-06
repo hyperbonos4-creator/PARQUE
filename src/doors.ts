@@ -28,6 +28,8 @@ export interface DoorLeaf {
   height: number;
   /** Double doors: this leaf carries the meeting strip over the joint (t49). */
   astragal?: boolean;
+  /** How far the leaf turns when fully open, radians. Default π/2. */
+  swing?: number;
 }
 
 export interface DoorDef {

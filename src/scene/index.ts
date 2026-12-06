@@ -102,6 +102,7 @@ export function createScene(): ParqueScene {
       mesh.position.set(hinge[0], hinge[5] ?? 0, hinge[1]);
       mesh.userData.leafSign = hinge[2];
       mesh.userData.baseYaw = hinge[4] ?? 0;
+      mesh.userData.swing = (hinge as number[])[6] ?? Math.PI / 2;
       mesh.userData.doorId = PARKING_LEAF_TO_DOOR[part] ?? TOWER_LEAF_TO_DOOR[part] ?? APT_LEAF_TO_DOOR()[part] ?? LEAF_TO_DOOR[part];
       leaves.push(mesh);
     }
@@ -194,7 +195,7 @@ export function createScene(): ParqueScene {
       // Every door of the building (one system, doors.ts): each leaf swings up to 90°.
       for (const m of leaves) {
         const amt = doors[m.userData.doorId] ?? 0;
-        m.rotation.y = (m.userData.baseYaw ?? 0) - m.userData.leafSign * amt * (Math.PI / 2);
+        m.rotation.y = (m.userData.baseYaw ?? 0) - m.userData.leafSign * amt * (m.userData.swing ?? Math.PI / 2);
       }
       for (const m of gates) {
         const amt = doors[m.userData.doorId] ?? 1;
