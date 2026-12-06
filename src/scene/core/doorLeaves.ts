@@ -38,7 +38,7 @@ function fireLeaf(put: Put, leaf: DoorLeaf) {
   const h = leaf.height;
   const s = leaf.sign;
   const T = 0.025;
-  put("steelFire", box(0, 0.02, -T, L, h, T));
+  put("steelFire", box(0, 0, -T, L, h, T));
   const zf = -s * T; // push (stair) face, opposite to the swing
   put("steelBrush", box(0.12, 0.98, zf, L - 0.1, 1.08, zf - s * 0.04));
   put("steelBrush", box(0.1, 1.01, zf, 0.16, 1.05, zf - s * 0.056));
@@ -53,7 +53,7 @@ function techLeaf(put: Put, leaf: DoorLeaf) {
   const L = leaf.len;
   const h = leaf.height;
   const T = 0.025;
-  put("steelFire", box(0, 0.02, -T, L, h, T));
+  put("steelFire", box(0, 0, -T, L, h, T));
   lever(put, L - 0.1, 1.0, T, 1);
   lever(put, L - 0.1, 1.0, -T, -1);
   if (leaf.astragal) put("steelFire", box(L - 0.03, 0.02, leaf.sign * T, L + 0.035, h, leaf.sign * (T + 0.01))); // (t49) meeting strip
@@ -84,7 +84,7 @@ function bathLeaf(put: Put, leaf: DoorLeaf, seed: number) {
   const h = leaf.height;
   const s = leaf.sign;
   const T = 0.02;
-  slat(put, "oakDoor", 0.0, 0.015, -T, L, h - 0.01, T, seed * 7);
+  slat(put, "oakDoor", 0.0, 0.0, -T, L, h, T, seed * 7);
   const zc = -s * T; // corridor face (opposite to the swing)
   const zi = s * T; // cabin face
   put("steelBrush", box(0.0, 0.015, zc, L, 0.135, zc - s * 0.002)); // kick plate (corridor face)
@@ -138,11 +138,13 @@ const DOOR_HINGES: Record<string, [number, number, number, number, number?]> = O
  * wood (or lacquer) slab, three hinges on the pivot edge, and a lever on both faces.
  * `entry` uses a warmer oak with two raised panels; interior doors are painted lacquer.
  * Built in local +x from the hinge, same convention as every other leaf.
+ * Solid core first: open panel cavities used to leak light (and from a distance the
+ * thin stiles vanished, so the opening read as wall with a black slot).
  */
 function aptLeaf(put: Put, leaf: DoorLeaf, entry: boolean, plate?: string) {
   const L = leaf.len;
   const h = leaf.height;
-  const T = 0.021;
+  const T = 0.028;
   const mat = entry ? "oakDoor" : "lacquer";
   const panel = entry ? "walnut" : "hpl";
   const ST = 0.1;
@@ -150,23 +152,22 @@ function aptLeaf(put: Put, leaf: DoorLeaf, entry: boolean, plate?: string) {
   const RT = 0.14;
   const RM = 0.12;
   const mid = 1.02;
-  const wood = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, seed: number) => {
-    if (entry) slat(put, mat, x0, y0, z0, x1, y1, z1, seed);
-    else put(mat, box(x0, y0, z0, x1, y1, z1));
+  // One solid slab (no cavities, no through-panels). Raised panels sit on each face only —
+  // a through-thickness walnut/hpl box z-fought the core and read as a light slot from far.
+  put(mat, box(0, 0, -T, L, h, T));
+  const face = (s: 1 | -1, y0: number, y1: number) => {
+    const z0 = s > 0 ? T : -T - 0.005;
+    const z1 = s > 0 ? T + 0.005 : -T;
+    put(panel, box(ST + 0.02, y0, z0, L - ST - 0.02, y1, z1));
   };
-  // stile-and-rail slab (open panel cavities — panels are not buried in a solid leaf)
-  wood(0.01, 0.015, -T, ST, h - 0.008, T, 11);
-  wood(L - ST, 0.015, -T, L - 0.004, h - 0.008, T, 17);
-  wood(ST, 0.015, -T, L - ST, RB, T, 23);
-  wood(ST, mid - RM / 2, -T, L - ST, mid + RM / 2, T, 29);
-  wood(ST, h - 0.008 - RT, -T, L - ST, h - 0.008, T, 31);
-  const PT = 0.008;
-  put(panel, box(ST + 0.01, RB + 0.01, -PT, L - ST - 0.01, mid - RM / 2 - 0.01, PT));
-  put(panel, box(ST + 0.01, mid + RM / 2 + 0.01, -PT, L - ST - 0.01, h - 0.008 - RT - 0.01, PT));
+  for (const s of [1, -1] as const) {
+    face(s, RB + 0.02, mid - RM / 2 - 0.02);
+    face(s, mid + RM / 2 + 0.02, h - 0.008 - RT - 0.02);
+  }
   // applied molding, 3 mm proud of each face
-  for (const face of [1, -1] as const) {
-    const za = face * T;
-    const zb = face * (T + 0.003);
+  for (const side of [1, -1] as const) {
+    const za = side * T;
+    const zb = side * (T + 0.003);
     const z0 = Math.min(za, zb);
     const z1 = Math.max(za, zb);
     const openings: Array<[number, number, number, number]> = [

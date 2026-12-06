@@ -45,6 +45,7 @@ const POI = [
   ["plazoleta", "Plazuela"],
   ["banos", "Baños"],
   ["escalera-comun", "Escalera común"],
+  ["tunel-puertas", "Túnel · puerta a distancia"],
   ["escalera-emergencia", "Escalera de emergencia"],
   ["ascensor", "Ascensores"],
   ["posterior", "Calle posterior y accesos a sótanos"],

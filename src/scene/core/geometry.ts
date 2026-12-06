@@ -275,6 +275,19 @@ function rectMinusHoles(r: number[], holes: number[][]): number[][] {
   return out;
 }
 
+/** Vertical wall prism (plan ring extruded in world y) with polygonal holes cut through. */
+function holedPrism(ring: number[][], holes: number[][][], y0: number, y1: number) {
+  const shape = new THREE.Shape(ring.map((p) => new THREE.Vector2(p[0], -p[1])));
+  for (const h of holes) {
+    if (h.length < 3) continue;
+    shape.holes.push(new THREE.Path(h.map((p) => new THREE.Vector2(p[0], -p[1]))));
+  }
+  const g = new THREE.ExtrudeGeometry(shape, { depth: y1 - y0, bevelEnabled: false });
+  g.translate(0, 0, y0);
+  g.rotateX(-Math.PI / 2);
+  return g;
+}
+
 /** Horizontal plate over a plan ring with rectangular holes, y0..y1 (world up). */
 function holedPlate(ring: number[][], holes: number[][], y0: number, y1: number) {
   const shape = new THREE.Shape(ring.map((p) => new THREE.Vector2(p[0], -p[1])));
@@ -293,5 +306,5 @@ function holedPlate(ring: number[][], holes: number[][], y0: number, y1: number)
   return g;
 }
 
-export { pending, sanitize, box, prism, rectRing, extrudeZ, archShape, spandrel, archSurround, rng, pointInRingLocal, lifted, slopedSlab, plinth, placed, frac, rod, tube, rectMinusHoles, holedPlate };
+export { pending, sanitize, box, prism, holedPrism, rectRing, extrudeZ, archShape, spandrel, archSurround, rng, pointInRingLocal, lifted, slopedSlab, plinth, placed, frac, rod, tube, rectMinusHoles, holedPlate };
 export type { Put, Bucket };
