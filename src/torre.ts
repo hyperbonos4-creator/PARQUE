@@ -13,6 +13,7 @@ import { D, W } from "./parking.ts";
 import { FLOOR_Z, ROOF_Z, STAIR_CORES, TOWER_IDS, type TowerId } from "./vertical.ts";
 import { TOWER_FIRE_BY_FLOOR } from "./towerDoors.ts";
 import { aptLeavesOf } from "./apartmentDoors.ts";
+import { withDoorOpenings } from "./doorOpenings.ts";
 
 export interface TowerWall {
   ring: Ring;
@@ -27,6 +28,10 @@ export interface TowerDoor {
   open: [number, number];
   r: number;
   gap?: Ring;
+  /** Swing of the leaf from the closed position, radians. Default π/2. */
+  swing?: number;
+  /** Unit entrance, from the DWG leaf before the opening was rebuilt. */
+  entry?: boolean;
 }
 export interface TowerOpening {
   kind: "window" | "window?" | "open" | "door" | "glazed";
@@ -149,7 +154,7 @@ function closeEmergencyCorner(p: TowerPlan): TowerPlan {
   return { ...p, walls: [...p.walls, ...extra, { ...ref, ring, holes: undefined } as TowerWall] };
 }
 const OPEN_PLANS: Record<TowerId, TowerPlan> = Object.fromEntries(
-  TOWER_IDS.map((id) => [id, closeEmergencyCorner(closeEmergencyDoorWall(openCommonArrival(LV[DWG_OF[id]])))]),
+  TOWER_IDS.map((id) => [id, withDoorOpenings(closeEmergencyCorner(closeEmergencyDoorWall(openCommonArrival(LV[DWG_OF[id]]))))]),
 ) as Record<TowerId, TowerPlan>;
 export const plan = (id: TowerId): TowerPlan => OPEN_PLANS[id];
 export const ROOF_PLAN: TowerPlan = LV.CUB;
@@ -412,6 +417,23 @@ export function roomAt(id: TowerId, x: number, y: number): string | null {
 export const glazingSill = (w: { x0: number; y0: number; x1: number; y1: number; axis: "x" | "y" }) =>
   (w.axis === "x" ? w.x1 - w.x0 : w.y1 - w.y0) <= 0.62 ? 1.5 : WINDOW_SILL;
 
+/**
+ * Sill of a window that is actually built. A window with floor on both sides
+ * (apartment to balcony / terrace) is a French door: the glass goes to the floor.
+ * Anything else keeps the glazing sill (1.00, or 1.50 for a narrow bath light).
+ */
+export function openingSill(id: TowerId, w: { x0: number; y0: number; x1: number; y1: number; axis: "x" | "y" }) {
+  const slab = plan(id).slab;
+  if (!slab) return glazingSill(w);
+  const alongX = w.axis === "x";
+  const mx = (w.x0 + w.x1) / 2;
+  const my = (w.y0 + w.y1) / 2;
+  const pa: [number, number] = alongX ? [mx, w.y0 - 0.45] : [w.x0 - 0.45, my];
+  const pb: [number, number] = alongX ? [mx, w.y1 + 0.45] : [w.x1 + 0.45, my];
+  if (pointInRingT(pa[0], pa[1], slab) && pointInRingT(pb[0], pb[1], slab)) return 0;
+  return glazingSill(w);
+}
+
 export type FurnitureKind =
   | "wc"
   | "basin"
@@ -479,8 +501,41 @@ export function furnitureOf(id: TowerId): FurnitureItem[] {
     const kind: FurnitureKind = /hab|estudio/.test(n) ? "closet" : /baño/.test(n) ? "vanity" : /comedor|sala/.test(n) ? "table" : "counter";
     out.push({ kind, x0, y0, x1, y1, room });
   }
-  furnCache.set(id, out);
-  return out;
+  const cleared = out.map((f) => clearOfWalls(id, f));
+  furnCache.set(id, cleared);
+  return cleared;
+}
+
+/** Pull a fixture out of the wall it overlaps (DWG blocks often bite 4–8 cm into the wall). */
+function clearOfWalls(id: TowerId, f: FurnitureItem): FurnitureItem {
+  const walls = plan(id).walls;
+  const inside = (x: number, y: number) => walls.some((w) => !w.railing && pointInRingT(x, y, w.ring));
+  let { x0, y0, x1, y1 } = f;
+  if (inside((x0 + x1) / 2, (y0 + y1) / 2)) return f;
+  for (let k = 0; k < 8; k++) {
+    const mx = (x0 + x1) / 2;
+    const my = (y0 + y1) / 2;
+    if (x1 - x0 < 0.22 || y1 - y0 < 0.22) break;
+    let moved = false;
+    if (inside(x0 + 0.02, my)) {
+      x0 += 0.02;
+      moved = true;
+    }
+    if (inside(x1 - 0.02, my)) {
+      x1 -= 0.02;
+      moved = true;
+    }
+    if (inside(mx, y0 + 0.02)) {
+      y0 += 0.02;
+      moved = true;
+    }
+    if (inside(mx, y1 - 0.02)) {
+      y1 -= 0.02;
+      moved = true;
+    }
+    if (!moved) break;
+  }
+  return { ...f, x0, y0, x1, y1 };
 }
 /** Furniture that stops the walker (not chairs, sinks or cooktops on a counter). */
 const BLOCKING: ReadonlySet<FurnitureKind> = new Set(["wc", "bed", "sofa", "fridge", "washer", "counter", "vanity", "closet", "showerScreen", "basin", "table"]);

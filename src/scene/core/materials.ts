@@ -43,7 +43,7 @@ const TILE: Record<string, number | [number, number]> = {
   ...PARK_TILE,
 };
 
-const SHADOWLESS = new Set(["ceramic", "mirror", "wash", "halo", "aptHalo", "aptGlow", "rug", "curtain", "plaza", "borde", "grate", "glass", "foliage", "foliageFlower", "frond", "water", "leaf", "leaf2", "grass", "paver", "adoquin", "asphalt", "lineWhite", "andenTile", "glow", "sign", "ledGreen", "ledAmber", "sage", ...GARDEN_MATERIAL_NAMES, "stem", ...PARK_SHADOWLESS]);
+const SHADOWLESS = new Set(["ceramic", "mirror", "wash", "halo", "aptHalo", "aptGlow", "rug", "curtain", "plaza", "borde", "grate", "glass", "glazing", "foliage", "foliageFlower", "frond", "water", "leaf", "leaf2", "grass", "paver", "adoquin", "asphalt", "lineWhite", "andenTile", "glow", "sign", "ledGreen", "ledAmber", "sage", ...GARDEN_MATERIAL_NAMES, "stem", ...PARK_SHADOWLESS]);
 
 function materials(tex: TexSet, P: PBRSet): Record<string, THREE.Material> {
   // FrontSide by default: every solid here is closed and wound outward.
@@ -129,6 +129,19 @@ function materials(tex: TexSet, P: PBRSet): Record<string, THREE.Material> {
       envMapIntensity: 1.05,
       transparent: true,
       opacity: 0.24,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    }),
+    // French windows and tower glazing. Shop vitrines stay on `glass` (very clear, so the
+    // shop reads through). This one has enough body and sky reflection to read as a pane
+    // with a frame, from the room and from the balcony.
+    glazing: new THREE.MeshStandardMaterial({
+      color: "#d5e3e6",
+      roughness: 0.045,
+      metalness: 0.55,
+      envMapIntensity: 2.1,
+      transparent: true,
+      opacity: 0.46,
       side: THREE.DoubleSide,
       depthWrite: false,
     }),

@@ -5,7 +5,7 @@
  */
 import type { DoorDef, DoorLeaf } from "./doors.ts";
 import { STAIR_CORES, TOWER_IDS, type TowerId } from "./vertical.ts";
-import { apartmentAt, isStairArrivalDoor, plan, roomAt, type TowerDoor } from "./torre.ts";
+import { apartmentAt, furnitureOf, isStairArrivalDoor, plan, pointInRingT, roomAt, type TowerDoor } from "./torre.ts";
 
 const LEAF_THICK = 0.042;
 const CLEAR = 0.03;
@@ -59,6 +59,35 @@ function wallExtents(d: TowerDoor, hx: number, hy: number, _ux: number, _uy: num
   return [t0, t1];
 }
 
+/** Largest swing that keeps the open leaf out of walls and furniture. */
+function clearSwing(id: TowerId, hx: number, hy: number, ux: number, uy: number, sign: number, len: number): number {
+  const walls = plan(id).walls;
+  const furn = furnitureOf(id);
+  const blocked = (x: number, y: number) => {
+    if (walls.some((w) => !w.railing && pointInRingT(x, y, w.ring))) return true;
+    return furn.some((f) => x > f.x0 + 0.03 && x < f.x1 - 0.03 && y > f.y0 + 0.03 && y < f.y1 - 0.03);
+  };
+  const a0 = Math.atan2(uy, ux);
+  let ang = (55 * Math.PI) / 180;
+  for (let deg = 90; deg >= 55; deg -= 5) {
+    const a = a0 + sign * ((deg * Math.PI) / 180);
+    const ox = Math.cos(a);
+    const oy = Math.sin(a);
+    let hit = false;
+    for (let i = 2; i <= 8 && !hit; i++) {
+      const s = (len * i) / 8;
+      for (const k of [0, 0.02, -0.02]) {
+        if (blocked(hx + ox * s - oy * k, hy + oy * s + ox * k)) {
+          hit = true;
+          break;
+        }
+      }
+    }
+    if (!hit) return (deg * Math.PI) / 180;
+  }
+  return ang;
+}
+
 function classify(id: TowerId, d: TowerDoor): { entry: boolean; aptId: string | null; room: string | null } {
   const mx = (d.hinge[0] + d.closed[0]) / 2;
   const my = (d.hinge[1] + d.closed[1]) / 2;
@@ -82,7 +111,7 @@ function buildAll(): AptBuilt[] {
       if (STAIR_CORES.some((c) => isStairArrivalDoor(d, c))) continue;
       const [ux, uy] = unit(d.closed[0] - d.hinge[0], d.closed[1] - d.hinge[1]);
       const cLen = Math.hypot(d.closed[0] - d.hinge[0], d.closed[1] - d.hinge[1]);
-      const len = Math.max(0.5, Math.min(d.r || cLen, cLen) - CLEAR);
+      const len = Math.max(0.42, Math.min(d.r || cLen, cLen) - CLEAR);
             const cross = ux * (d.open[1] - d.hinge[1]) - uy * (d.open[0] - d.hinge[0]);
       const sign = cross > 0 ? 1 : -1;
       const nx = sign > 0 ? -uy : uy;
@@ -92,9 +121,12 @@ function buildAll(): AptBuilt[] {
       const sx = toward >= 0 ? nx : -nx;
       const sy = toward >= 0 ? ny : -ny;
       const pivot: [number, number] = [d.hinge[0] + ux * 0.02, d.hinge[1] + uy * 0.02];
-      const phi = Math.atan2(ux, uy) * 0 + Math.atan2(uy, ux);
+      const phi = Math.atan2(uy, ux);
+      const swing = d.swing ?? clearSwing(id, pivot[0], pivot[1], ux, uy, sign, len);
       const leafId = `${id}-apt-${n}`;
-      const { entry, aptId, room } = classify(id, d);
+      const info = classify(id, d);
+      const entry = d.entry ?? info.entry;
+      const { aptId, room } = info;
       const kind = entry ? ("aptEntry" as const) : ("aptInner" as const);
       const roomBit = room && !/escalera|vacio|vacío|shut|tecnico/i.test(room) ? room : "interior";
       const label = entry ? `Apto ${aptId ?? id} · acceso` : `Apto ${aptId ?? id} · ${roomBit}`;
@@ -106,6 +138,7 @@ function buildAll(): AptBuilt[] {
         len,
         rect: rectAround(pivot, [ux, uy], len, LEAF_THICK),
         height: 2.1,
+        swing,
       };
       const [t0, t1] = wallExtents(d, pivot[0], pivot[1], ux, uy, sx, sy);
       out.push({
@@ -144,10 +177,10 @@ export function aptBuiltOf(id: TowerId): AptBuilt[] {
 export const APT_LEAF_TO_DOOR: () => Record<string, string> = () =>
   Object.fromEntries(aptBuilt().flatMap((b) => b.def.leaves.map((l) => [l.id, b.def.id])));
 
-export function aptDoorHinges(zOf: (id: TowerId) => number): Record<string, [number, number, number, number, number, number]> {
+export function aptDoorHinges(zOf: (id: TowerId) => number): Record<string, [number, number, number, number, number, number, number]> {
   return Object.fromEntries(
     aptBuilt().flatMap((b) =>
-      b.def.leaves.map((l) => [l.id, [l.pivot[0], l.pivot[1], l.sign, l.len, l.baseYaw, zOf(b.floor)] as [number, number, number, number, number, number]]),
+      b.def.leaves.map((l) => [l.id, [l.pivot[0], l.pivot[1], l.sign, l.len, l.baseYaw, zOf(b.floor), l.swing ?? Math.PI / 2] as [number, number, number, number, number, number, number]]),
     ),
   );
 }
@@ -175,7 +208,7 @@ export function aptSwingHits(
   const hx = l.pivot[0];
   const hy = l.pivot[1];
   const a0 = Math.atan2(b.uy, b.ux);
-  const a1 = a0 + b.def.leaves[0].sign * (Math.PI / 2);
+  const a1 = a0 + b.def.leaves[0].sign * (l.swing ?? Math.PI / 2);
   const len = l.len + 0.04;
   if (inside(hx, hy)) return true;
   for (let i = 0; i <= 8; i++) {

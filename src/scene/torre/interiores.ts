@@ -158,7 +158,7 @@ function furniture(put: Put, putD: Put, id: TowerId, z: number) {
         })();
         B("dark", 0, 0, w, d - 0.06, 0, 0.1);
         B(f.kind === "counter" ? "lacquer" : "oak", 0.01, 0.01, w - 0.01, d - 0.02, 0.1, top - 0.04);
-        B("quartz", -0.015, -0.015, w + 0.015, d + 0.02, top - 0.04, top);
+        B("quartz", 0, 0, w, d, top - 0.04, top);
         const n = Math.max(1, Math.round(w / 0.45));
         for (let i = 0; i < n; i++) {
           const u0 = 0.02 + (i * (w - 0.04)) / n;
@@ -220,18 +220,18 @@ function furniture(put: Put, putD: Put, id: TowerId, z: number) {
         break;
       }
       case "closet": {
-        all("oak", 0, 0.08, 0.0);
-        all("lacquer", 0.08, 2.22, 0.01);
-        all("lacquer", 2.22, 2.28);
-        const { w, d, B } = frame(put, f, backSide(walls, f), z);
+        const side = backSide(walls, f);
+        const { w, d, B } = frame(put, f, side, z);
+        B("dark", 0.012, 0.02, w - 0.012, d - 0.05, 0, 0.07);
+        B("lacquer", 0.012, 0.03, w - 0.012, d - 0.03, 0.07, 2.26);
         const n = Math.max(2, Math.round(w / 0.5));
         const dw = w / n;
         for (let i = 0; i < n; i++) {
-          const u0 = i * dw + 0.008;
-          const u1 = (i + 1) * dw - 0.008;
-          B("oak", u0, d - 0.02, u1, d + 0.006, 0.1, 2.2);
-          const hx = i % 2 === 0 ? u1 - 0.05 : u0 + 0.05;
-          B("blackMatte", hx - 0.008, d, hx + 0.008, d + 0.018, 0.95, 1.28);
+          const u0 = i * dw + 0.01;
+          const u1 = (i + 1) * dw - 0.01;
+          B("oak", u0, d - 0.03, u1, d - 0.004, 0.09, 2.24);
+          const hx = i % 2 === 0 ? u1 - 0.06 : u0 + 0.06;
+          B("blackMatte", hx - 0.008, d - 0.004, hx + 0.008, d + 0.012, 0.9, 1.25);
         }
         break;
       }
@@ -325,31 +325,88 @@ function furniture(put: Put, putD: Put, id: TowerId, z: number) {
         void d;
         break;
       }
-      case "showerScreen":
-        all("glass", 0.03, 2.05, 0.0);
-        all("chrome", 0, 0.03);
-        all("chrome", 2.05, 2.1);
-        break;
       case "shower": {
-        const { w, d, B } = frame(put, f, backSide(walls, f), z);
-        const m = w / 2;
-        B("chrome", m - 0.012, 0, m + 0.012, 0.03, 1.0, 2.15);
-        B("chrome", m - 0.1, 0.03, m + 0.1, 0.23, 2.1, 2.15);
-        B("chrome", m - 0.05, 0, m + 0.05, 0.06, 1.05, 1.16);
-        B("ceramic", 0.02, 0.02, w - 0.02, Math.max(0.1, d - 0.02), 0.0, 0.04);
+        // Plato, desagüe y rociador contra el muro; el vidrio va en el lado abierto.
+        const side = backSide(walls, f);
+        const { w, d, B } = frame(put, f, side, z);
+        B("ceramic", 0.015, 0.015, w - 0.015, d - 0.015, 0, 0.045);
+        B("chrome", w / 2 - 0.04, w / 2 + 0.04, d / 2 - 0.04, d / 2 + 0.04, 0.045, 0.05);
+        B("dark", w / 2 - 0.025, w / 2 + 0.025, d / 2 - 0.025, d / 2 + 0.025, 0.05, 0.054);
+        B("chrome", w / 2 - 0.012, w / 2 + 0.012, 0.01, 0.04, 1.05, 2.05);
+        B("chrome", w / 2 - 0.11, w / 2 + 0.11, 0.02, 0.22, 2.02, 2.08);
+        const hasScreen = items.some(
+          (q) => q.kind === "showerScreen" && q.x0 < f.x1 + 0.05 && q.x1 > f.x0 - 0.05 && q.y0 < f.y1 + 0.05 && q.y1 > f.y0 - 0.05,
+        );
+        if (!hasScreen) {
+          const open = (["x0", "x1", "y0", "y1"] as Side[]).filter((s) => {
+            const p: Record<Side, [number, number]> = {
+              x0: [f.x0 - 0.12, (f.y0 + f.y1) / 2],
+              x1: [f.x1 + 0.12, (f.y0 + f.y1) / 2],
+              y0: [(f.x0 + f.x1) / 2, f.y0 - 0.12],
+              y1: [(f.x0 + f.x1) / 2, f.y1 + 0.12],
+            };
+            const [px, py] = p[s];
+            return !walls.some((ring) => pointInRingT(px, py, ring)) && !!apartmentAt(id, px, py);
+          });
+          const face = open.sort((a, b) => (a[0] === "y" ? f.x1 - f.x0 : f.y1 - f.y0) - (b[0] === "y" ? f.x1 - f.x0 : f.y1 - f.y0))[0];
+          if (face) {
+            const span = face[0] === "y" ? w : d;
+            const gap = Math.min(0.55, span * 0.38);
+            if (face === "y0" || face === "y1") {
+              const v = face === "y0" ? 0.012 : d - 0.02;
+              B("glazing", 0.02, span - gap - 0.02, v, v + 0.008, 0.06, 1.95);
+              B("chrome", 0.02, span - gap - 0.02, v - 0.004, v + 0.012, 0.05, 0.065);
+              B("chrome", 0.012, 0.024, v - 0.006, v + 0.014, 0.05, 1.95);
+            } else {
+              const u = face === "x0" ? 0.012 : w - 0.02;
+              B("glazing", u, u + 0.008, 0.02, span - gap - 0.02, 0.06, 1.95);
+              B("chrome", u - 0.004, u + 0.012, 0.02, span - gap - 0.02, 0.05, 0.065);
+              B("chrome", u - 0.006, u + 0.014, 0.012, 0.024, 0.05, 1.95);
+            }
+          }
+        }
+        break;
+      }
+      case "showerScreen": {
+        const thinX = f.x1 - f.x0 < f.y1 - f.y0;
+        const side: Side = thinX ? "x0" : "y0";
+        const { w, d, B } = frame(put, f, side, z);
+        if (thinX) {
+          B("glazing", w / 2 - 0.006, w / 2 + 0.006, 0.02, d - 0.02, 0.06, 1.95);
+          B("chrome", w / 2 - 0.012, w / 2 + 0.012, 0.015, d - 0.015, 0.05, 0.065);
+          B("chrome", w / 2 - 0.012, w / 2 + 0.012, 0.015, 0.03, 0.05, 1.95);
+        } else {
+          B("glazing", 0.02, w - 0.02, d / 2 - 0.006, d / 2 + 0.006, 0.06, 1.95);
+          B("chrome", 0.015, w - 0.015, d / 2 - 0.012, d / 2 + 0.012, 0.05, 0.065);
+          B("chrome", 0.015, 0.03, d / 2 - 0.012, d / 2 + 0.012, 0.05, 1.95);
+        }
         break;
       }
       case "bed": {
-        const { w, d, B, R } = frame(put, f, backSide(walls, f, "short"), z);
-        B("walnut", 0, 0, w, d, 0.0, 0.26);
-        R("walnut", 0, 0, w, 0.08, 0, 1.08, 0.02);
-        R("linen", 0.03, 0.06, w - 0.03, d - 0.03, 0.24, 0.48, 0.05);
-        R("duvet", -0.02, 0.4, w + 0.02, d + 0.02, 0.4, 0.58, 0.07);
-        R("throwBlue", -0.03, d - 0.5, w + 0.03, d - 0.12, 0.5, 0.61, 0.04);
-        const pw = w > 1.3 ? w / 2 - 0.12 : w - 0.2;
-        R("linen", 0.08, 0.1, 0.08 + pw, 0.42, 0.5, 0.68, 0.07);
-        if (w > 1.3) R("linen", w - 0.08 - pw, 0.1, w - 0.08, 0.42, 0.5, 0.68, 0.07);
-        R("pillowBlue", w / 2 - 0.22, 0.26, w / 2 + 0.22, 0.42, 0.54, 0.8, 0.06);
+        // Cama a escuadra, cabecero contra el muro corto: base, colchón, tendido y almohadas.
+        const { w, d, B } = frame(put, f, backSide(walls, f, "short"), z);
+        const W0 = 0.02;
+        const W1 = w - 0.02;
+        B("sofaFabric", W0 - 0.03, W1 + 0.03, 0.01, 0.07, 0.02, 1.05);
+        B("walnut", W0, W1, 0.08, d - 0.02, 0.1, 0.28);
+        for (const [u, v] of [
+          [W0 + 0.06, 0.14],
+          [W1 - 0.1, 0.14],
+          [W0 + 0.06, d - 0.12],
+          [W1 - 0.1, d - 0.12],
+        ])
+          B("walnut", u, u + 0.04, v, v + 0.04, 0.02, 0.1);
+        B("linen", W0 + 0.015, W1 - 0.015, 0.1, d - 0.03, 0.28, 0.5);
+        const duvet0 = 0.1 + (d - 0.12) * 0.32;
+        B("duvet", W0 - 0.01, W1 + 0.01, duvet0, d + 0.01, 0.46, 0.56);
+        B("throwBlue", W0 - 0.015, W1 + 0.015, d - 0.42, d - 0.08, 0.52, 0.58);
+        const np = w > 1.35 ? 2 : 1;
+        const pw = (W1 - W0 - 0.1) / np;
+        for (let i = 0; i < np; i++) {
+          const a = W0 + 0.04 + i * (pw + 0.02);
+          B("linen", a, a + pw - 0.02, 0.12, 0.46, 0.5, 0.64);
+        }
+        B("pillowBlue", w / 2 - 0.2, w / 2 + 0.2, 0.28, 0.5, 0.56, 0.66);
         break;
       }
       case "sofa": {
@@ -401,50 +458,51 @@ function dressRooms(put: Put, putD: Put, id: TowerId, z: number, items: Furnitur
   const add = (kind: FurnitureKind, x0: number, y0: number, x1: number, y1: number) => {
     items.push({ kind, x0, y0, x1, y1, room: roomAt(id, (x0 + x1) / 2, (y0 + y1) / 2) });
   };
-  // nightstands + lamps beside beds
+  // Mesitas de noche contra el mismo muro del cabecero, a cada lado, si el sitio está libre.
   for (const f of items.filter((q) => q.kind === "bed")) {
     const side = backSide(walls, f, "short");
-    const [ax, ay] = toward(side); // into the room from the head
-    const tx = ay;
-    const ty = -ax; // along the head
-    const spots = [-1, 1];
-    for (const s of spots) {
-      const cx = (s < 0 ? f.x0 : f.x1) + tx * s * 0.28 - ax * 0.22;
-      const cy = (s < 0 ? f.y0 : f.y1) + ty * s * 0.28 - ay * 0.22;
-      // place beside the head corners, slightly off the mattress
-      const hx = s < 0 ? f.x0 : f.x1;
-      const hy = s < 0 ? f.y0 : f.y1;
-      // midpoint of each head corner, offset along the side and a bit into the room
+    const wide = side[0] === "y" ? f.x1 - f.x0 : f.y1 - f.y0;
+    if (wide < 1.05) continue;
+    for (const s of [-1, 1] as const) {
       let x0: number, y0: number, x1: number, y1: number;
-      if (side === "x0" || side === "x1") {
-        const along = s < 0 ? f.y0 : f.y1;
-        const midY = along + (s < 0 ? -0.22 : 0.22);
-        const midX = (side === "x0" ? f.x0 : f.x1) + (side === "x0" ? -0.28 : 0.28);
-        x0 = midX - 0.2;
-        x1 = midX + 0.2;
-        y0 = midY - 0.18;
-        y1 = midY + 0.18;
+      if (side === "y0") {
+        const x = s < 0 ? f.x0 - 0.44 : f.x1 + 0.02;
+        x0 = x;
+        x1 = x + 0.42;
+        y0 = f.y0;
+        y1 = f.y0 + 0.38;
+      } else if (side === "y1") {
+        const x = s < 0 ? f.x0 - 0.44 : f.x1 + 0.02;
+        x0 = x;
+        x1 = x + 0.42;
+        y0 = f.y1 - 0.38;
+        y1 = f.y1;
+      } else if (side === "x0") {
+        const y = s < 0 ? f.y0 - 0.44 : f.y1 + 0.02;
+        x0 = f.x0;
+        x1 = f.x0 + 0.38;
+        y0 = y;
+        y1 = y + 0.42;
       } else {
-        const along = s < 0 ? f.x0 : f.x1;
-        const midX = along + (s < 0 ? -0.22 : 0.22);
-        const midY = (side === "y0" ? f.y0 : f.y1) + (side === "y0" ? -0.28 : 0.28);
-        x0 = midX - 0.18;
-        x1 = midX + 0.18;
-        y0 = midY - 0.2;
-        y1 = midY + 0.2;
+        const y = s < 0 ? f.y0 - 0.44 : f.y1 + 0.02;
+        x0 = f.x1 - 0.38;
+        x1 = f.x1;
+        y0 = y;
+        y1 = y + 0.42;
       }
-      if (occupied(id, items, x0, y0, x1, y1, 0.06)) continue;
-      put("lacquer", box(x0, z, y0, x1, z + 0.5, y1));
-      put("oak", box(x0 + 0.01, z + 0.5, y0 + 0.01, x1 - 0.01, z + 0.52, y1 - 0.01));
+      const cx = (x0 + x1) / 2;
+      const cy = (y0 + y1) / 2;
+      if (!apartmentAt(id, cx, cy)) continue;
+      if (walls.some((ring) => pointInRingT(cx, cy, ring))) continue;
+      if (occupied(id, items, x0, y0, x1, y1, 0.04)) continue;
+      put("lacquer", box(x0, z + 0.08, y0, x1, z + 0.5, y1));
+      put("dark", box(x0 + 0.02, z, y0 + 0.02, x1 - 0.02, z + 0.08, y1 - 0.02));
+      put("oak", box(x0 + 0.015, z + 0.5, y0 + 0.015, x1 - 0.015, z + 0.52, y1 - 0.015));
       const lx = (x0 + x1) / 2;
       const ly = (y0 + y1) / 2;
       putD("blackMatte", new THREE.CylinderGeometry(0.012, 0.012, 0.22, 8).translate(lx, z + 0.64, ly));
-      putD("shade", new THREE.CylinderGeometry(0.1, 0.12, 0.14, 16, 1, true).translate(lx, z + 0.8, ly));
+      putD("shade", new THREE.CylinderGeometry(0.09, 0.12, 0.14, 16, 1, true).translate(lx, z + 0.8, ly));
       add("table", x0, y0, x1, y1);
-      void hx;
-      void hy;
-      void cx;
-      void cy;
     }
   }
   // rugs, coffee tables, TV, lamp, plant in front of each sofa
@@ -796,22 +854,23 @@ function curtains(put: Put, id: TowerId, z: number) {
       const n = (roomAt(id, qx, qy) ?? "").toLowerCase();
       // skip wet rooms; allow living/bed even when a balcony label is closer
       if (/baño|bano|ropas|cocina/.test(n)) continue;
-      const off = s * 0.07;
+      const off = s * 0.06;
       const rod = 0.018;
       const x0 = w.x0 - 0.04;
       const x1 = w.x1 + 0.04;
       const y0 = w.y0 - 0.04;
       const y1 = w.y1 + 0.04;
+      // Open drapes: a pile at each jamb, the pane left clear so the glass reads.
+      const span = alongX ? x1 - x0 : y1 - y0;
+      const pile = Math.min(0.22, Math.max(0.12, span * 0.16));
       if (alongX) {
         put("blackMatte", box(x0, z + WINDOW_HEAD + 0.04, midY + off - rod / 2, x1, z + WINDOW_HEAD + 0.07, midY + off + rod / 2));
-        const mid = (x0 + x1) / 2;
-        put("linen", box(x0 + 0.02, z + 0.08, midY + off - 0.03, mid - 0.02, z + WINDOW_HEAD + 0.04, midY + off + 0.01));
-        put("linen", box(mid + 0.02, z + 0.08, midY + off - 0.03, x1 - 0.02, z + WINDOW_HEAD + 0.04, midY + off + 0.01));
+        put("linen", box(x0 + 0.02, z + 0.05, midY + off - 0.012, x0 + pile, z + WINDOW_HEAD + 0.04, midY + off + 0.028));
+        put("linen", box(x1 - pile, z + 0.05, midY + off - 0.012, x1 - 0.02, z + WINDOW_HEAD + 0.04, midY + off + 0.028));
       } else {
         put("blackMatte", box(midX + off - rod / 2, z + WINDOW_HEAD + 0.04, y0, midX + off + rod / 2, z + WINDOW_HEAD + 0.07, y1));
-        const mid = (y0 + y1) / 2;
-        put("linen", box(midX + off - 0.03, z + 0.08, y0 + 0.02, midX + off + 0.01, z + WINDOW_HEAD + 0.04, mid - 0.02));
-        put("linen", box(midX + off - 0.03, z + 0.08, mid + 0.02, midX + off + 0.01, z + WINDOW_HEAD + 0.04, y1 - 0.02));
+        put("linen", box(midX + off - 0.012, z + 0.05, y0 + 0.02, midX + off + 0.028, z + WINDOW_HEAD + 0.04, y0 + pile));
+        put("linen", box(midX + off - 0.012, z + 0.05, y1 - pile, midX + off + 0.028, z + WINDOW_HEAD + 0.04, y1 - 0.02));
       }
       break;
     }
