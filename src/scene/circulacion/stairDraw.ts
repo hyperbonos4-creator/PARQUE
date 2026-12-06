@@ -212,7 +212,7 @@ export function drawStairRailing(put: Put, box: Box, c: StairCoreLike, z: number
           const rr = Math.abs(bz - az) / 7;
           tread = asc ? az - GUARD_H + step * rr : bz - GUARD_H - (step + 1) * rr;
         }
-        put("steelBrush", box(x - 0.008, tread, y - 0.008, x + 0.008, h - 0.02, y + 0.008));
+        put(mat, box(x - 0.008, tread, y - 0.008, x + 0.008, h - 0.02, y + 0.008));
       }
       const g2 = new THREE.BoxGeometry(L, 0.035, 0.03);
       g2.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(1, 0, 0), dir));

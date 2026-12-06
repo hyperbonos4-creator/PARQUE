@@ -42,8 +42,44 @@ node scripts/shots-recorrido.mjs http://127.0.0.1:4178/ docs/verificacion/recorr
 
 En la misma carpeta hay tramos intermedios (S2, S1, N1, P4, P5) y vistas de baño, habitación y vidrio de los diez apartamentos del piso 1.
 
+## Revisión de acabados (después del PR #5)
+
+El paño negro de la cocina no era un muro: era el salpicadero en `tvGlass` (`#0c0d0f`), a todo el ancho del mesón, y la campana llevaba un filtro negro. Las capturas `202-hab` y `204-hab` del recorrido a pie caían dentro del mesón porque el caminante, al chocar, se empuja solo. El encuadre nuevo es una cámara libre (no el caminante) parada en el cuarto.
+
+1. **Salpicadero.** Franja de enchape claro de 60 cm (`bathTile`, junta oscura, un poco de brillo) sobre el muro más cercano a la estufa, con un remate de roble. La campana es acero. Se ve en `cuartos/202-cocina.png` y `cuartos/203-cocina.png`.
+2. **Lavamanos.** El mueble flotante tenía los ejes cruzados y salía como astillas. Ahora es un mueble de nogal de 0,38 a 0,82 m, mesón de cuarzo, poceta, grifería y espejo en el muro. El baño `203-bano-1` muestra sanitario, mueble, espejo y enchape.
+3. **Mampara.** El vidrio del lado largo de la ducha usaba los ejes al revés y leía como un plano. Quedó una hoja de 8 mm con perfil cromado.
+4. **Camas de 206 y 207.** Esos cuartos no traen bloque de cama en el DWG. Se apoya una cama contra el muro, dentro del cuarto, sin pisar el barrido de la puerta.
+5. **Baranda roja.** Los balaustres de la escalera de emergencia usan el mismo rojo que el pasamanos y nacen en la huella.
+6. **Franjas amarillas.** Las bandas de riesgo de las columnas del sótano ya no llegan al borde de la losa de la escalera (margen 1,4 m).
+
+Encuadres de los 10 apartamentos (31 alcobas, 12 baños, 2 cocinas, balcón, puerta y baranda): `docs/verificacion/recorrido-escaleras-piso1/cuartos/`. Se regeneran con:
+
+```bash
+node --experimental-strip-types scripts/poses-cuartos.ts
+node scripts/shots-cuartos.mjs http://127.0.0.1:4178/ docs/verificacion/recorrido-escaleras-piso1/cuartos /tmp/poses-cuartos.json
+```
+
+La comparación lado a lado con el visor de Almendra está en `docs/verificacion/recorrido-escaleras-piso1/comparacion-almendra/`.
+
+## Capturas de esta revisión
+
+| Qué | Archivo |
+| --- | --- |
+| Alcoba 201, cama en esquina | `docs/verificacion/recorrido-escaleras-piso1/cuartos/201-alcoba-1.png` |
+| Alcoba 206, cama, almohada y closet | `docs/verificacion/recorrido-escaleras-piso1/cuartos/206-alcoba-1.png` |
+| Alcoba 208, cama desde el cuarto | `docs/verificacion/recorrido-escaleras-piso1/cuartos/208-alcoba-1.png` |
+| Baño 202, sanitario y mueble | `docs/verificacion/recorrido-escaleras-piso1/cuartos/202-bano-1.png` |
+| Baño 203, sanitario, mueble y espejo | `docs/verificacion/recorrido-escaleras-piso1/cuartos/203-bano-1.png` |
+| Baño 204 | `docs/verificacion/recorrido-escaleras-piso1/cuartos/204-bano-1.png` |
+| Cocina 202, salpicadero de 60 cm | `docs/verificacion/recorrido-escaleras-piso1/cuartos/202-cocina.png` |
+| Cocina 203 | `docs/verificacion/recorrido-escaleras-piso1/cuartos/203-cocina.png` |
+| Balcón, vidrio y puerta | `docs/verificacion/recorrido-escaleras-piso1/cuartos/balcon-vidrio.png` |
+| Puerta abierta hacia el cuarto | `docs/verificacion/recorrido-escaleras-piso1/cuartos/puerta-abierta.png` |
+| Baranda roja de emergencia | `docs/verificacion/recorrido-escaleras-piso1/cuartos/escalera-emergencia-baranda.png` |
+
 ## Pendiente
 
-- La cámara del recorrido, al chocar con un mueble, a veces queda pegada al mesón o al muro y el encuadre no muestra la cama o el sanitario de frente. El modelo está; el encuadre automático no siempre. Conviene recorrer a pie el baño y la alcoba de cada apartamento en el visor.
-- El recinto de la escalera de emergencia no se perfora para una puerta de apartamento que el DWG dibuja sobre ese muro: la hoja abre hacia el cuarto y el cerramiento sigue macizo, como pidió la revisión anterior.
+- En varias alcobas el cabecero queda grande en primer plano: el cuarto del plano no deja 2 m libres al pie de la cama (la cocina o un muro están ahí) y la cámara se para en la esquina que sí está libre. La cama, la almohada y el closet se leen; no es todavía el encuadre frontal holgado de Almendra.
+- El recinto de la escalera de emergencia no se perfora para una puerta de apartamento que el DWG dibuja sobre ese muro: la hoja abre hacia el cuarto y el cerramiento sigue macizo.
 - Contrahuella, huella corta del tramo N1→P2 y pendientes de las rampas de sótano siguen como preguntas a la arquitecta (`docs/PENDIENTES.md`). No se movieron cotas del plano.

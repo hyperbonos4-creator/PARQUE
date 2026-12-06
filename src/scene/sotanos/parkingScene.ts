@@ -448,7 +448,8 @@ export function buildParking(put0: Put, H: ParkingHelpers, front: FrontRampCut, 
     // (Luisa, dic-2026) no hazard band on the columns built into the stair enclosures: there it
     // only showed as thin yellow/black strips at the corners of the stair walls. The free
     // parking columns keep theirs.
-    const nearStair = (c: number[]) => STAIR_CORES.some((k) => c[2] > k.x0 - 0.45 && c[0] < k.x1 + 0.45 && c[3] > k.y0 - 0.45 && c[1] < k.y1 + 0.45);
+    // Hazard stripes 6 mm proud of a column read as yellow bands on the stair slab edge.
+    const nearStair = (c: number[]) => STAIR_CORES.some((k) => c[2] > k.x0 - 1.4 && c[0] < k.x1 + 1.4 && c[3] > k.y0 - 1.4 && c[1] < k.y1 + 1.4);
     for (const c of l.columns) {
       const band = !nearStair(c);
       // S1 columns at the back of the rear side-stair cut stop under the stair (t45: one stood
