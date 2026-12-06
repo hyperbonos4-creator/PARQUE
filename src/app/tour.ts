@@ -13,7 +13,6 @@ export const TOUR_STEPS: Array<{ id: string; title: string; secs?: number }> = [
   { id: "plazoleta", title: "Plazuela" },
   { id: "planta", title: "Locales del Nivel 1", secs: 8 },
   { id: "escalera-comun", title: "Circulación: escalera común" },
-  { id: "tunel-puertas", title: "Puerta de apartamento a distancia" },
   { id: "ascensor", title: "Circulación: ascensores" },
   { id: "posterior", title: "Calle posterior y accesos a sótanos" },
   { id: "sotano-S1", title: "Sótano 1 · N −3.00" },

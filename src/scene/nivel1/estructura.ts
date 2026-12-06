@@ -13,7 +13,7 @@ import { D, STAIR_STEPS, STAIR_TREAD, W, sideStair, streetZ } from "../../site";
 import { GUARD_H, LIFT_FRONT_Y0, N1_P2_FLIGHT1, N1_P2_FLIGHT2, N1_P2_TREAD, STAIR_CORES, n1p2Start, n1p2Top, riserOf, type StairCore } from "../../vertical.ts";
 import { inDoorBlock, inToiletBlock, wallPieces } from "../../walls.ts";
 import { bathLeaf, fireLeaf, isChuteHatch, isStairDoor, isTechDoor, rearLeaf, shopLeaf, techLeaf } from "../core/doorLeaves.ts";
-import { type Put, box, holedPlate, holedPrism, pending, pointInRingLocal, prism, rectMinusHoles } from "../core/geometry.ts";
+import { type Put, box, holedPlate, pending, pointInRingLocal, prism, rectMinusHoles } from "../core/geometry.ts";
 import { flightSoffit, flightY0, guardRun, landingSlab, newel, stoneTreads, wallRail } from "../circulacion/stairDraw.ts";
 import { N1_FLOOR_HOLES, SLAB, SLAB_RING, SOFFIT, TOILET_WALL } from "../core/levels.ts";
 import { bathSign, chuteSign, exitSign, numberPlate, techSign, textSign } from "../core/signs.ts";
@@ -33,28 +33,7 @@ function buildStructure(put: Put) {
       const ys = w.ring.map((p) => p[1]);
       // one piece from the facade plane (y = 0) to the DWG end, so the front corner has no seam
       slopedRecessWall(put, Math.min(...xs), Math.max(...xs), 0, Math.max(...ys));
-    } else {
-      const holes: number[][][] = [];
-      for (const d of audit.doors) {
-        if (d.bbox[3] < 3 || !d.jambs?.length) continue;
-        const ox0 = Math.min(...d.jambs.map((j) => j[0]));
-        const ox1 = Math.max(...d.jambs.map((j) => j[2]));
-        const oy0 = Math.min(...d.jambs.map((j) => j[1]));
-        const oy1 = Math.max(...d.jambs.map((j) => j[3]));
-        const cx = (ox0 + ox1) / 2;
-        const cy = (oy0 + oy1) / 2;
-        if (!pointInRingLocal(cx, cy, w.ring)) continue;
-        const m = 0.008;
-        holes.push([
-          [ox0 + m, oy0 + m],
-          [ox1 - m, oy0 + m],
-          [ox1 - m, oy1 - m],
-          [ox0 + m, oy1 - m],
-        ]);
-      }
-      if (holes.length) put("stucco", holedPrism(w.ring, holes, w.y0, w.y1));
-      else put("stucco", prism(w.ring, w.y0, w.y1));
-    }
+    } else put("stucco", prism(w.ring, w.y0, w.y1));
   }
 
   // Door openings of the DWG door blocks: the closed-leaf rectangles and the 2.2 m "partition"
@@ -384,10 +363,6 @@ export function n1ToP2(put: Put, c: StairCore, mat: string) {
   const topX = n1p2Top(c);
   const zMid = (N1_P2_FLIGHT1 + 1) * R;
   const zTop = (N1_P2_FLIGHT1 + N1_P2_FLIGHT2 + 1) * R;
-  // Door-side N1 landing in stone (the plaza porcelain no longer covers the well). Lane A up to
-  // the first N1→P2 riser, lane B up to n0 where the U down to S1 begins.
-  put("stone", box(c.x0, -0.02, c.y0, s0, 0.0, c.yd));
-  put("stone", box(c.x0, -0.02, c.yd, c.n0, 0.0, c.y1));
 
   // flight 1 (lane A, up east): sloped soffit + stone treads, flush with the core on the void side
   const xs1 = Array.from({ length: N1_P2_FLIGHT1 + 1 }, (_, i) => s0 + i * T);

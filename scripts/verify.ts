@@ -1541,7 +1541,7 @@ console.log(`SKP pilares fachada parque (DWG → SKP): ${skpPierDeltas.join("; "
     if (/stair:parkWall", box\(c\.n0/.test(pks) || /put\("stucco", box\(n\[0\], -0\.25, s\.divider/.test(scn) || !/stairEye\(put, box, c, z/.test(pks) || !/n1ToP2\(put, core/.test(scn))
       fail("escaleras: muro divisorio entre tramos (debe ser ojo abierto con baranda)");
     checks++;
-    if (!/n1p2Start/.test(scn) || !/N1_FLOOR_HOLES/.test(scn) || !/rectMinusHoles\(\[x0, y0, x1, y1\], N1_FLOOR_HOLES\)/.test(scn) || /put\("stone", box\(-0\.02, -0\.06, -0\.02, ENTRY\.x0/.test(scn))
+    if (!/STAIR_CORES\.map\(\(c\) => \(c\.id === "core" \? \[c\.n0, c\.y0 - 0\.03, c\.x1 \+ 0\.03, c\.y1 \+ 0\.03\] : \[c\.n0, c\.y0, c\.x1, c\.y1\]\)\)/.test(scn) || !/rectMinusHoles\(\[x0, y0, x1, y1\], N1_FLOOR_HOLES\)/.test(scn) || /put\("stone", box\(-0\.02, -0\.06, -0\.02, ENTRY\.x0/.test(scn))
       fail("escaleras: el piso N1 (adoquín/piedra) tapa el pozo de las escaleras o de los ascensores");
     checks++;
     if (!/holes: Rect4\[\] = l\.id === "S3" \? \[CORE\.lifts\] : \[CORE\.stair, CORE\.lifts, CORE\.east\]/.test(pks) || !/slab\(ring, \[grow\(CORE\.stair, 0\.03\), CORE\.lifts, grow\(CORE\.east, 0\.01\)\]/.test(pks))
@@ -2064,10 +2064,6 @@ console.log(`SKP pilares fachada parque (DWG → SKP): ${skpPierDeltas.join("; "
       const scn2 = readFileSync(join(root, "src/scene/index.ts"), "utf8");
       checks++;
       if (!/function aptLeaf/.test(aptSrc) || !/aptLeaf\(lput/.test(intSrc)) fail("torre: las puertas de apartamento no tienen hoja de paneles / manija (aptLeaf)");
-      checks++;
-      if (!/put\(mat, box\(0, 0, -T, L, h, T\)/.test(aptSrc)) fail("torre: las hojas de apartamento no son macizas (se veía el vano / la luz entre paneles)");
-      checks++;
-      if (!/openingsInWall/.test(sceneSource())) fail("torre: los muros no recortan los vanos de puertas y ventanas");
       checks++;
       if (!/APT_DOORS/.test(mainSrc) || !/aptDoorHinges/.test(scn2)) fail("torre: las puertas de apartamento no están en el sistema E / DoorState");
       const all = APT_DOORS();

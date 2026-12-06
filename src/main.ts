@@ -315,10 +315,8 @@ function syncTower() {
     const detail = id.endsWith("d");
     const fid = (interior || detail ? id.slice(0, -1) : id) as TowerId;
     const i = id === "CUB" ? TOWER_IDS.length : TOWER_IDS.indexOf(fid);
-    // Interiors (furniture, door leaves): the floor in the cutaway, the floor you walk,
-    // and the next/previous storey — the stair well is a tunnel; without the neighbour
-    // leaves a distant door reads as a pink wall with a black slot until you arrive.
-    const here = towerCut === fid || (mode === "walk" && interiorFloorVisible(fid));
+    // interiors (furniture, door leaves): only on the floor being viewed or walked
+    const here = towerCut === fid || (mode === "walk" && walk.level === fid);
     g.visible = roofOn && !cut && i <= k && (!interior || here) && (!detail || quality.tier <= DETAIL_MAX_TIER);
   }
   for (const [id, objs] of towerLanding) {
@@ -329,14 +327,6 @@ function syncTower() {
 function setTowerCut(t: TowerId | null) {
   towerCut = t;
   syncTower();
-}
-
-/** Door leaves of this storey are drawn while walking here or on the floor above/below. */
-function interiorFloorVisible(fid: TowerId) {
-  if (walk.level === fid) return true;
-  if (walk.level === "N1" && fid === "P2") return true;
-  if (!isTower(walk.level)) return false;
-  return Math.abs(TOWER_IDS.indexOf(walk.level) - TOWER_IDS.indexOf(fid)) <= 1;
 }
 
 function applyPreset(p: Preset, opts: { caption?: boolean } = {}) {
@@ -385,7 +375,7 @@ function applyPreset(p: Preset, opts: { caption?: boolean } = {}) {
     const dx = p.target[0] - p.pos[0];
     const dz = p.target[2] - p.pos[2];
     walk.yaw = Math.atan2(dx, dz);
-    walk.pitch = p.pitch ?? -0.06;
+    walk.pitch = -0.06;
     setMode("walk");
   } else {
     setMode("orbit");

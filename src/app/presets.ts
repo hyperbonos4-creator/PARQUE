@@ -32,8 +32,6 @@ export type Preset = {
   towerCut?: TowerId;
   /** Walk mode starts on this level (a basement or a tower floor). */
   level?: LevelId | TowerId;
-  /** Walk look pitch (radians; positive looks up). */
-  pitch?: number;
 };
 
 export const presets: Preset[] = [
@@ -149,18 +147,6 @@ export const presets: Preset[] = [
       group: "nivel",
     };
   }),
-  {
-    id: "tunel-puertas",
-    label: "Túnel · puerta a distancia",
-    caption: "Desde el descanso de la escalera común se ve la puerta del apartamento al fondo (varios metros): hoja maciza, sin ranura de luz y sin que el muro tape el vano.",
-    pos: [14.55, 5.85, 29.45],
-    target: [10.15, 8.55, 28.65],
-    walk: true,
-    level: "P2",
-    pitch: 0.12,
-    fov: 40,
-    group: "circulacion",
-  },
   {
     id: "escalera-comun",
     label: "Escalera común",

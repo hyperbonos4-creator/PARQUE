@@ -42,7 +42,7 @@ import {
   slabHoles,
   type TowerPlan,
 } from "../../torre.ts";
-import { type Put, box, holedPlate, holedPrism, prism } from "../core/geometry.ts";
+import { type Put, box, holedPlate, prism } from "../core/geometry.ts";
 import { stairEye, stairRails } from "../sotanos/parkingScene.ts";
 import { flightSoffit, flightY0, landingSlab, stoneTreads } from "../circulacion/stairDraw.ts";
 import { isParkWindow, parkFront } from "../fachadas/balcones.ts";
@@ -89,51 +89,14 @@ function ringSides(ring: Ring, y0: number, y1: number, out = 0.0) {
   return g;
 }
 
-function ringCentroid(ring: Ring): [number, number] {
-  let x = 0;
-  let y = 0;
-  for (const p of ring) {
-    x += p[0];
-    y += p[1];
-  }
-  const n = ring.length || 1;
-  return [x / n, y / n];
-}
-
-/** Shrink a ring toward its centroid so ExtrudeGeometry holes stay inside the wall. */
-function insetRing(ring: Ring, m = 0.012): Ring {
-  const [cx, cy] = ringCentroid(ring);
-  return ring.map(([x, y]) => {
-    const dx = x - cx;
-    const dy = y - cy;
-    const L = Math.hypot(dx, dy) || 1;
-    const k = Math.max(0, (L - m) / L);
-    return [cx + dx * k, cy + dy * k];
-  });
-}
-
-/** Door / window / passage polygons whose centre sits inside this wall — cut the vano through. */
-function openingsInWall(p: TowerPlan, ring: Ring, emergency: StairCore): Ring[] {
-  const holes: Ring[] = [];
-  const take = (r: Ring) => {
-    const [cx, cy] = ringCentroid(r);
-    if (!pointInRingT(cx, cy, ring)) return;
-    holes.push(insetRing(r));
-  };
-  for (const d of p.doors) {
-    if (!d.gap || isStairArrivalDoor(d, emergency)) continue;
-    take(d.gap);
-  }
-  for (const o of p.openings) take(o.ring);
-  for (const wd of [...p.windows, ...p.glazing]) {
-    take([
-      [wd.x0, wd.y0],
-      [wd.x1, wd.y0],
-      [wd.x1, wd.y1],
-      [wd.x0, wd.y1],
-    ]);
-  }
-  return holes;
+/** Wall with holes (balcony outlines whose inner line does not touch the outer one). */
+function holedPrism(ring: Ring, holes: Ring[], y0: number, y1: number) {
+  const shape = new THREE.Shape(ring.map((p) => new THREE.Vector2(p[0], -p[1])));
+  for (const h of holes) shape.holes.push(new THREE.Path(h.map((p) => new THREE.Vector2(p[0], -p[1]))));
+  const g = new THREE.ExtrudeGeometry(shape, { depth: y1 - y0, bevelEnabled: false });
+  g.translate(0, 0, y0);
+  g.rotateX(-Math.PI / 2);
+  return g;
 }
 
 /** Box along a plan segment a->b, `t` thick (centred), from h0 to h1. */
@@ -237,7 +200,6 @@ function buildFloor(put0: Put, id: TowerId) {
   for (const a of p.apartments) put("tile", prism(a.ring, z, z + 0.015));
 
   // ---- walls
-  const emergency = STAIR_CORES.find((c) => c.kind === "emergency")!;
   for (const w of p.walls) {
     if (w.railing) {
       // park-front balconies of Pisos 2-4: one wooden balcony per window (fachadas/balcones.ts)
@@ -245,12 +207,12 @@ function buildFloor(put0: Put, id: TowerId) {
       for (const [a, b] of railingSides(p, w.ring)) railing(put, a, b, z);
       continue;
     }
-    const holes = [...(w.holes ?? []), ...openingsInWall(p, w.ring, emergency)];
-    if (holes.length) put("stucco", holedPrism(w.ring, holes, z, ceil));
+    if (w.holes?.length) put("stucco", holedPrism(w.ring, w.holes, z, ceil));
     else put("stucco", prism(w.ring, z, ceil));
   }
 
   // ---- doors: lintel over the gap
+  const emergency = STAIR_CORES.find((c) => c.kind === "emergency")!;
   // Skip the DWG fire-door gap: it is a skewed parallelogram larger than the leaf.
   // buildTowerFireDoor draws a tight rectangular opening, lintel and wall to the soffit.
   for (const d of p.doors) if (d.gap && !isStairArrivalDoor(d, emergency)) put("stucco", prism(d.gap, z + DOOR_HEAD, ceil));

@@ -77,12 +77,7 @@ const N1_FLOOR_HOLES: number[][] = [
   // (t47) the core well opens 3 cm into its walls: the paving and slab edges hide behind the
   // stucco lining of the well (buildStairs); before, slab, stone and wall met in one plane
   // (z-fighting) with a grey slab band between the N1 wall and the S1 wall
-  ...STAIR_CORES.map((c) => {
-    // Open from the door wall (x0), not from n0: the plaza porcelain + floor reflector between
-    // the door and the first nosing read as a white slab from the plazuela until you walked in.
-    const pad = c.id === "core" ? 0.03 : 0;
-    return [c.x0, c.y0 - pad, c.x1 + pad, c.y1 + pad];
-  }),
+  ...STAIR_CORES.map((c) => (c.id === "core" ? [c.n0, c.y0 - 0.03, c.x1 + 0.03, c.y1 + 0.03] : [c.n0, c.y0, c.x1, c.y1])),
   [15.951, 27.729, 20.261, LIFT_FRONT_Y0],
 ];
 
