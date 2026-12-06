@@ -416,12 +416,12 @@ function furniture(put: Put, putD: Put, id: TowerId, z: number) {
             const gap = Math.min(0.55, span * 0.38);
             if (face === "y0" || face === "y1") {
               const v = face === "y0" ? 0.012 : d - 0.02;
-              B("glazing", 0.02, v, span - gap - 0.02, v + 0.008, 0.06, 1.95);
+              B("showerGlass", 0.02, v, span - gap - 0.02, v + 0.008, 0.06, 1.95);
               B("chrome", 0.02, v - 0.004, span - gap - 0.02, v + 0.012, 0.05, 0.065);
               B("chrome", 0.012, v - 0.006, 0.024, v + 0.014, 0.05, 1.95);
             } else {
               const u = face === "x0" ? 0.012 : w - 0.02;
-              B("glazing", u, u + 0.008, 0.02, span - gap - 0.02, 0.06, 1.95);
+              B("showerGlass", u, u + 0.008, 0.02, span - gap - 0.02, 0.06, 1.95);
               B("chrome", u - 0.004, u + 0.012, 0.02, span - gap - 0.02, 0.05, 0.065);
               B("chrome", u - 0.006, u + 0.014, 0.012, 0.024, 0.05, 1.95);
             }
@@ -434,41 +434,47 @@ function furniture(put: Put, putD: Put, id: TowerId, z: number) {
         const side: Side = thinX ? "x0" : "y0";
         const { w, d, B } = frame(put, f, side, z);
         if (thinX) {
-          B("glazing", w / 2 - 0.006, w / 2 + 0.006, 0.02, d - 0.02, 0.06, 1.95);
+          B("showerGlass", w / 2 - 0.006, w / 2 + 0.006, 0.02, d - 0.02, 0.06, 1.95);
           B("chrome", w / 2 - 0.012, w / 2 + 0.012, 0.015, d - 0.015, 0.05, 0.065);
           B("chrome", w / 2 - 0.012, w / 2 + 0.012, 0.015, 0.03, 0.05, 1.95);
         } else {
-          B("glazing", 0.02, w - 0.02, d / 2 - 0.006, d / 2 + 0.006, 0.06, 1.95);
+          B("showerGlass", 0.02, w - 0.02, d / 2 - 0.006, d / 2 + 0.006, 0.06, 1.95);
           B("chrome", 0.015, w - 0.015, d / 2 - 0.012, d / 2 + 0.012, 0.05, 0.065);
           B("chrome", 0.015, 0.03, d / 2 - 0.012, d / 2 + 0.012, 0.05, 1.95);
         }
         break;
       }
       case "bed": {
-        // Cama a escuadra, cabecero contra el muro corto: base, colchón, tendido y almohadas.
-        const { w, d, B } = frame(put, f, backSide(walls, f, "short"), z);
-        const W0 = 0.02;
-        const W1 = w - 0.02;
-        B("sofaFabric", W0 - 0.03, W1 + 0.03, 0.01, 0.07, 0.02, 1.05);
-        B("walnut", W0, W1, 0.08, d - 0.02, 0.1, 0.28);
-        for (const [u, v] of [
-          [W0 + 0.06, 0.14],
-          [W1 - 0.1, 0.14],
-          [W0 + 0.06, d - 0.12],
-          [W1 - 0.1, d - 0.12],
-        ])
-          B("walnut", u, u + 0.04, v, v + 0.04, 0.02, 0.1);
-        B("linen", W0 + 0.015, W1 - 0.015, 0.1, d - 0.03, 0.28, 0.5);
-        const duvet0 = 0.1 + (d - 0.12) * 0.32;
-        B("duvet", W0 - 0.01, W1 + 0.01, duvet0, d + 0.01, 0.46, 0.56);
-        B("throwBlue", W0 - 0.015, W1 + 0.015, d - 0.42, d - 0.08, 0.52, 0.58);
-        const np = w > 1.35 ? 2 : 1;
-        const pw = (W1 - W0 - 0.1) / np;
-        for (let i = 0; i < np; i++) {
-          const a = W0 + 0.04 + i * (pw + 0.02);
-          B("linen", a, a + pw - 0.02, 0.12, 0.46, 0.5, 0.64);
+        // Cama Almendra (fur7): cabecero tapizado ~1,12 m, base, colchón redondeado,
+        // edredón, pie de cama y dos almohadas. El marco sale del muro corto hacia el cuarto.
+        const { w, d, B, R } = frame(put, f, backSide(walls, f, "short"), z);
+        const u0 = 0.02;
+        const u1 = Math.max(u0 + 0.7, w - 0.02);
+        const L = Math.max(0.9, d - 0.03);
+        R("bedFabric", u0 - 0.02, 0.0, u1 + 0.02, 0.09, 0.0, 1.12, 0.03);
+        for (let i = 0; i < 4; i++) {
+          const u = u0 + 0.05 + (i * (u1 - u0 - 0.1)) / 3;
+          B("hpl", u - 0.003, 0.09, u + 0.003, 0.094, 0.32, 1.08);
         }
-        B("pillowBlue", w / 2 - 0.2, w / 2 + 0.2, 0.28, 0.5, 0.56, 0.66);
+        R("bedFabric", u0, 0.09, u1, L, 0.08, 0.32, 0.025);
+        for (const [u, v] of [
+          [u0 + 0.07, 0.16],
+          [u1 - 0.07, 0.16],
+          [u0 + 0.07, L - 0.08],
+          [u1 - 0.07, L - 0.08],
+        ])
+          B("walnut", u - 0.025, v - 0.025, u + 0.025, v + 0.025, 0.0, 0.08);
+        R("linen", u0 + 0.02, 0.1, u1 - 0.02, L - 0.01, 0.32, 0.54, 0.05);
+        const fold = 0.1 + (L - 0.1) * 0.3;
+        R("duvet", u0 - 0.015, fold, u1 + 0.015, L + 0.012, 0.4, 0.585, 0.04);
+        R("throwBlue", u0 - 0.02, Math.max(fold + 0.2, L - 0.42), u1 + 0.02, L - 0.1, 0.43, 0.6, 0.03);
+        const np = u1 - u0 > 1.2 ? 2 : 1;
+        const pw = (u1 - u0 - 0.12) / np;
+        for (let i = 0; i < np; i++) {
+          const a = u0 + 0.06 + i * (pw + 0.04);
+          R("linen", a, 0.16, a + pw, 0.5, 0.52, 0.68, 0.06);
+        }
+        R("pillowBlue", (u0 + u1) / 2 - 0.18, 0.38, (u0 + u1) / 2 + 0.18, 0.66, 0.54, 0.7, 0.05);
         break;
       }
       case "sofa": {
@@ -712,10 +718,11 @@ function dressRooms(put: Put, putD: Put, id: TowerId, z: number, items: Furnitur
   }
 }
 
-/** Room-finished floors (oak in living/bedrooms, ceramic in wet rooms) over the apartment tile. */
+/** One oak floor for the whole apartment, then ceramic only in wet rooms and on balconies. */
 function roomFloors(put: Put, id: TowerId, z: number) {
-  const S = 0.3;
   const p = plan(id);
+  for (const a of p.apartments) put("woodFloor", prism(a.ring, z + 0.016, z + 0.028));
+  const S = 0.35;
   const xs = p.apartments.flatMap((a) => a.ring.map((q) => q[0]));
   const ys = p.apartments.flatMap((a) => a.ring.map((q) => q[1]));
   if (!xs.length) return;
@@ -725,21 +732,19 @@ function roomFloors(put: Put, id: TowerId, z: number) {
   const y1 = Math.max(...ys);
   const nx = Math.ceil((x1 - x0) / S);
   const ny = Math.ceil((y1 - y0) / S);
-  const matOf = (name: string | null): "woodFloor" | "bathTile" | null => {
+  const overlay = (name: string | null): "bathTile" | "tile" | null => {
     const n = (name ?? "").toLowerCase();
-    if (/baño|bano|ropas/.test(n)) return "bathTile";
-    if (/cocina/.test(n)) return "bathTile";
-    if (/balcon|terraza|patio|vacio|vacío|escalera|shut|tecnico/.test(n)) return null;
-    if (/sala|comedor|hab|estudio/.test(n)) return "woodFloor";
-    return "woodFloor";
+    if (/baño|bano|ropas|cocina/.test(n)) return "bathTile";
+    if (/balcon|terraza|patio/.test(n)) return "tile";
+    return null;
   };
-  type Cell = "woodFloor" | "bathTile" | "";
+  type Cell = "bathTile" | "tile" | "";
   const grid: Cell[] = new Array(nx * ny).fill("");
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
     const x = x0 + (i + 0.5) * S;
     const y = y0 + (j + 0.5) * S;
     if (!apartmentAt(id, x, y)) continue;
-    const m = matOf(roomAt(id, x, y));
+    const m = overlay(roomAt(id, x, y));
     if (m) grid[j * nx + i] = m;
   }
   const used = new Uint8Array(nx * ny);
@@ -756,8 +761,7 @@ function roomFloors(put: Put, id: TowerId, z: number) {
       if (ok) j1++;
     }
     for (let jj = j; jj <= j1; jj++) for (let ii = i; ii <= i1; ii++) used[jj * nx + ii] = 1;
-    const lift = m === "bathTile" ? 0.018 : 0.0165;
-    put(m, box(x0 + i * S, z + 0.015, y0 + j * S, x0 + (i1 + 1) * S, z + lift, y0 + (j1 + 1) * S));
+    put(m, box(x0 + i * S, z + 0.028, y0 + j * S, x0 + (i1 + 1) * S, z + 0.04, y0 + (j1 + 1) * S));
   }
 }
 

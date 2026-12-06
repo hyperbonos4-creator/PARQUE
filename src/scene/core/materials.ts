@@ -43,7 +43,7 @@ const TILE: Record<string, number | [number, number]> = {
   ...PARK_TILE,
 };
 
-const SHADOWLESS = new Set(["ceramic", "mirror", "wash", "halo", "aptHalo", "aptGlow", "rug", "curtain", "plaza", "borde", "grate", "glass", "glazing", "foliage", "foliageFlower", "frond", "water", "leaf", "leaf2", "grass", "paver", "adoquin", "asphalt", "lineWhite", "andenTile", "glow", "sign", "ledGreen", "ledAmber", "sage", ...GARDEN_MATERIAL_NAMES, "stem", ...PARK_SHADOWLESS]);
+const SHADOWLESS = new Set(["ceramic", "mirror", "wash", "halo", "aptHalo", "aptGlow", "rug", "curtain", "plaza", "borde", "grate", "glass", "glazing", "showerGlass", "foliage", "foliageFlower", "frond", "water", "leaf", "leaf2", "grass", "paver", "adoquin", "asphalt", "lineWhite", "andenTile", "glow", "sign", "ledGreen", "ledAmber", "sage", ...GARDEN_MATERIAL_NAMES, "stem", ...PARK_SHADOWLESS]);
 
 function materials(tex: TexSet, P: PBRSet): Record<string, THREE.Material> {
   // FrontSide by default: every solid here is closed and wound outward.
@@ -145,6 +145,17 @@ function materials(tex: TexSet, P: PBRSet): Record<string, THREE.Material> {
       side: THREE.DoubleSide,
       depthWrite: false,
     }),
+    // Mampara: se tiene que ver a través. El vidrio de fachada se queda en `glazing`.
+    showerGlass: new THREE.MeshStandardMaterial({
+      color: "#e7f2f4",
+      roughness: 0.04,
+      metalness: 0.05,
+      envMapIntensity: 0.6,
+      transparent: true,
+      opacity: 0.16,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    }),
     leaf: std("#3e6844", 0.86),
     // Alpha-card foliage (shrubs, flowering shrubs, areca fronds) like the renders' plants.
     foliage: std("#ffffff", 0.8, { map: foliageTex("shrub"), alphaTest: 0.5, side: THREE.DoubleSide }),
@@ -205,13 +216,14 @@ function materials(tex: TexSet, P: PBRSet): Record<string, THREE.Material> {
     aptPaint: std("#f3f1eb", 0.9, { map: aptPaintTex(), envMapIntensity: 0.4 }),
     fabric: std("#ffffff", 0.96, { map: fabricTex() }),
     sofaFabric: std("#8e8d8a", 0.96, { map: fabricTex() }),
-    linen: std("#f4f2ed", 0.92, { map: fabricTex() }),
-    duvet: std("#f6f4ee", 0.93, { map: fabricTex() }),
-    pillowBlue: std("#d8c7ae", 0.95, { map: fabricTex() }),
-    throwBlue: std("#8f9f8a", 0.95, { map: fabricTex() }),
+    bedFabric: std("#c4c3c0", 0.95, { map: fabricTex() }),
+    linen: std("#f7f5f1", 0.9, { map: fabricTex() }),
+    duvet: std("#efeeeb", 0.93, { map: fabricTex() }),
+    pillowBlue: std("#c3d4e2", 0.95, { map: fabricTex() }),
+    throwBlue: std("#9fb3c4", 0.95, { map: fabricTex() }),
     rug: std("#d2cfc8", 1, { map: fabricTex() }),
     quartz: std("#ffffff", 0.2, { map: quartzTex(), metalness: 0.05 }),
-    shade: std("#f4ecdd", 0.9, { emissive: "#f0e6d0", emissiveIntensity: 0.35, side: THREE.DoubleSide }),
+    shade: std("#f4ecdd", 0.9, { emissive: "#ffe2b8", emissiveIntensity: 0.7, side: THREE.DoubleSide }),
     aptGlow: std("#f4f1e8", 0.4, { emissive: "#ece6d4", emissiveIntensity: 0.85 }),
     aptHalo: aptHaloCard(),
     blackMatte: std("#1e1f21", 0.42, { metalness: 0.55 }),
@@ -383,17 +395,17 @@ function woodFloorTex() {
   return canvasTex((g, W, H) => {
     let s = 19;
     const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
-    const plank = H / 8;
-    for (let i = 0; i < 8; i++) {
+    const plank = H / 6;
+    for (let i = 0; i < 6; i++) {
       const y = i * plank;
-      const c = 180 + rnd() * 28;
-      g.fillStyle = `rgb(${c|0},${(c * 0.78)|0},${(c * 0.48)|0})`;
+      const c = 214 + rnd() * 18;
+      g.fillStyle = `rgb(${c|0},${(c * 0.9)|0},${(c * 0.74)|0})`;
       g.fillRect(0, y, W, plank - 1);
-      g.fillStyle = "rgba(80,45,18,0.28)";
+      g.fillStyle = "rgba(120,96,70,0.18)";
       g.fillRect(0, y + plank - 1, W, 1);
-      for (let k = 0; k < 6; k++) {
-        g.strokeStyle = `rgba(90,50,20,${0.06 + 0.12 * rnd()})`;
-        g.lineWidth = 0.6;
+      for (let k = 0; k < 4; k++) {
+        g.strokeStyle = `rgba(140,110,80,${0.04 + 0.06 * rnd()})`;
+        g.lineWidth = 0.5;
         const yy = y + 2 + rnd() * (plank - 4);
         g.beginPath();
         g.moveTo(0, yy);
