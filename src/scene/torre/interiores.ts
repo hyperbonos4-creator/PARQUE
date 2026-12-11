@@ -10,6 +10,7 @@ import { DOOR_HEAD, WINDOW_HEAD, apartmentAt, ceilingZ, floorZ, furnitureOf, pla
 import { type TowerId } from "../../vertical.ts";
 import { aptBuiltOf, aptSwingHits } from "../../apartmentDoors.ts";
 import { aptPaintPieces, inGap, isIndoorPoint } from "./aptPaint.ts";
+import { X01_ROOMS } from "../../apto201.ts";
 import { aptLeaf } from "../core/doorLeaves.ts";
 import { type Put, box, prism } from "../core/geometry.ts";
 
@@ -735,7 +736,7 @@ function roomFloors(put: Put, id: TowerId, z: number) {
   const overlay = (name: string | null): "bathTile" | "tile" | null => {
     const n = (name ?? "").toLowerCase();
     if (/baño|bano|ropas|cocina/.test(n)) return "bathTile";
-    if (/balcon|terraza|patio/.test(n)) return "tile";
+    if (/balc[oó]n|terraza|patio/.test(n)) return "tile";
     return null;
   };
   type Cell = "bathTile" | "tile" | "";
@@ -743,7 +744,10 @@ function roomFloors(put: Put, id: TowerId, z: number) {
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
     const x = x0 + (i + 0.5) * S;
     const y = y0 + (j + 0.5) * S;
-    if (!apartmentAt(id, x, y)) continue;
+    const apt = apartmentAt(id, x, y);
+    if (!apt) continue;
+    // Apto x01: ceramic follows the wall faces of each space exactly (below), not the 0.35 m grid
+    if (apt.id.endsWith("01")) continue;
     const m = overlay(roomAt(id, x, y));
     if (m) grid[j * nx + i] = m;
   }
@@ -762,6 +766,13 @@ function roomFloors(put: Put, id: TowerId, z: number) {
     }
     for (let jj = j; jj <= j1; jj++) for (let ii = i; ii <= i1; ii++) used[jj * nx + ii] = 1;
     put(m, box(x0 + i * S, z + 0.028, y0 + j * S, x0 + (i1 + 1) * S, z + 0.04, y0 + (j1 + 1) * S));
+  }
+  // Apto x01 (si la planta lo tiene): cerámica de piso exacta por espacio (baños, cocina, ropas, balcón)
+  if (p.apartments.some((a) => a.id?.endsWith("01"))) {
+    for (const r of X01_ROOMS) {
+      const m = overlay(r.name);
+      if (m) put(m, prism(r.ring, z + 0.028, z + 0.04));
+    }
   }
 }
 
@@ -881,7 +892,7 @@ function aptCeilings(put: Put, id: TowerId, z: number) {
     const ok = (x: number, y: number) => {
       if (!pointInRingT(x, y, a.ring)) return false;
       const n = (roomAt(id, x, y) ?? "").toLowerCase();
-      return !/balcon|terraza|patio|vacio|vacío/.test(n);
+      return !/balc[oó]n|terraza|patio|vacio|vacío/.test(n);
     };
     const used = new Uint8Array(nx * ny);
     const grid = new Uint8Array(nx * ny);

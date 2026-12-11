@@ -15,6 +15,7 @@ import { FLOOR_Z, ROOF_Z, STAIR_CORES, TOWER_IDS, type TowerId } from "./vertica
 import { TOWER_FIRE_BY_FLOOR, TOWER_TECH_BY_FLOOR } from "./towerDoors.ts";
 import { aptLeavesOf } from "./apartmentDoors.ts";
 import { withDoorOpenings } from "./doorOpenings.ts";
+import { X01_BATH_WINDOW_WALL, X01_ROOMS } from "./apto201.ts";
 
 export interface TowerWall {
   ring: Ring;
@@ -33,6 +34,8 @@ export interface TowerDoor {
   swing?: number;
   /** Unit entrance, from the DWG leaf before the opening was rebuilt. */
   entry?: boolean;
+  /** Space the door leads to (label of E), when the plan fixes it (Apto x01). */
+  room?: string;
 }
 export interface TowerOpening {
   kind: "window" | "window?" | "open" | "door" | "glazed";
@@ -154,8 +157,21 @@ function closeEmergencyCorner(p: TowerPlan): TowerPlan {
   const ref = p.walls.find((w) => !w.railing)!;
   return { ...p, walls: [...p.walls, ...extra, { ...ref, ring, holes: undefined } as TowerWall] };
 }
+/** Apto x01: the bath-window slot of the baño social is a window (*U186), not a full-height wall stub. */
+function x01BathWindow(p: TowerPlan): TowerPlan {
+  const r = X01_BATH_WINDOW_WALL;
+  const hasGlass = p.glazing.some((g) => Math.abs(g.x0 - r.x0) < 0.03 && Math.abs(g.y0 - r.y0) < 0.03 && Math.abs(g.y1 - r.y1) < 0.03);
+  if (!hasGlass) return p;
+  const walls = p.walls.filter((w) => {
+    if (w.railing) return true;
+    const xs = w.ring.map((q) => q[0]);
+    const ys = w.ring.map((q) => q[1]);
+    return !(Math.abs(Math.min(...xs) - r.x0) < 0.01 && Math.abs(Math.max(...xs) - r.x1) < 0.01 && Math.abs(Math.min(...ys) - r.y0) < 0.01 && Math.abs(Math.max(...ys) - r.y1) < 0.01);
+  });
+  return { ...p, walls };
+}
 const OPEN_PLANS: Record<TowerId, TowerPlan> = Object.fromEntries(
-  TOWER_IDS.map((id) => [id, withDoorOpenings(closeEmergencyCorner(closeEmergencyDoorWall(openCommonArrival(LV[DWG_OF[id]]))))]),
+  TOWER_IDS.map((id) => [id, withDoorOpenings(x01BathWindow(closeEmergencyCorner(closeEmergencyDoorWall(openCommonArrival(LV[DWG_OF[id]])))))]),
 ) as Record<TowerId, TowerPlan>;
 export const plan = (id: TowerId): TowerPlan => OPEN_PLANS[id];
 export const ROOF_PLAN: TowerPlan = LV.CUB;
@@ -398,9 +414,30 @@ export function apartmentAt(id: TowerId, x: number, y: number) {
   return apartments(id).find((a) => pointInRingT(x, y, a.ring)) ?? null;
 }
 
+/** Apto x01: the space whose polygon holds the point, else the nearest one (door gaps, wall thickness). */
+export function x01RoomAt(x: number, y: number) {
+  let best: (typeof X01_ROOMS)[number] | null = null;
+  let bd = 0.4;
+  for (const r of X01_ROOMS) {
+    if (pointInRingT(x, y, r.ring)) return r;
+    const xs = r.ring.map((q) => q[0]);
+    const ys = r.ring.map((q) => q[1]);
+    const d = Math.hypot(Math.max(Math.min(...xs) - x, 0, x - Math.max(...xs)), Math.max(Math.min(...ys) - y, 0, y - Math.max(...ys)));
+    if (d < bd) {
+      bd = d;
+      best = r;
+    }
+  }
+  return best;
+}
+
 /** Nearest room name of the plan (sala, cocina, hab 1...) inside the same apartment. */
 export function roomAt(id: TowerId, x: number, y: number): string | null {
   const apt = apartmentAt(id, x, y);
+  if (apt && apt.id.endsWith("01")) {
+    const r = x01RoomAt(x, y);
+    if (r) return r.name;
+  }
   let best: string | null = null;
   let bd = 3.2;
   for (const r of plan(id).rooms) {

@@ -11,6 +11,7 @@
 import type { Ring } from "./collision.ts";
 import type { TowerDoor, TowerPlan, TowerWall } from "./torre.ts";
 import { STAIR_CORES } from "./vertical.ts";
+import { X01_DOORS, nearPt } from "./apto201.ts";
 
 const R = (v: number) => Math.round(v * 1000) / 1000;
 
@@ -183,10 +184,40 @@ function entryX01(d: TowerDoor): Oriented | null {
   return { hinge, closed, open, gap, cut: null };
 }
 
+/**
+ * Puertas interiores del Apto x01 (Luisa 11-dic-2026). En esta planta todas las bisagras del DWG
+ * caen dentro del muro perpendicular al vano (la esquina del muro vecino), y `orient` tomaba ese
+ * muro como anfitrión: abría el vano en el muro equivocado (baño social ↔ hab 1, entre los dos
+ * baños, estudio ↔ hab 1, hab principal ↔ hab 3 con dos hojas en el mismo punto, sala ↔ ropas) y
+ * dejaba los vanos reales del plano abiertos y sin hoja. Aquí cada hoja va en su vano del DWG
+ * (A-MUROS ya lo deja libre: no se corta ningún muro), bisagra en el extremo del bloque, abre
+ * hacia el lado del arco del plano.
+ */
+function interiorX01(d: TowerDoor): (Oriented & { room: string }) | null {
+  const x = X01_DOORS.find((q) => nearPt(q.dwgHinge, d.hinge));
+  if (!x) return null;
+  const cm = R((x.c0 + x.c1) / 2);
+  const P = (s: number, c: number): [number, number] => (x.axis === "x" ? [R(s), R(c)] : [R(c), R(s)]);
+  const sh = x.hingeAt === "s0" ? x.s0 : x.s1;
+  const dir = x.hingeAt === "s0" ? 1 : -1;
+  const wdt = x.s1 - x.s0;
+  const hinge = P(sh, cm);
+  const closed = P(sh + dir * (wdt - 0.02), cm);
+  const open = P(sh, cm + x.swing * 0.9);
+  const gap: Ring = [P(x.s0, x.c0), P(x.s1, x.c0), P(x.s1, x.c1), P(x.s0, x.c1)];
+  return { hinge, closed, open, gap, cut: null, room: x.room };
+}
+
 function orient(d: TowerDoor, walls: TowerWall[]): Oriented | null {
   if (isStairDoor(d)) return null;
   const fixed = entryX01(d);
   if (fixed) return fixed;
+  const inner = interiorX01(d);
+  if (inner) {
+    d.room = inner.room;
+    d.entry = false;
+    return inner;
+  }
   const host = hostWall(walls, d.hinge[0], d.hinge[1]);
   if (!host) return null;
   const [ux, uy] = wallAxis(host.ring, d.hinge[0], d.hinge[1]);

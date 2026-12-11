@@ -128,7 +128,7 @@ function buildAll(): AptBuilt[] {
       const entry = d.entry ?? info.entry;
       const { aptId, room } = info;
       const kind = entry ? ("aptEntry" as const) : ("aptInner" as const);
-      const roomBit = room && !/escalera|vacio|vacío|shut|tecnico/i.test(room) ? room : "interior";
+      const roomBit = d.room ? d.room : room && !/escalera|vacio|vacío|shut|tecnico/i.test(room) ? room : "interior";
       const label = entry ? `Apto ${aptId ?? id} · acceso` : `Apto ${aptId ?? id} · ${roomBit}`;
       const leaf: DoorLeaf = {
         id: leafId,

@@ -1,20 +1,24 @@
 /** Warm-white apartment paint: which faces get it (pure plan logic, shared by the builder and verify). */
-import { DOOR_HEAD, WINDOW_HEAD, WINDOW_SILL, apartmentAt, ceilingZ, floorZ, openingSill, plan, pointInRingT, roomAt } from "../../torre.ts";
+import { DOOR_HEAD, WINDOW_HEAD, WINDOW_SILL, apartmentAt, ceilingZ, floorZ, glazingSill, openingSill, plan, pointInRingT, roomAt } from "../../torre.ts";
+import { X01_BOX } from "../../apto201.ts";
 import { type TowerId } from "../../vertical.ts";
 import { aptBuiltOf, type AptBuilt } from "../../apartmentDoors.ts";
+
+/** Apto x01: door gaps sit in 0.12 m walls next to perpendicular walls (baño principal): tight band. */
+const inX01 = (x: number, y: number) => x > X01_BOX.x0 && x < X01_BOX.x1 && y > X01_BOX.y0 && y < X01_BOX.y1;
 
 export function inGap(x: number, y: number, doors: AptBuilt[], pad = 0.08) {
   for (const b of doors) {
     const l = b.def.leaves[0];
     const px = l.pivot[0] + b.ux * (l.len / 2);
     const py = l.pivot[1] + b.uy * (l.len / 2);
-    if (Math.abs((x - px) * b.ux + (y - py) * b.uy) < l.len / 2 + pad && Math.abs((x - px) * b.nx + (y - py) * b.ny) < 0.2) return true;
+    if (Math.abs((x - px) * b.ux + (y - py) * b.uy) < l.len / 2 + pad && Math.abs((x - px) * b.nx + (y - py) * b.ny) < (inX01(px, py) ? 0.12 : 0.2)) return true;
   }
   return false;
 }
 
 export function isOutdoorName(n: string) {
-  return /balcon|terraza|patio|vacio|vacío/.test(n);
+  return /balc[oó]n|terraza|patio|vacio|vacío/.test(n);
 }
 
 export function segHitsRect(x0: number, y0: number, x1: number, y1: number, r: { x0: number; y0: number; x1: number; y1: number }) {
@@ -60,6 +64,21 @@ export function windowAt(id: TowerId, x: number, y: number, axis?: "x" | "y") {
   const p = plan(id);
   return p.windows.find(hit) ?? p.glazing.find(hit) ?? null;
 }
+
+/**
+ * Apto x01: the glazing blocks inside the flat (bedroom → pasillo *U185, bath *U186) are built with
+ * the glazing sill / head of index.ts (1.00–2.40 and 1.50–2.10), not as French doors: paint the
+ * same bands, or the stucco sill under the glass showed as a pink corridor patch.
+ */
+function x01Glazing(id: TowerId, w: { x0: number; y0: number; x1: number; y1: number; axis: "x" | "y" }) {
+  const b = X01_BOX;
+  if (!(w.x0 > b.x0 && w.x1 < b.x1 && w.y0 > b.y0 && w.y1 < b.y1)) return null;
+  if (!plan(id).glazing.some((g) => g.x0 === w.x0 && g.y0 === w.y0 && g.x1 === w.x1 && g.y1 === w.y1)) return null;
+  const sill = glazingSill(w);
+  return { sill, head: sill > WINDOW_SILL ? DOOR_HEAD : WINDOW_HEAD };
+}
+const sillOf = (id: TowerId, w: { x0: number; y0: number; x1: number; y1: number; axis: "x" | "y" }) => x01Glazing(id, w)?.sill ?? openingSill(id, w);
+const headOf = (id: TowerId, w: { x0: number; y0: number; x1: number; y1: number; axis: "x" | "y" }) => x01Glazing(id, w)?.head ?? WINDOW_HEAD;
 
 /** One paint plate: an oriented thin box (centre, along-axis u, length, thickness, absolute z range). */
 export interface PaintBox { cx: number; cy: number; ux: number; uy: number; len: number; T: number; z0: number; z1: number }
@@ -129,8 +148,8 @@ function aptPaintWalls(add: (b: PaintBox) => void, id: TowerId, z: number) {
             const w0 = Math.max(s0, Math.min(...cs));
             const w1 = Math.min(s1, Math.max(...cs));
             if (w0 > s0 + 0.01) pieces.push([s0, w0, [[0, H]]]);
-            const sill = openingSill(id, winCuts);
-            if (w1 > w0) pieces.push([w0, w1, [...(sill > 0.08 ? [[0, sill] as [number, number]] : []), [WINDOW_HEAD, H]]]);
+            const sill = sillOf(id, winCuts);
+            if (w1 > w0) pieces.push([w0, w1, [...(sill > 0.08 ? [[0, sill] as [number, number]] : []), [headOf(id, winCuts), H]]]);
             if (s1 > w1 + 0.01) pieces.push([Math.max(w1, s0), s1, [[0, H]]]);
           }
           (runs[s] ??= []).push(...pieces);
@@ -165,7 +184,8 @@ function paintWindowReveals(add: (b: PaintBox) => void, id: TowerId, z: number) 
     const alongX = w.axis === "x";
     const midX = (w.x0 + w.x1) / 2;
     const midY = (w.y0 + w.y1) / 2;
-    const sill = openingSill(id, w);
+    const sill = sillOf(id, w);
+    const HEAD = headOf(id, w);
     for (const s of [-1, 1] as const) {
       const qx = midX + (alongX ? 0 : s * 0.5);
       const qy = midY + (alongX ? s * 0.5 : 0);
@@ -174,18 +194,18 @@ function paintWindowReveals(add: (b: PaintBox) => void, id: TowerId, z: number) 
         const face = s > 0 ? w.y1 + 0.004 : w.y0 - 0.004 - T;
         const y0 = face;
         const y1 = face + T;
-        put("aptPaint", box(w.x0 - 0.02, z + WINDOW_HEAD - 0.01, y0, w.x1 + 0.02, ceil, y1));
+        put("aptPaint", box(w.x0 - 0.02, z + HEAD - 0.01, y0, w.x1 + 0.02, ceil, y1));
         if (sill > 0.08) put("aptPaint", box(w.x0 - 0.02, z, y0, w.x1 + 0.02, z + sill + 0.01, y1));
-        put("aptPaint", box(w.x0 - 0.07, z + Math.max(0, sill - 0.01), y0, w.x0 + 0.03, z + WINDOW_HEAD + 0.02, y1));
-        put("aptPaint", box(w.x1 - 0.03, z + Math.max(0, sill - 0.01), y0, w.x1 + 0.07, z + WINDOW_HEAD + 0.02, y1));
+        put("aptPaint", box(w.x0 - 0.07, z + Math.max(0, sill - 0.01), y0, w.x0 + 0.03, z + HEAD + 0.02, y1));
+        put("aptPaint", box(w.x1 - 0.03, z + Math.max(0, sill - 0.01), y0, w.x1 + 0.07, z + HEAD + 0.02, y1));
       } else {
         const face = s > 0 ? w.x1 + 0.004 : w.x0 - 0.004 - T;
         const x0 = face;
         const x1 = face + T;
-        put("aptPaint", box(x0, z + WINDOW_HEAD - 0.01, w.y0 - 0.02, x1, ceil, w.y1 + 0.02));
+        put("aptPaint", box(x0, z + HEAD - 0.01, w.y0 - 0.02, x1, ceil, w.y1 + 0.02));
         if (sill > 0.08) put("aptPaint", box(x0, z, w.y0 - 0.02, x1, z + sill + 0.01, w.y1 + 0.02));
-        put("aptPaint", box(x0, z + Math.max(0, sill - 0.01), w.y0 - 0.07, x1, z + WINDOW_HEAD + 0.02, w.y0 + 0.03));
-        put("aptPaint", box(x0, z + Math.max(0, sill - 0.01), w.y1 - 0.03, x1, z + WINDOW_HEAD + 0.02, w.y1 + 0.07));
+        put("aptPaint", box(x0, z + Math.max(0, sill - 0.01), w.y0 - 0.07, x1, z + HEAD + 0.02, w.y0 + 0.03));
+        put("aptPaint", box(x0, z + Math.max(0, sill - 0.01), w.y1 - 0.03, x1, z + HEAD + 0.02, w.y1 + 0.07));
       }
       // jambs, sill and head of the opening itself (the reveal depth), warm white
       const lo = z;

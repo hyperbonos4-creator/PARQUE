@@ -277,3 +277,27 @@ verify toma muestras de todas las caras de muros, dinteles, antepechos y vanos v
 - Ojo: una sola línea en y = 28,929. Tramos de 1,20 m de ancho.
 
 El modelo coincide: narices, descanso a +8 contrahuellas, 16 contrahuellas por piso (0,1875 en sótanos y 0,2062 en la torre), losas inclinadas bajo cada tramo y pasamanos del mismo modelo de la emergencia. No hizo falta rehacerla. verify compara ahora, para las dos escaleras, las narices, el ojo, el sentido de subida, los tramos y el descanso del modelo contra el bloque DWG, en un piso de sótano y uno de la torre. La comparación gráfica la hace `scripts/stair-dump.ts` + `scripts/stair-plan-vs-model.py`.
+
+## Apto 201 / columna x01: distribución contra el DWG (Luisa, 11-dic-2026)
+
+Datos en `src/apto201.ts` (caras interiores de muro A-MUROS de la planta N2; idéntica en N3–N7).
+Espacios: Estudio 1,63 × 2,19 (3,56 m²) · Habitación 1 2,18 × 3,21 (7,00) · Hall de acceso
+1,63 × 3,76 (6,11) · Pasillo 1,10 × 6,04 (6,65) · Baño social 2,25 × 1,30 (2,92) · Baño principal
+2,28 × 1,20 (2,74, desde la habitación principal) · Habitación 2 · principal 2,87 × 3,10 (8,90) ·
+Habitación 3 2,95 × 2,70 (7,97) · Cocina 4,22 × 1,80 (7,27, hasta la barra) · Sala · comedor
+3,12 × 2,70 (8,43) · Zona de ropas 1,02 × 1,90 (1,94) · Balcón 2,91 × 0,75 (2,19). Neto 65,67 m²;
+área de lámina 74,67 m².
+
+- Puertas interiores: las bisagras del DWG caen dentro del muro perpendicular al vano, y
+  `doorOpenings.orient` abría el vano en ese muro (baño social ↔ hab 1, entre los dos baños,
+  estudio ↔ hab 1, hab principal ↔ hab 3 con dos hojas en el mismo punto, sala ↔ ropas) y dejaba
+  los siete vanos reales abiertos y sin hoja. Ahora `interiorX01` pone cada hoja en su vano libre
+  del DWG (0,90 alcobas/estudio, 0,80 baños/ropas), sin cortar muros.
+- Baño social: el tramo A-MUROS de 0,50 m donde el DWG dibuja la ventana alta *U186 quedaba como
+  muro suelto de piso a techo junto al vano; es la ventana alta (antepecho 1,50, como en el baño
+  principal).
+- `roomAt` del x01 por polígonos (HUD «Apartamento 201 · Hall de acceso», etc.); cerámica de piso
+  exacta por espacio; ventanas interiores pintadas con su antepecho real (antes el antepecho en
+  estuco se veía rosado).
+- Rótulos (solo Piso 2): rótulo de piso con nombre, medidas y área + placa de pared a 1,60 m
+  (`scene/torre/x01Signs.ts`).

@@ -1,4 +1,5 @@
 import { serviceSigns } from "./torre/servicio.ts";
+import { x01RoomSigns } from "./torre/x01Signs.ts";
 /**
  * Escena del Edificio Parque: arma todas las piezas (Nivel 1, fachadas, plazuela, terreno,
  * sótanos S1–S3), las agrupa por material en mallas fusionadas y devuelve la escena con sus
@@ -96,6 +97,7 @@ export function createScene(): ParqueScene {
   for (const [id, obj] of parkPending) levels[id].add(obj);
   // placas del shut y de los cuartos técnicos (P2–P7), cada una en el grupo de su piso
   for (const [id, obj] of serviceSigns()) levels[id].add(obj);
+  for (const [id, obj] of x01RoomSigns()) levels[id].add(obj);
 
   const roofs: THREE.Mesh[] = [];
   const leaves: THREE.Mesh[] = [];
@@ -162,7 +164,7 @@ export function createScene(): ParqueScene {
     const list: Array<{ x: number; y: number; z: number; i: number }> = [];
     for (const r of plan(id).rooms) {
       const n = r.name.toLowerCase();
-      if (/vacio|vacío|escalera|shut|tecnico|ascensor|balcon|terraza/.test(n)) continue;
+      if (/vacio|vacío|escalera|shut|tecnico|ascensor|balc[oó]n|terraza/.test(n)) continue;
       if (!apartmentAt(id, r.x, r.y)) continue;
       const key = `${r.x.toFixed(1)},${r.y.toFixed(1)}`;
       if (seen.has(key)) continue;
