@@ -52,6 +52,7 @@ const FLOOR_ORDER = (id: TowerId) => TOWER_IDS.indexOf(id);
 import { buildRoofTiles } from "./cubierta.ts";
 import { buildInteriors, interiorGroup } from "./interiores.ts";
 import { buildTowerFireDoor } from "./fireDoor.ts";
+import { buildServiceBay, isTowerChuteHatch } from "./servicio.ts";
 
 const put0Roof = (put: Put): Put => (name, geo) => put(`CUB@${name}`, geo);
 
@@ -209,11 +210,15 @@ function buildFloor(put0: Put, id: TowerId) {
   // buildTowerFireDoor draws a tight rectangular opening, lintel and wall to the soffit.
   for (const d of p.doors) if (d.gap && !isStairArrivalDoor(d, emergency)) put("stucco", prism(d.gap, z + DOOR_HEAD, ceil));
   buildTowerFireDoor(put0, id);
+  buildServiceBay(put0, id);
 
   // closets / open passages: lintel; assumed windows (gap on the slab edge without a block): 1.00 – 2.20
   for (const o of p.openings) {
     if (o.kind === "open") put("stucco", prism(o.ring, z + DOOR_HEAD, ceil));
-    else if (o.kind === "window?") {
+    else if (o.kind === "window?" && isTowerChuteHatch(o)) {
+      // trampillas del shut (PS-ARQ-PUERTAS): muro lleno; servicio.ts pone la tolva inoxidable
+      put("stucco", prism(o.ring, z, ceil));
+    } else if (o.kind === "window?") {
       put("stucco", prism(o.ring, z, z + WINDOW_SILL));
       put("stucco", prism(o.ring, z + 2.2, ceil));
       glassIn(put, o.ring, z + WINDOW_SILL, z + 2.2);

@@ -1,3 +1,4 @@
+import { serviceSigns } from "./torre/servicio.ts";
 /**
  * Escena del Edificio Parque: arma todas las piezas (Nivel 1, fachadas, plazuela, terreno,
  * sótanos S1–S3), las agrupa por material en mallas fusionadas y devuelve la escena con sus
@@ -93,6 +94,8 @@ export function createScene(): ParqueScene {
     levels[id] = g;
   }
   for (const [id, obj] of parkPending) levels[id].add(obj);
+  // placas del shut y de los cuartos técnicos (P2–P7), cada una en el grupo de su piso
+  for (const [id, obj] of serviceSigns()) levels[id].add(obj);
 
   const roofs: THREE.Mesh[] = [];
   const leaves: THREE.Mesh[] = [];

@@ -1,3 +1,4 @@
+import { serviceCollisionRings } from "./scene/torre/servicio.ts";
 /**
  * Torre de vivienda (Niveles 2-7 and the roof), pure data and walk geometry (no three.js; the
  * scene builder is src/scene/torre/ and scripts/verify.ts runs this module under node).
@@ -709,6 +710,8 @@ export function towerCollision(id: TowerId): CollisionGeom {
   for (const q of terraceParapet(id)) obstacles.push(q);
   if (id === "P5") for (const d of TERRACE_DIVIDERS) obstacles.push(rectRing(d));
   for (const v of VENTILADEROS) walls.push(rectRing(ventWallRect(v)));
+  // frente técnico de los cuartos técnicos del corredor oriental (servicio.ts), puerta cerrada
+  for (const r of serviceCollisionRings()) walls.push(r);
   const fire = TOWER_FIRE_BY_FLOOR[id];
   const doorLeaves = [...fire.leaves.map((l) => ({ ...l.rect, id: fire.id })), ...aptLeavesOf(id)];
   return {
