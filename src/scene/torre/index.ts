@@ -52,6 +52,7 @@ const FLOOR_ORDER = (id: TowerId) => TOWER_IDS.indexOf(id);
 import { buildRoofTiles } from "./cubierta.ts";
 import { buildInteriors, interiorGroup } from "./interiores.ts";
 import { buildShowroom201 } from "./showroom201.ts";
+import { buildShowroom202 } from "./showroom202.ts";
 import { buildTowerFireDoor } from "./fireDoor.ts";
 import { buildServiceBay, isTowerChuteHatch } from "./servicio.ts";
 
@@ -246,7 +247,8 @@ function buildFloor(put0: Put, id: TowerId) {
     put("stucco", prism(ring, z + WINDOW_HEAD, ceil));
     // Apto 201: el vano del balcón lleva la corrediza del showroom (showroom201.ts)
     const slider201 = id === "P2" && (wd as { block?: string }).block === "*U176" && Math.abs(mx - 23.37) < 0.3 && Math.abs(my - 44.317) < 0.2;
-    if (!isParkWindow(id, wd) && !slider201) windowFrame(put, wd, z + sill, z + WINDOW_HEAD);
+    const slider202 = id === "P2" && (wd as { block?: string }).block === "*U177" && Math.abs(mx - 19.237) < 0.3 && Math.abs(my - 44.317) < 0.2;
+    if (!isParkWindow(id, wd) && !slider201 && !slider202) windowFrame(put, wd, z + sill, z + WINDOW_HEAD);
   }
   parkFront(put, id, putD);
   if (id === "P5") piso5Front(put, putD);
@@ -438,7 +440,10 @@ export function buildTower(put: Put) {
   for (const id of TOWER_IDS) {
     buildFloor(put, id);
     buildInteriors(put, id);
-    if (id === "P2") buildShowroom201(put);
+    if (id === "P2") {
+      buildShowroom201(put);
+      buildShowroom202(put);
+    }
   }
   buildRoofTiles(put);
   setbackPilasters(put0Roof(put), ROOF_Z, PILASTER_TOP);

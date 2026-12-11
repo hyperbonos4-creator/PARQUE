@@ -10,6 +10,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { Reflector } from "three/examples/jsm/objects/Reflector.js";
 import { LEAF_TO_DOOR } from "../doors.ts";
 import { BALCONY_201, BALCONY_201_ID, BALCONY_201_LEAF } from "../balcony201.ts";
+import { BALCONY_202, BALCONY_202_ID, BALCONY_202_LEAF } from "../balcony202.ts";
 import { SHOWROOM_SHADOWLESS, SHOWROOM_TILE, showroomMaterials } from "./torre/showroom201.ts";
 import { APT_LEAF_TO_DOOR, aptDoorHinges } from "../apartmentDoors.ts";
 import { TOWER_LEAF_TO_DOOR, towerFireHinges } from "../towerDoors.ts";
@@ -104,7 +105,8 @@ export function createScene(): ParqueScene {
   // rótulos temporales de verificación del 201 retirados: el 201 es ahora showroom (showroom201.ts)
   void x01RoomSigns;
   // rótulos temporales de verificación del 202 (Luisa 11-dic-2026: comparar medidas con el DWG)
-  for (const [id, obj] of x02RoomSigns()) levels[id].add(obj);
+  // rótulos temporales del 202 retirados: el 202 es ahora showroom (showroom202.ts)
+  void x02RoomSigns;
 
   const roofs: THREE.Mesh[] = [];
   const leaves: THREE.Mesh[] = [];
@@ -137,6 +139,12 @@ export function createScene(): ParqueScene {
       // corrediza del balcón del 201: la hoja corre +x detrás de la fija (mismo DoorState que las batientes)
       mesh.userData.doorId = BALCONY_201_ID;
       mesh.userData.slide = BALCONY_201.slide;
+      sliders.push(mesh);
+    }
+    if (part === BALCONY_202_LEAF) {
+      // corrediza del balcón del 202: la hoja corre −x detrás de la fija
+      mesh.userData.doorId = BALCONY_202_ID;
+      mesh.userData.slide = BALCONY_202.slide;
       sliders.push(mesh);
     }
     const gate = level ? PARK_GATES[part] : undefined;

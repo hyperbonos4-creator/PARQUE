@@ -11,10 +11,12 @@ import { type TowerId } from "../../vertical.ts";
 import { aptBuiltOf, aptSwingHits } from "../../apartmentDoors.ts";
 import { aptPaintPieces, inGap, isIndoorPoint } from "./aptPaint.ts";
 import { X01_BOX, X01_ROOMS } from "../../apto201.ts";
-import { X02_ROOMS } from "../../apto202.ts";
+import { X02_BOX, X02_ROOMS } from "../../apto202.ts";
 
 /** Apto 201 (P2, columna x01): el showroom (showroom201.ts) amuebla y viste todo el apartamento. */
-const in201 = (id: TowerId, x: number, y: number) => id === "P2" && x > X01_BOX.x0 && x < X01_BOX.x1 && y > X01_BOX.y0 && y < X01_BOX.y1;
+/** Apto 202 (P2, columna x02): ídem con showroom202.ts. */
+const inBox = (b: { x0: number; y0: number; x1: number; y1: number }, x: number, y: number) => x > b.x0 && x < b.x1 && y > b.y0 && y < b.y1;
+const in201 = (id: TowerId, x: number, y: number) => id === "P2" && (inBox(X01_BOX, x, y) || inBox(X02_BOX, x, y));
 const skip201 = (id: TowerId, f: { x0: number; y0: number; x1: number; y1: number }) => in201(id, (f.x0 + f.x1) / 2, (f.y0 + f.y1) / 2);
 import { aptLeaf } from "../core/doorLeaves.ts";
 import { type Put, box, prism } from "../core/geometry.ts";

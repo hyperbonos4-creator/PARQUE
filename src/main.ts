@@ -13,6 +13,7 @@ import { DOORS, DOOR_BY_ID, DOOR_RAY_RANGE, DoorState, pickDoor } from "./doors"
 import { TOWER_FIRE_DOORS, TOWER_TECH_DOORS } from "./towerDoors.ts";
 import { APT_DOORS } from "./apartmentDoors.ts";
 import { BALCONY_201_DOOR } from "./balcony201.ts";
+import { BALCONY_202_DOOR } from "./balcony202.ts";
 import { createScene } from "./scene/index.ts";
 import { texturesReady } from "./scene/textures.ts";
 import { D, W, sampleGround } from "./site";
@@ -87,9 +88,9 @@ const levelColliders = Object.fromEntries([
 ]) as Record<Exclude<FloorId, "N1">, ReturnType<typeof makeCollider>>;
 /** Floor height of a non-N1 walk level: a basement (ramp, street) or a flat tower floor. */
 const otherGround = (l: Exclude<FloorId, "N1">, x: number, y: number) => (isTower(l) ? FLOOR_Z[l] : levelGround(LEVEL_BY_ID[l], x, y));
-const ALL_DOORS = [...DOORS, ...PARKING_DOORS, ...TOWER_FIRE_DOORS, ...TOWER_TECH_DOORS, ...APT_DOORS(), BALCONY_201_DOOR];
+const ALL_DOORS = [...DOORS, ...PARKING_DOORS, ...TOWER_FIRE_DOORS, ...TOWER_TECH_DOORS, ...APT_DOORS(), BALCONY_201_DOOR, BALCONY_202_DOOR];
 const DOOR_LABEL: Record<string, string> = Object.fromEntries(ALL_DOORS.map((d) => [d.id, d.label]));
-const doorsOf = (level: FloorId) => (level === "N1" ? DOORS : isTower(level) ? [...TOWER_FIRE_DOORS, ...TOWER_TECH_DOORS, ...APT_DOORS(), BALCONY_201_DOOR].filter((d) => d.id.startsWith(level)) : PARKING_DOORS.filter((d) => d.id.startsWith(level)));
+const doorsOf = (level: FloorId) => (level === "N1" ? DOORS : isTower(level) ? [...TOWER_FIRE_DOORS, ...TOWER_TECH_DOORS, ...APT_DOORS(), BALCONY_201_DOOR, BALCONY_202_DOOR].filter((d) => d.id.startsWith(level)) : PARKING_DOORS.filter((d) => d.id.startsWith(level)));
 
 const hint = $<HTMLElement>("#hint");
 const orbitBtn = $<HTMLButtonElement>("#orbit");

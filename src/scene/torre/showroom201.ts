@@ -281,7 +281,8 @@ export function showroomMaterials(): Record<string, THREE.Material> {
 }
 
 // ---------------------------------------------------------------- builder
-export function buildShowroom201(put0: Put) {
+/** Kit compartido del showroom (201, 202): cajas, cilindros, arte, downlights, plantas botánicas, libros, mesitas y clósets. */
+export function showroomKit(put0: Put) {
   const id = "P2";
   const Z = floorZ(id);
   const CEIL = ceilingZ(id) - Z;
@@ -484,6 +485,39 @@ export function buildShowroom201(put0: Put) {
       u += t + 0.002;
     }
   };
+  function nightstand(x0: number, y0: number, x1: number, y1: number, small = false) {
+    B("srWalnut", x0, y0, x1, y1, 0.3, 0.55);
+    B("srBrass", x0 + 0.05, (y0 + y1) / 2 - 0.004, x0 + 0.06, (y0 + y1) / 2 + 0.004, 0.36, 0.5);
+    B("srLed", x0 + 0.02, y0 + 0.02, x1 - 0.02, y1 - 0.02, 0.29, 0.3);
+    const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+    CY("srTravertine", cx, cy, 0.06, 0.05, 0.55, 0.72, 20);
+    SP("srGlobe", cx, cy, 0.82, small ? 0.08 : 0.1, 1, 3);
+    if (!small) B("srInk", x0 + 0.04, y0 + 0.04, x0 + 0.2, y0 + 0.26, 0.55, 0.58);
+  }
+  function closet(x0: number, y0: number, x1: number, y1: number, front: 1 | -1) {
+    // front: -1 → frente en y0 (closet contra el muro de y1); +1 → frente en y1
+    const fy = front < 0 ? y0 : y1;
+    B("srBlack", x0 + 0.01, Math.min(fy, fy - front * 0.45) + 0.02, x1 - 0.01, Math.max(fy, fy - front * 0.45) - 0.02, 0, 0.06);
+    B("srCream", x0 + 0.005, Math.min(fy - front * 0.03, fy - front * 0.48), x1 - 0.005, Math.max(fy - front * 0.03, fy - front * 0.48), 0.06, CEIL - 0.01);
+    const n = Math.max(2, Math.round((x1 - x0) / 0.6));
+    const w = (x1 - x0) / n;
+    for (let i = 0; i < n; i++) {
+      const a = x0 + i * w + 0.004, b = a + w - 0.008;
+      const off = i % 2 ? 0.0 : 0.022;
+      const ya = fy - front * (0.03 + off), yb = fy - front * (0.01 + off);
+      B("srOak", a, Math.min(ya, yb), b, Math.max(ya, yb), 0.07, CEIL - 0.02);
+      const hx = i % 2 ? a + 0.05 : b - 0.06;
+      const yh = fy - front * (0.005 + off) + front * 0.0;
+      B("srBrass", hx, Math.min(yh, yh + front * 0.02), hx + 0.012, Math.max(yh, yh + front * 0.02), 0.7, 1.55);
+    }
+    B("srLed", x0 + 0.02, Math.min(fy - front * 0.03, fy - front * 0.4), x1 - 0.02, Math.max(fy - front * 0.03, fy - front * 0.4), CEIL - 0.02, CEIL - 0.01);
+  }
+  return { Z, CEIL, put, B, RB, CY, SP, PANEL, ART, DOWN, PLANT, BOOKS, nightstand, closet };
+}
+export type ShowroomKit = ReturnType<typeof showroomKit>;
+
+export function buildShowroom201(put0: Put) {
+  const { Z, CEIL, put, B, RB, CY, SP, PANEL, ART, DOWN, PLANT, BOOKS, nightstand, closet } = showroomKit(put0);
 
   // ======================= HALL DE ACCESO (21.71–23.335 × 29.939–33.699)
   {
@@ -869,33 +903,6 @@ export function buildShowroom201(put0: Put) {
       B("srLed", x0 - 0.05, y0 + 0.04, x1 + 0.05, y0 + 0.06, 1.15, 1.16);
       ART("srArt1", (x0 + x1) / 2, y0 - 0.075, "y+", 0.8, 1.35, 1.9);
     }
-  }
-  function nightstand(x0: number, y0: number, x1: number, y1: number, small = false) {
-    B("srWalnut", x0, y0, x1, y1, 0.3, 0.55);
-    B("srBrass", x0 + 0.05, (y0 + y1) / 2 - 0.004, x0 + 0.06, (y0 + y1) / 2 + 0.004, 0.36, 0.5);
-    B("srLed", x0 + 0.02, y0 + 0.02, x1 - 0.02, y1 - 0.02, 0.29, 0.3);
-    const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
-    CY("srTravertine", cx, cy, 0.06, 0.05, 0.55, 0.72, 20);
-    SP("srGlobe", cx, cy, 0.82, small ? 0.08 : 0.1, 1, 3);
-    if (!small) B("srInk", x0 + 0.04, y0 + 0.04, x0 + 0.2, y0 + 0.26, 0.55, 0.58);
-  }
-  function closet(x0: number, y0: number, x1: number, y1: number, front: 1 | -1) {
-    // front: -1 → frente en y0 (closet contra el muro de y1); +1 → frente en y1
-    const fy = front < 0 ? y0 : y1;
-    B("srBlack", x0 + 0.01, Math.min(fy, fy - front * 0.45) + 0.02, x1 - 0.01, Math.max(fy, fy - front * 0.45) - 0.02, 0, 0.06);
-    B("srCream", x0 + 0.005, Math.min(fy - front * 0.03, fy - front * 0.48), x1 - 0.005, Math.max(fy - front * 0.03, fy - front * 0.48), 0.06, CEIL - 0.01);
-    const n = Math.max(2, Math.round((x1 - x0) / 0.6));
-    const w = (x1 - x0) / n;
-    for (let i = 0; i < n; i++) {
-      const a = x0 + i * w + 0.004, b = a + w - 0.008;
-      const off = i % 2 ? 0.0 : 0.022;
-      const ya = fy - front * (0.03 + off), yb = fy - front * (0.01 + off);
-      B("srOak", a, Math.min(ya, yb), b, Math.max(ya, yb), 0.07, CEIL - 0.02);
-      const hx = i % 2 ? a + 0.05 : b - 0.06;
-      const yh = fy - front * (0.005 + off) + front * 0.0;
-      B("srBrass", hx, Math.min(yh, yh + front * 0.02), hx + 0.012, Math.max(yh, yh + front * 0.02), 0.7, 1.55);
-    }
-    B("srLed", x0 + 0.02, Math.min(fy - front * 0.03, fy - front * 0.4), x1 - 0.02, Math.max(fy - front * 0.03, fy - front * 0.4), CEIL - 0.02, CEIL - 0.01);
   }
   function curtains(x: number, ya: number, yb: number) {
     B("srBlack", x, ya - 0.05, x + 0.02, yb + 0.05, WINDOW_HEAD + 0.06, WINDOW_HEAD + 0.08);
