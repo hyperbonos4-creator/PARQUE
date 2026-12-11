@@ -13,7 +13,7 @@ import { CORE, D, GATE_HEAD, LEVELS, PARKING_DOORS, SLAB_T, rampProfile, type Le
 import { REAR_STREET_PTS, SIDE_STAIR_WALL_ZONE, sideStairBreaks, sideStairWallCap } from "../../rear.ts";
 import type { DoorLeaf } from "../../doors.ts";
 import { RISER, STAIR_CORES, levelPlate, type StairCore } from "../../vertical.ts";
-import { drawStairRailing, flightSoffit, flightY0, landingSlab, stoneTreads } from "../circulacion/stairDraw.ts";
+import { drawStairRailing, flightY0, landingSlab, solidFlight } from "../circulacion/stairDraw.ts";
 
 type Put = (n: string, g: THREE.BufferGeometry) => void;
 type Box = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number) => THREE.BufferGeometry;
@@ -42,8 +42,8 @@ export function stairRails(_put: Put, _box: Box, _c: StairCore, _z: number, _mat
  * Railing of one storey of the U stair, rebuilt from the plan (stairDraw.stairRailPlan): eye
  * guard per flight ending on newels, wall rails round the mid landing; no crossing rails.
  */
-export function stairEye(put: Put, box: Box, c: StairCore, z: number, mat: string, R = RISER) {
-  drawStairRailing(put, box, c, z, R, mat);
+export function stairEye(put: Put, box: Box, c: StairCore, z: number, mat: string, R = RISER, isTop = false) {
+  drawStairRailing(put, box, c, z, R, mat, isTop);
 }
 
 /** Front entrance ramp area of N1 (front.ts ENTRY / RAMP): the S1 ceiling has a drop there. */
@@ -606,29 +606,18 @@ export function buildParking(put0: Put, H: ParkingHelpers, front: FrontRampCut, 
       // flights stay inside the well (common stair: flush with y0 so nothing sticks into the vacío)
       const yA: [number, number] = [flightY0(c), c.yd - 0.05];
       const yB: [number, number] = [c.yd + 0.05, c.y1 + 0.02];
-      const xsA = Array.from({ length: 8 }, (_, i) => c.n0 + i * T);
-      const topsA = xsA.slice(1).map((_, i) => z + (i + 1) * R);
-      flightSoffit(put, c.n0, z + R, c.n7, z + 7 * R, yA[0], yA[1], 0.2, "stair:parkSlab");
-      stoneTreads(put, box, xsA, topsA, yA[0], yA[1], 0.04, "stair:parkSlab");
-      if (em) for (let i = 1; i <= 7; i++) {
-        const xa = c.n0 + (i - 1) * T;
-        put("stair:parkYellowPaint", box(xa, z + i * R, yA[0] + 0.05, xa + 0.05, z + i * R + 0.003, yA[1] - 0.05));
-      }
-      landingSlab(put, box, c.n7, flightY0(c), c.x1, c.y1 + 0.02, z + 8 * R, 0.2, "stair:parkSlab", "stair:parkSlab");
-      const xsB = Array.from({ length: 8 }, (_, i) => c.n7 - i * T);
-      const topsB = xsB.slice(1).map((_, i) => z + (8 + i + 1) * R);
-      flightSoffit(put, c.n7, z + 9 * R, c.n0, z + 15 * R, yB[0], yB[1], 0.2, "stair:parkSlab");
-      stoneTreads(put, box, xsB, topsB, yB[0], yB[1], 0.04, "stair:parkSlab");
-      if (em) for (let j = 9; j <= 15; j++) {
-        const xb = c.n7 - (j - 8) * T;
-        put("stair:parkYellowPaint", box(xb + T - 0.05, z + j * R, yB[0] + 0.05, xb + T, z + j * R + 0.003, yB[1] - 0.05));
-      }
+      // monolithic stepped flights (solid risers + treads + sloped soffit), yellow nosing on the emergency stair
+      const strip = em ? "stair:parkYellowPaint" : "stair:steelBrush";
+      const sty = (y: [number, number]) => ({ y0: y[0], y1: y[1], body: "stair:parkSlab", tread: "stair:stone", strip });
+      solidFlight(put, box, { x0: c.n0, dir: 1, T, R, n: 7, h0: z }, sty(yA));
+      landingSlab(put, box, c.n7, flightY0(c), c.x1, c.y1 + 0.02, z + 8 * R, undefined, "stair:parkSlab", "stair:stone");
+      solidFlight(put, box, { x0: c.n7, dir: -1, T, R, n: 7, h0: z + 8 * R }, sty(yB));
       // floor landing on the door side (S1/S2: inside the slab hole; S3 has a full floor)
       if (l.id !== "S3") put("stair:parkFloor", box(c.x0, z - SLAB_T, c.y0, c.n0, z, c.yd - 0.05));
       // landing of the floor above (band B) — S1: the N1 plate
       if (l.id !== "S1") put("stair:parkFloor", box(c.x0, z + 16 * R - SLAB_T, c.yd - 0.05, c.n0, z + 16 * R, c.y1));
       // open well between the flights (no divider wall): balustrades on both inner edges
-      stairEye(put, box, c, z, em ? "railRed" : "steelBrush");
+      stairEye(put, box, c, z, em ? "railRed" : "steelBrush", RISER, false);
       // S3: the space under the first flight back is closed
       if (l.id === "S3") put("stair:parkWall", box(c.x0, z, c.yd - 0.05, c.n0, z + 2.75, c.yd + 0.05));
       stairRails(put, box, c, z, em ? "railRed" : "steelBrush");

@@ -44,7 +44,7 @@ import {
 } from "../../torre.ts";
 import { type Put, box, holedPlate, prism } from "../core/geometry.ts";
 import { stairEye, stairRails } from "../sotanos/parkingScene.ts";
-import { flightSoffit, flightY0, landingSlab, stoneTreads } from "../circulacion/stairDraw.ts";
+import { flightY0, landingSlab, solidFlight } from "../circulacion/stairDraw.ts";
 import { isParkWindow, parkFront } from "../fachadas/balcones.ts";
 import { PILASTER_TOP, piso5Front, setbackPilasters } from "../fachadas/torreFachada.ts";
 
@@ -159,22 +159,14 @@ function railingSides(p: TowerPlan, ring: Ring): Array<[number[], number[]]> {
 }
 
 /** One storey of the U stair (same layout as the basements), base z, riser r. */
-function stairStorey(put: Put, c: StairCore, z: number, r: number, mat: string) {
+function stairStorey(put: Put, c: StairCore, z: number, r: number, mat: string, isTop = false) {
   const T = (c.n7 - c.n0) / 7;
-  const n = Array.from({ length: 8 }, (_, i) => c.n0 + i * T);
-  const lo0 = flightY0(c);
-  const lo1 = c.yd - 0.05;
-  const up0 = c.yd + 0.05;
-  const up1 = c.y1 + 0.02;
-  const topsA = n.slice(1).map((_, i) => z + (i + 1) * r);
-  flightSoffit(put, n[0], z + r, n[7], z + 7 * r, lo0, lo1);
-  stoneTreads(put, box, n, topsA, lo0, lo1);
-  landingSlab(put, box, n[7], lo0, c.x1, up1, z + 8 * r);
-  const nB = n.slice().reverse();
-  const topsB = nB.slice(1).map((_, i) => z + (9 + i) * r);
-  flightSoffit(put, n[7], z + 9 * r, n[0], z + 15 * r, up0, up1);
-  stoneTreads(put, box, nB, topsB, up0, up1);
-  stairEye(put, box, c, z, mat, r);
+  const strip = c.kind === "emergency" ? "parkYellowPaint" : "steelBrush";
+  const sty = (y0: number, y1: number) => ({ y0, y1, body: "concrete", tread: "stone", strip });
+  solidFlight(put, box, { x0: c.n0, dir: 1, T, R: r, n: 7, h0: z }, sty(flightY0(c), c.yd - 0.05));
+  landingSlab(put, box, c.n7, flightY0(c), c.x1, c.y1 + 0.02, z + 8 * r);
+  solidFlight(put, box, { x0: c.n7, dir: -1, T, R: r, n: 7, h0: z + 8 * r }, sty(c.yd + 0.05, c.y1 + 0.02));
+  stairEye(put, box, c, z, mat, r, isTop);
   stairRails(put, box, c, z, mat, r);
 }
 
@@ -318,7 +310,7 @@ function buildFloor(put0: Put, id: TowerId) {
   // ---- stairs: the storey from this floor up (Piso 7: closed by a chain, the roof flight is not built)
   for (const c of STAIR_CORES) {
     const mat = c.kind === "emergency" ? "railRed" : "steelBrush";
-    if (id !== "P7") stairStorey(put, c, z, riserOf(z), mat);
+    if (id !== "P7") stairStorey(put, c, z, riserOf(z), mat, id === "P6");
     else {
       put("steelBrush", box(c.n0 - 0.03, z + 0.03, c.y0 + 0.06, c.n0 + 0.03, z + 0.95, c.y0 + 0.12));
       put("steelBrush", box(c.n0 - 0.03, z + 0.03, c.yd - 0.12, c.n0 + 0.03, z + 0.95, c.yd - 0.06));

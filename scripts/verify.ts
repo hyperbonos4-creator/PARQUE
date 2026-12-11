@@ -6,7 +6,7 @@ import { DOORS, DOOR_BY_ID, DoorState, GATE_SECONDS, LEAF_TO_DOOR, SWING_SECONDS
 import { wallPieces } from "../src/walls.ts";
 import { aptPaintPieces, aptSolids, inGap as aptInGap, isIndoorPoint as aptIndoor } from "../src/scene/torre/aptPaint.ts";
 import { ceilingZ as ceilingZOf, roomAt as towerRoomAt, WINDOW_HEAD as T_WIN_HEAD, openingSill, pointInRingT } from "../src/torre.ts";
-import { stairRailPlan } from "../src/scene/circulacion/stairDraw.ts";
+import { n1p2RailPlan, stairRailPlan } from "../src/scene/circulacion/stairDraw.ts";
 import { barrierRings, makeCollider, pointInRing, type CollisionGeom } from "../src/collision.ts";
 import { ANDEN_Y, ENTRY, FACADE_X0, FACADE_X1, FRONT_BARRIERS, FRONT_SOLID_ZONE, P0, P1, RAMP, DOOR_SHIFT, DWG_DOOR_Y, FLOOR_MATERIAL, RAMP_MATERIAL, RAMP_MID_X, RAMP_SLOPE_LABELLED, RECESS_WALL_INTO, frontGround, rampCorners, rampSlopeAt, rampVertices, rampVisualZ, rampZ, recessWallBottom, SIDEWALK_RUN, STEPS, STEP_RISER, STREET_DROP, sidewalkSlope, sidewalkZ } from "../src/front.ts";
 import { APRON_Y0, APRON_Y1, ASPHALT_RISE, SIDEWALK_RISE, SIDE_STAIR_WALL_ZONE, apronWings, apronZ, rearGround, sideStairWallCap } from "../src/rear.ts";
@@ -2021,7 +2021,7 @@ console.log(`SKP pilares fachada parque (DWG → SKP): ${skpPierDeltas.join("; "
       if (!/TOWER_FIRE_DOORS/.test(readFileSync(join(root, "src/main.ts"), "utf8")) || !/towerFireHinges/.test(scnSrc))
         fail("torre: las puertas de emergencia no están en el sistema E / DoorState");
       checks++;
-      if (!/flightSoffit/.test(drawSrc) || !/drawStairRailing/.test(railSrc) || !/guardRun/.test(n1Src))
+      if (!/solidFlight/.test(drawSrc) || !/drawStairRailing/.test(railSrc) || !/drawRailPlan/.test(n1Src))
         fail("torre: faltan la losa inclinada de los tramos o las barandas completas (pasamanos + balaustres + zócalo)");
       checks++;
       if (!/flightY0/.test(drawSrc) || !/c\.id === "core" \? c\.y0/.test(drawSrc))
@@ -2268,9 +2268,34 @@ console.log(`SKP pilares fachada parque (DWG → SKP): ${skpPierDeltas.join("; "
       };
       const near = (a: number[], b: number[]) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) < 0.01;
       let nr = 0;
-      for (const c of STAIR_CORES)
-        for (const [z, r] of storeys) {
-          const { rails, newels } = stairRailPlan(c, z, r);
+      let nPosts = 0;
+      for (const c of STAIR_CORES) {
+        // every storey of the stair: S3 → S1, N1 → Piso 2 (23 risers), Piso 2 → Piso 7
+        const n1p2 = n1p2RailPlan(c);
+        const entries = storeys.map(([z, r]) => ({
+          z,
+          plan: stairRailPlan(c, z, r, Math.abs(z - FLOOR_Z.P6) < 1e-6),
+          up: Math.abs(z - FLOOR_Z.S1) < 1e-6 ? n1p2 : stairRailPlan(c, z + 16 * r, r),
+        }));
+        entries.push({ z: 0, plan: n1p2, up: stairRailPlan(c, FLOOR_Z.P2, riserOf(FLOOR_Z.P2)) });
+        // ONE post per floor at the eye: no two drawn posts side by side (< 0.25 m in plan, overlapping heights)
+        const drawn = entries.flatMap((e) => e.plan.newels.filter((n) => n.draw));
+        for (let i = 0; i < drawn.length; i++)
+          for (let j = i + 1; j < drawn.length; j++) {
+            const a = drawn[i];
+            const b = drawn[j];
+            checks++;
+            if (Math.hypot(a.x - b.x, a.y - b.y) < 0.25 && a.z0 < b.z1 && b.z0 < a.z1)
+              fail(`escaleras: ${c.id} pilarotes dobles (${a.x.toFixed(2)},${a.y.toFixed(2)}) z ${a.z0.toFixed(2)} y (${b.x.toFixed(2)},${b.y.toFixed(2)}) z ${b.z0.toFixed(2)}`);
+          }
+        nPosts += drawn.length;
+        // every floor has exactly one eye post at the foot of flight A (drawn by the storey above it)
+        for (const e of entries.filter((q) => q.z > -9 - 1e-6)) {
+          checks++;
+          if (!e.plan.newels.some((n) => n.draw && Math.abs(n.x - c.n0) < 1e-6 && Math.abs(n.y - c.yd) < 1e-6 && Math.abs(n.z0 - (e.z === 0 ? 0 : e.z)) < 1e-6))
+            fail(`escaleras: ${c.id} z ${e.z.toFixed(2)} sin pilarote de arranque en el ojo`);
+        }
+        for (const { z, plan: { rails, newels }, up: upPlan } of entries) {
           for (let i = 0; i < rails.length; i++) {
             const s = rails[i];
             nr++;
@@ -2292,14 +2317,15 @@ console.log(`SKP pilares fachada parque (DWG → SKP): ${skpPierDeltas.join("; "
             }
           }
           // rails of consecutive storeys (the flight below / above) must not cross either
-          const up = stairRailPlan(c, z + 16 * r, r).rails;
+          const up = upPlan.rails;
           for (const s of rails) for (const o of up) {
             if (near(s.a, o.a) || near(s.a, o.b) || near(s.b, o.a) || near(s.b, o.b)) continue;
             checks++;
             if (segDist(s.a, s.b, o.a, o.b) < 0.04) fail(`escaleras: ${c.id} z ${z.toFixed(2)} pasamanos cruzan con el tramo de arriba`);
           }
         }
-      console.log(`escaleras (U, común y emergencia, S3→P7): ${nr} pasamanos, cada uno sigue un solo tramo o descanso, terminan en pilarote/muro, sin cruces ni piezas sueltas`);
+      }
+      console.log(`escaleras (U, común y emergencia, S3→P7 y N1→P2): ${nr} pasamanos, ${nPosts} pilarotes (uno por piso en el ojo, sin dobles), cada uno sigue un solo tramo o descanso, terminan en pilarote/muro, sin cruces ni piezas sueltas`);
     }
 
     // Luisa 4-dic-2026: every door square to its wall, flat head, leaves fitted to the frame
