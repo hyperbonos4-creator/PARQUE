@@ -9,7 +9,7 @@ import geom from "../data/nivel1.geometry.json";
 import type { makeCollider } from "../collision";
 import type { DoorState } from "../doors";
 import type { LevelId } from "../parking.ts";
-import { levelOfHeight, type FloorId, type LiftSim, type TowerId } from "../vertical.ts";
+import { levelOfHeight, STAIR_CORES, type FloorId, type LiftSim, type TowerId } from "../vertical.ts";
 import type { buildLifts } from "../scene/circulacion/liftScene.ts";
 import type { Room } from "./locales.ts";
 import { presets, type Preset } from "./presets.ts";
@@ -245,6 +245,10 @@ export function installTestHooks(app: HookCtx) {
       app.setMode("walk");
     },
     mode: () => app.mode,
+    /** Live walk state (stair-climb perf probe drives yaw while KeyW is held). */
+    walkRef: () => app.walk,
+    /** Stair wells (plan) for the climb probe. */
+    cores: () => STAIR_CORES.map((c) => ({ id: c.id, x0: c.x0, x1: c.x1, y0: c.y0, y1: c.y1, yd: c.yd, n0: c.n0, n7: c.n7 })),
     /** Scene and renderer for diagnostics from the console / headless scripts. */
     three: () => ({ scene: app.scene, renderer: app.renderer, camera: app.camera }),
     guides: (on: boolean) => (app.guides.visible = on),

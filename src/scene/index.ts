@@ -42,6 +42,19 @@ export interface ParqueScene {
   reflector: Reflector;
   /** Basement groups (S1, S2, S3 and S1c = underside of the N1 plate) and tower floors (P2…P7, CUB), for cutaways. */
   levels: Record<string, THREE.Group>;
+  /**
+   * Warm room downlights of the tower floor `floor` (null: none) around plan (x, y): the fixed
+   * pool follows the walker, fading in/out over ~0.3 s (dt = 0: snap, for stills).
+   */
+  roomLights: (floor: string | null, x: number, y: number, dt: number) => void;
+}
+
+/** Point lights of the apartment rooms: constant count (see roomLights). */
+export const ROOM_LIGHT_POOL = 8;
+function nearest<T extends { x: number; y: number }>(list: T[], x: number, y: number, n: number): T[] {
+  const d = list.map((p) => [(p.x - x) ** 2 + (p.y - y) ** 2, p] as const);
+  d.sort((a, b) => a[0] - b[0]);
+  return d.slice(0, n).map((q) => q[1]);
 }
 
 export function createScene(): ParqueScene {
@@ -131,13 +144,19 @@ export function createScene(): ParqueScene {
     if (!merged) for (const extra of cleaned.slice(1)) parent.add(new THREE.Mesh(extra, mats[matName]));
   }
   for (const id of [...PARK_LEVEL_GROUPS, ...TOWER_GROUPS]) scene.add(levels[id]);
-  // Warm downlights in each apartment room (Almendra's interior exposure). They live in the
-  // interior group, so a cutaway that hides the floor hides the lights with it.
+  // Warm downlights in each apartment room (Almendra's interior exposure). Only their spots are
+  // kept per floor: a FIXED pool of ROOM_LIGHT_POOL point lights (always in the scene, always
+  // visible) is moved to the rooms nearest the walker each frame. The number of point lights
+  // never changes, so no shader is recompiled when the walker changes floor (with one light per
+  // room, ~86 per floor were shown/hidden with each floor's interior: every lit material was
+  // recompiled on every stair arrival — Luisa 11-dic-2026 "se congela cuando subo las escaleras"
+  // — and every fragment looped over 88 lights).
+  const roomSpots: Record<string, Array<{ x: number; y: number; z: number; i: number }>> = {};
   for (const id of TOWER_IDS) {
-    const host = levels[`${id}i`];
-    if (!host) continue;
+    if (!levels[`${id}i`]) continue;
     const z0 = floorZ(id);
     const seen = new Set<string>();
+    const list: Array<{ x: number; y: number; z: number; i: number }> = [];
     for (const r of plan(id).rooms) {
       const n = r.name.toLowerCase();
       if (/vacio|vacío|escalera|shut|tecnico|ascensor|balcon|terraza/.test(n)) continue;
@@ -146,12 +165,18 @@ export function createScene(): ParqueScene {
       if (seen.has(key)) continue;
       seen.add(key);
       const wet = /baño|bano|cocina|ropas/.test(n);
-      const light = new THREE.PointLight("#fff1d4", wet ? 3.6 : 6.4, 5.8, 2);
-      light.position.set(r.x, Math.min(z0 + 2.4, ceilingZ(id) - 0.18), r.y);
-      light.castShadow = false;
-      host.add(light);
+      list.push({ x: r.x, y: r.y, z: Math.min(z0 + 2.4, ceilingZ(id) - 0.18), i: wet ? 3.6 : 6.4 });
     }
+    roomSpots[id] = list;
   }
+  const roomPool = Array.from({ length: ROOM_LIGHT_POOL }, () => {
+    const light = new THREE.PointLight("#fff1d4", 0, 5.8, 2);
+    light.castShadow = false;
+    light.position.set(0, -50, 0);
+    // directly in the scene root (moved into `world` below): the cutaways skip lights
+    scene.add(light);
+    return { light, spot: null as null | { x: number; y: number; z: number; i: number }, k: 0 };
+  });
   scene.userData.roofs = roofs;
   for (const obj of pending) scene.add(obj);
 
@@ -211,6 +236,26 @@ export function createScene(): ParqueScene {
       sun.shadow.mapSize.set(n, n);
       sun.shadow.map?.dispose();
       sun.shadow.map = null;
+    },
+    roomLights(floor: string | null, x: number, y: number, dt: number) {
+      const spots = (floor && roomSpots[floor]) || [];
+      // the rooms nearest the walker (squared plan distance, no allocation per frame beyond the sort)
+      const want = spots.length ? nearest(spots, x, y, ROOM_LIGHT_POOL) : [];
+      const rate = dt > 0 ? 1 - Math.exp(-dt * 8) : 1;
+      for (const s of roomPool) if (s.spot && !want.includes(s.spot)) s.k *= 1 - rate;
+      for (const w of want) {
+        if (roomPool.some((s) => s.spot === w)) continue;
+        const free = roomPool.find((s) => !s.spot || (!want.includes(s.spot) && s.k < 0.02));
+        if (!free) continue;
+        free.spot = w;
+        free.k = dt > 0 ? 0 : 1;
+      }
+      for (const s of roomPool) {
+        if (s.spot && want.includes(s.spot)) s.k += (1 - s.k) * rate;
+        if (s.spot && s.k < 0.005 && !want.includes(s.spot)) s.spot = null;
+        if (s.spot) s.light.position.set(s.spot.x, s.spot.z, s.spot.y);
+        s.light.intensity = s.spot ? s.spot.i * s.k : 0;
+      }
     },
     update(t: number, doors: Record<string, number> = {}) {
       setSwayTime(t);

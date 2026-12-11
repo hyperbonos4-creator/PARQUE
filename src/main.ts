@@ -40,7 +40,7 @@ if (!canvas) throw new Error("canvas");
 
 const renderer = createRenderer(canvas);
 
-const { scene, guides, update, setShadows, setShadowMapSize, reflector, levels: levelGroups } = createScene();
+const { scene, guides, update, roomLights, setShadows, setShadowMapSize, reflector, levels: levelGroups } = createScene();
 
 // Depth layers of coplanar materials (t48): app/renderer.ts Z_LAYERS, checked by zscan().
 applyZLayers(scene);
@@ -153,8 +153,6 @@ const { openPanel, closePanel, updateTags, tagEls } = createLocales({
 
 /** Distance from a stair well (plan, m) under which the basements are already drawn from Nivel 1. */
 const WELL_SEE_M = 10;
-/** Start-up frames with every basement drawn: shaders and buffers are ready before the first visit. */
-let warmFrames = 0;
 
 // ------------------------------------------------------------------ basement cutaways
 const levelNames = Object.keys(levelGroups);
@@ -886,8 +884,7 @@ function tick() {
     // or reached — otherwise the open door shows the bare ground under the hole and the first
     // frame inside hitches while the basements are compiled.
     const nearWell = mode === "walk" && walk.level === "N1" && STAIR_CORES.some((c) => persp.position.x > c.x0 - WELL_SEE_M && persp.position.x < c.x1 + WELL_SEE_M && camY > c.y0 - WELL_SEE_M && camY < c.y1 + WELL_SEE_M);
-    const seen = camera === persp && (below || nearWell || warmFrames > 0 || camY > D - 2 || persp.position.y < -0.3);
-    if (warmFrames > 0) warmFrames--;
+    const seen = camera === persp && (below || nearWell || camY > D - 2 || persp.position.y < -0.3);
     for (const [id, g] of Object.entries(levelGroups)) if (!isTowerGroup(id)) g.visible = seen;
   }
   basementFill.intensity = below ? 0.75 : 0;
@@ -905,6 +902,9 @@ function tick() {
     miniLevel = walk.level;
     drawMiniBase(miniLevel);
   }
+  // Warm room lights: the fixed pool follows the walker (or the orbit target on a cut floor).
+  if (mode === "walk") roomLights(isTower(walk.level) ? walk.level : null, walk.x, walk.y, dt);
+  else roomLights(towerCut, orbit.target.x, -orbit.target.z, dt);
   // The sun shadow map is redrawn only when a shadow caster moved or was shown/hidden.
   quality.trackShadowState(shadowKey(doorAmounts));
   renderer.render(scene, camera);
@@ -1018,18 +1018,45 @@ canvas.addEventListener("webglcontextlost", (e) => {
   console.error("Parque: se perdió el contexto WebGL");
 });
 
+/**
+ * Start-up warm-up of every level (basements, tower floors, their interiors and fine detail):
+ * shaders compiled for BOTH image lights (sky / interior), then one frame drawn with everything
+ * visible and no frustum culling, so every geometry buffer and texture is on the GPU and the
+ * shadow programs exist before the first visit. Nothing is uploaded or compiled later when the
+ * walker reaches a floor by the stairs (Luisa 11-dic-2026: freezes climbing the stairs).
+ */
+function warmUp() {
+  const groups = Object.values(levelGroups);
+  const was = groups.map((g) => g.visible);
+  for (const g of groups) g.visible = true;
+  const culled: THREE.Object3D[] = [];
+  scene.traverse((o) => {
+    if (o.frustumCulled) {
+      culled.push(o);
+      o.frustumCulled = false;
+    }
+  });
+  const env = scene.environment;
+  for (const e of [interiorEnv, env]) {
+    if (!e) continue;
+    scene.environment = e;
+    renderer.compile(scene, persp);
+  }
+  renderer.shadowMap.needsUpdate = true;
+  renderer.render(scene, persp);
+  scene.environment = env;
+  for (const o of culled) o.frustumCulled = true;
+  groups.forEach((g, i) => (g.visible = was[i]));
+  renderer.shadowMap.needsUpdate = true;
+}
+
 Promise.all([texturesReady, skyReady]).then(() => {
   if (new URLSearchParams(location.search).has("seguro")) safe.applySafe(3);
   else {
     for (let level = 1; level <= 3 && safe.blackShare() > 0.4; level++) safe.applySafe(level);
   }
   (window as unknown as { __PARQUE_SAFE?: number }).__PARQUE_SAFE = safe.level;
-  // compile every shader (basements included) now, not on the first visit to a stair well
-  const was = Object.values(levelGroups).map((g) => g.visible);
-  for (const g of Object.values(levelGroups)) g.visible = true;
-  renderer.compile(scene, persp);
-  Object.values(levelGroups).forEach((g, i) => (g.visible = was[i]));
-  warmFrames = 3;
+  warmUp();
 }).then(() =>
   requestAnimationFrame(() => {
     (window as unknown as { __PARQUE_READY?: boolean }).__PARQUE_READY = true;

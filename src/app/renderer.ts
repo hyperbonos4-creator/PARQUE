@@ -80,8 +80,11 @@ export function loadSky(renderer: THREE.WebGLRenderer, scene: THREE.Scene) {
  * light is a smooth vertical gradient (lit ceiling, darker floor) with no edge to reflect.
  */
 export function makeInteriorEnv(renderer: THREE.WebGLRenderer) {
-  const w = 256;
-  const h = 128;
+  // Same size as the sky (tex/cielo.jpg, 2048 x 1024): its PMREM then has the same cube-UV size,
+  // so swapping scene.environment on the stairs (below N+0.50) reuses the same shader programs
+  // (a different size is a different CUBEUV define: every lit material was recompiled there).
+  const w = 2048;
+  const h = 1024;
   const data = new Uint8Array(w * h * 4);
   for (let j = 0; j < h; j++) {
     // v = 1 at the zenith, −1 at the nadir (DataTexture rows start at the bottom)

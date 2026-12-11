@@ -6,7 +6,7 @@
  *   0 alta        ≤ 2.00        2048², PCF soft    0.70 × width (≤ 1600²)
  *   1 media-alta  ≤ 1.75        2048², PCF soft    0.70 × width          ← auto on desktop
  *   2 media       ≤ 1.25        1024², PCF soft    0.45 × width          ← auto on phones/tablets
- *   3 baja          1.00        1024², PCF         off
+ *   3 baja          1.00        1024², PCF soft    off   (same filter: no shader recompile)
  *   4 mínima        1.00        off                off                   ← "rápida"
  *
  * The sun never moves, so its shadow map is only re-rendered when something that casts a
@@ -34,7 +34,7 @@ export const TIERS: Tier[] = [
   { label: "alta", dpr: 2, shadows: true, shadowSize: 2048, shadowType: THREE.PCFSoftShadowMap, reflector: 0.7 },
   { label: "media-alta", dpr: 1.75, shadows: true, shadowSize: 2048, shadowType: THREE.PCFSoftShadowMap, reflector: 0.7 },
   { label: "media", dpr: 1.25, shadows: true, shadowSize: 1024, shadowType: THREE.PCFSoftShadowMap, reflector: 0.45 },
-  { label: "baja", dpr: 1, shadows: true, shadowSize: 1024, shadowType: THREE.PCFShadowMap, reflector: 0 },
+  { label: "baja", dpr: 1, shadows: true, shadowSize: 1024, shadowType: THREE.PCFSoftShadowMap, reflector: 0 },
   { label: "mínima", dpr: 1, shadows: false, shadowSize: 1024, shadowType: THREE.PCFShadowMap, reflector: 0 },
 ];
 const HIGH = 0;
