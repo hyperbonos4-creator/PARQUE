@@ -165,8 +165,28 @@ interface Oriented {
   cut: { wall: TowerWall; proj: (p: number[]) => number; s0: number; s1: number } | null;
 }
 
+/**
+ * Entrada del apto x01 (Pisos 2–7): el DWG ya deja el vano libre en el muro x 21,56–21,71 entre
+ * y 30,929 (fin del muro del corredor) y y 31,93 (arranque del muro medianero con el 202). La
+ * bisagra del DWG cae dentro del primer muro, y `orient` recortaba la hoja a ese muro (0,42 m):
+ * la hoja quedaba pegada al muro rosa y el resto del vano abierto. Aquí la hoja cubre el vano completo.
+ */
+const ENTRY_X01 = { x0: 21.56, x1: 21.71, y0: 30.929, y1: 31.93 };
+function entryX01(d: TowerDoor): Oriented | null {
+  const e = ENTRY_X01;
+  if (Math.abs(d.hinge[0] - 21.59) > 0.06 || Math.abs(d.hinge[1] - 30.903) > 0.06) return null;
+  const xm = R((e.x0 + e.x1) / 2);
+  const hinge: [number, number] = [xm, e.y0];
+  const closed: [number, number] = [xm, R(e.y0 + 0.98)];
+  const open: [number, number] = [R(xm + 0.9), e.y0];
+  const gap: Ring = [[e.x0, e.y0], [e.x1, e.y0], [e.x1, e.y1], [e.x0, e.y1]];
+  return { hinge, closed, open, gap, cut: null };
+}
+
 function orient(d: TowerDoor, walls: TowerWall[]): Oriented | null {
   if (isStairDoor(d)) return null;
+  const fixed = entryX01(d);
+  if (fixed) return fixed;
   const host = hostWall(walls, d.hinge[0], d.hinge[1]);
   if (!host) return null;
   const [ux, uy] = wallAxis(host.ring, d.hinge[0], d.hinge[1]);
