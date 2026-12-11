@@ -428,10 +428,9 @@ export function coreSegs(c: StairCore, h: number, doorOpen: boolean): Seg[] {
     ...rectSegs(c.n0, c.yd - 0.05, c.n7, c.yd + 0.05),
   ];
   if (!doorOpen && !openArrival) out.push([c.x0, gap[0], c.x0, gap[1]]);
-  // Piso 2: L-shaped slab opening — the jog between the landing (lane A up to n0) and
-  // the descending flight (lane B from n1p2Top) is an open edge; a guard blocks it
-  // common stair only: the emergency well is too tight at x0 to walk around a full-width jog
-  if (lvl === "P2" && c.id === "core") out.push([n1p2Top(c), c.yd + 0.05, c.n0, c.yd + 0.05]);
+  // Piso 2: L-shaped slab opening. No barrier along the jog: the strip between the door wall and
+  // the arrival (n1p2Top) is only 0.35 m, so the way from the arrival to the landing crosses the eye
+  // line between n1p2Top and n0 (Luisa 11-dic-2026: the guard there blocked the way up).
   // Piso 7: the flight up to the roof is closed by a chain at the first nosing
   if (h > TOP_FLOOR_Z - 0.75) out.push([c.n0, c.y0, c.n0, c.yd]);
   // Sótano 3: nothing below, the space under the first flight back is closed
