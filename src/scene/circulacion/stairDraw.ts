@@ -11,7 +11,7 @@
  *    flight that arrives and the flight that leaves.
  */
 import * as THREE from "three";
-import { GUARD_H, N1_P2_FLIGHT1, N1_P2_FLIGHT2, N1_P2_TREAD, n1p2Start, riserOf, type StairCore } from "../../vertical.ts";
+import { GUARD_H, N1_P2_FLIGHT1, N1_P2_FLIGHT2, n1p2Start, n1p2Tread1, n1p2Tread2, riserOf, type StairCore } from "../../vertical.ts";
 
 type Put = (n: string, g: THREE.BufferGeometry) => void;
 type Box = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number) => THREE.BufferGeometry;
@@ -149,15 +149,6 @@ interface PlanIn {
   zTopFloor: number;
   /** the storey's top post (the floor above) is drawn by this plan */
   drawTop: boolean;
-  /**
-   * N1 → Piso 2 (Luisa 11-dic-2026, "esa basura de reja… ¿cómo se supone que subas?"): the flight
-   * arrives at n1p2Top, 0.65 m short of n0, and the L-shaped Piso 2 floor (lane A up to n0, lane B
-   * only up to n1p2Top) leaves a 0.35 m strip between the door wall and the arrival — narrower than
-   * the walker. The way from the arrival to the Piso 2 landing / door therefore crosses the eye line
-   * between n1p2Top and n0. Nothing is built there: no level guard, no post, and the sloped eye rail
-   * of flight B stops at the top of its flight (on a post standing on its last tread).
-   */
-  arrivalOpen?: boolean;
 }
 
 function buildPlan(c: StairCoreLike, p: PlanIn): { rails: RailSeg[]; newels: NewelPost[] } {
@@ -168,7 +159,7 @@ function buildPlan(c: StairCoreLike, p: PlanIn): { rails: RailSeg[]; newels: New
   const rails: RailSeg[] = [];
   const newels: NewelPost[] = [];
   const aStart = Math.max(A.x0, c.n0);
-  const bEnd = p.arrivalOpen ? flightEndX(B) : Math.max(flightEndX(B), c.n0);
+  const bEnd = Math.max(flightEndX(B), c.n0);
   const eyeA: RailSeg = { a: [aStart, yA, nosingAt(A, aStart) + H], b: [c.n7, yA, nosingAt(A, c.n7) + H], kind: "eye", endA: "newel", endB: "newel", flight: A };
   const eyeB: RailSeg = { a: [c.n7, yB, nosingAt(B, c.n7) + H], b: [bEnd, yB, nosingAt(B, bEnd) + H], kind: "eye", endA: "newel", endB: "newel", flight: B };
   rails.push(eyeA, eyeB);
@@ -177,12 +168,7 @@ function buildPlan(c: StairCoreLike, p: PlanIn): { rails: RailSeg[]; newels: New
   newels.push({ x: c.n7, y: c.yd, z0: p.zLand, z1: eyeB.a[2] + POST_TOP, draw: true });
   const topPost: NewelPost = { x: c.n0, y: c.yd, z0: p.zTopFloor, z1: p.zTopFloor + H + POST_TOP, draw: p.drawTop };
   newels.push(topPost);
-  const xTop = flightEndX(B);
-  if (p.arrivalOpen && xTop < c.n0 - 0.05) {
-    // end post of the sloped rail, on the last tread of flight B (one riser under the Piso 2 floor)
-    const zLast = nosingAt(B, xTop);
-    newels.push({ x: xTop + 0.04, y: yB, z0: zLast - B.R, z1: zLast + H + POST_TOP, hx: 0.03, hy: 0.03, draw: true });
-  }
+  const xTop = bEnd;
   // wall rails: south wall along flight A, round the mid landing, north wall along flight B
   const ys = c.y0 + 0.06;
   const yn = c.y1 - 0.06;
@@ -225,16 +211,16 @@ export function stairRailPlan(c: StairCoreLike, z: number, r: number, isTop = fa
 export function n1p2Flights(c: StairCore): { f1: Flight; f2: Flight; zP2: number } {
   const R = riserOf(0);
   return {
-    f1: { x0: n1p2Start(c), dir: 1, T: N1_P2_TREAD, R, n: N1_P2_FLIGHT1, h0: 0 },
-    f2: { x0: c.n7, dir: -1, T: N1_P2_TREAD, R, n: N1_P2_FLIGHT2, h0: (N1_P2_FLIGHT1 + 1) * R },
+    f1: { x0: n1p2Start(c), dir: 1, T: n1p2Tread1(c), R, n: N1_P2_FLIGHT1, h0: 0 },
+    f2: { x0: c.n7, dir: -1, T: n1p2Tread2(c), R, n: N1_P2_FLIGHT2, h0: (N1_P2_FLIGHT1 + 1) * R },
     zP2: (N1_P2_FLIGHT1 + N1_P2_FLIGHT2 + 2) * R,
   };
 }
 
-/** Railing of the N1 → Piso 2 stair: same model, the Piso 2 post belongs to the Piso 2 storey. */
+/** Railing of the N1 → Piso 2 stair: same model; flight 2 ends on n0, whose post belongs to the Piso 2 storey (one post, shared). */
 export function n1p2RailPlan(c: StairCore): { rails: RailSeg[]; newels: NewelPost[] } {
   const { f1, f2, zP2 } = n1p2Flights(c);
-  return buildPlan(c, { A: f1, B: f2, zLand: f2.h0, zFloor: f1.h0, zTopFloor: zP2, drawTop: false, arrivalOpen: true });
+  return buildPlan(c, { A: f1, B: f2, zLand: f2.h0, zFloor: f1.h0, zTopFloor: zP2, drawTop: false });
 }
 
 /** Render a rail plan: eye guards with balusters on the treads, wall rails on brackets, posts. */

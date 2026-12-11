@@ -148,17 +148,12 @@ function buildStructure(put: Put) {
   hole.closePath();
   roof.holes.push(hole);
   // (torre) the two stairs and the lift shafts continue up to the tower floors: open in the plate
-  // the Piso 2 floor (this plate) covers lane A of each well up to the first nosing (landing of
-  // the flight up to Piso 3) and lane B up to the top riser of N1 -> Piso 2: L-shaped hole, its
-  // lane edge on the flight edge (yd + 0.05) so no slit is left beside the last treads
+  // the Piso 2 floor (this plate) covers both lanes of each well up to the first nosing n0 (landing of
+  // the flight up to Piso 3) — N1 -> Piso 2 ends exactly there: a plain rectangular hole, no L
   for (const c of STAIR_CORES) {
-    const xb = n1p2Top(c);
-    const ye = c.yd + 0.05;
     const h = new THREE.Path();
     h.moveTo(c.n0, -c.y0);
-    h.lineTo(c.n0, -ye);
-    h.lineTo(xb, -ye);
-    h.lineTo(xb, -c.y1);
+    h.lineTo(c.n0, -c.y1);
     h.lineTo(c.x1, -c.y1);
     h.lineTo(c.x1, -c.y0);
     h.closePath();
@@ -348,11 +343,11 @@ function buildStairs(put: Put) {
 
 /**
  * N1 -> Piso 2 (src/vertical.ts n1p2Pieces): 23 risers of 4.20 / 23, one U turn inside the core
- * walls: flight 1 up the door side (10 treads of 0.25), landing at the far wall (N+2.01), flight 2
- * back onto the Piso 2 floor (11 treads). Monolithic stepped concrete flights (solid risers, stone
+ * walls: flight 1 up the door side (11 treads), landing at the far wall (n7, N+2.19), flight 2
+ * back (10 treads) ending exactly on n0 at the Piso 2 floor. Monolithic stepped concrete flights (solid risers, stone
  * treads, sloped soffit), the landing 0.34; the railing is the shared U-stair model (stairDraw):
- * one eye post at the foot (N+0.00) and one at the turn, wall handrails, and on Piso 2 a level guard
- * along the floor edge that takes over from the sloped rail on the post of the Piso 2 storey.
+ * one eye post at the foot (N+0.00) and one at the turn, wall handrails; the sloped rail of flight 2
+ * ends on the n0 post of the Piso 2 storey (the same post that starts the flight up to Piso 3).
  */
 export function n1ToP2(put: Put, c: StairCore, mat: string) {
   const { f1, f2, zP2 } = n1p2Flights(c);

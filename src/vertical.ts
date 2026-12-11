@@ -42,8 +42,8 @@ export const RISERS_PER_STOREY = 16;
  * in four stacked flights (6, 6, 7, 4), but in the 2.40 x 4.15 m well that leaves only ~1.85 m
  * under the flight above and 1.69 m under the Piso 2 slab (Luisa 4-dic-2026: "me pego con las
  * escaleras"). Rebuilt as ONE U turn in the same well and core walls: flight 1 up the door side
- * (10 treads of 0.25), landing at the far wall (N+2.01), flight 2 back (11 treads) onto the Piso 2
- * floor. Nothing runs over a flight lower than 2.10 m (scripts/verify.ts checks it).
+ * (11 treads of 0.227), landing at the far wall (n7, N+2.19), flight 2 back (10 treads of 0.21) ending
+ * exactly on n0, onto the Piso 2 floor. Nothing runs over a flight lower than 2.10 m (scripts/verify.ts).
  */
 export const STOREYS: Array<{ base: number; h: number }> = FLOORS.slice(0, -1).map((f, i) => ({ base: f.z, h: FLOORS[i + 1].z - f.z }));
 export const N1_P2_RISERS = 23;
@@ -51,14 +51,23 @@ export const riserOf = (base: number) => {
   const h = STOREYS.find((s) => Math.abs(s.base - base) < 1e-6)?.h ?? 3.0;
   return Math.abs(base) < 1e-6 ? h / N1_P2_RISERS : h / RISERS_PER_STOREY;
 };
-/** Tread of N1 -> Piso 2 (2R + T = 0.615): the 2.10 m U leaves 0.40 m landings at both ends. */
-export const N1_P2_TREAD = 0.25;
-export const N1_P2_FLIGHT1 = 10;
-export const N1_P2_FLIGHT2 = 11;
+/**
+ * N1 -> Piso 2, treads (Luisa 11-dic-2026, "la de 11 inicial no cuadra"): 23 risers = 11 treads + landing
+ * riser + 10 treads + the riser up to the Piso 2 floor. Flight 2 now ENDS EXACTLY ON n0, the foot of the
+ * 8-tread flights from Piso 2 up (before: 11 treads of 0.25 overshot n0 by 0.65 m, with its own post and an
+ * L-shaped slab opening). The well (x0..x1 = 4.10 m, landing 1.00 m kept) leaves 2.50 m for flight 1 from
+ * the first riser (0.6 m in front of the door) to the mid landing, and 2.10 m for flight 2 (n0..n7):
+ * 21 treads in 4.60 m → 0.227 m (flight 1) and 0.210 m (flight 2).
+ */
+export const N1_P2_FLIGHT1 = 11;
+export const N1_P2_FLIGHT2 = 10;
 /** First riser of flight 1 (door side; the N1 floor of lane A runs up to it). */
-export const n1p2Start = (c: { n7: number }) => c.n7 - N1_P2_FLIGHT1 * N1_P2_TREAD;
-/** Top riser of flight 2: the Piso 2 floor covers lane B from the door wall up to here. */
-export const n1p2Top = (c: { n7: number }) => c.n7 - N1_P2_FLIGHT2 * N1_P2_TREAD;
+export const n1p2Start = (c: { n7: number }) => c.n7 - 2.5;
+/** Tread depth of flight 1 / flight 2 (the mid landing stays at n7, like every other storey). */
+export const n1p2Tread1 = (c: { n7: number }) => (c.n7 - n1p2Start(c)) / N1_P2_FLIGHT1;
+export const n1p2Tread2 = (c: { n7: number; n0: number }) => (c.n7 - c.n0) / N1_P2_FLIGHT2;
+/** Top riser of flight 2: the Piso 2 floor covers both lanes from n0, like every other floor. */
+export const n1p2Top = (c: { n0: number }) => c.n0;
 /** Minimum clear height over every tread nosing and landing (Luisa 4-dic-2026). */
 export const HEADROOM_MIN = 2.1;
 /** Height of stair and landing guard rails (Luisa 4-dic-2026: ≥ 1.05 m, balusters ≤ 0.10 m). */
@@ -67,13 +76,14 @@ export const GUARD_GAP = 0.1;
 /**
  * N1 -> Piso 2 pieces: plan x range, lane A (y < yd, door side) / B / both, k = risers above N1.
  */
-export function n1p2Pieces(c: { n7: number; x1: number }): Array<{ x0: number; x1: number; lane: "A" | "B" | "AB"; k: number }> {
-  const T = N1_P2_TREAD;
+export function n1p2Pieces(c: { n0: number; n7: number; x1: number }): Array<{ x0: number; x1: number; lane: "A" | "B" | "AB"; k: number }> {
+  const T1 = n1p2Tread1(c);
+  const T2 = n1p2Tread2(c);
   const s = n1p2Start(c);
   const out: Array<{ x0: number; x1: number; lane: "A" | "B" | "AB"; k: number }> = [];
-  for (let k = 1; k <= N1_P2_FLIGHT1; k++) out.push({ x0: s + (k - 1) * T, x1: s + k * T, lane: "A", k });
+  for (let k = 1; k <= N1_P2_FLIGHT1; k++) out.push({ x0: s + (k - 1) * T1, x1: s + k * T1, lane: "A", k });
   out.push({ x0: c.n7, x1: c.x1, lane: "AB", k: N1_P2_FLIGHT1 + 1 });
-  for (let i = 1; i <= N1_P2_FLIGHT2; i++) out.push({ x0: c.n7 - i * T, x1: c.n7 - (i - 1) * T, lane: "B", k: N1_P2_FLIGHT1 + 1 + i });
+  for (let i = 1; i <= N1_P2_FLIGHT2; i++) out.push({ x0: c.n7 - i * T2, x1: c.n7 - (i - 1) * T2, lane: "B", k: N1_P2_FLIGHT1 + 1 + i });
   return out;
 }
 /** Highest floor the stairs reach (the flight to the roof is closed off). */

@@ -14,7 +14,7 @@ import { ARRIVAL, REAR_CLEARANCES, STAIR_SETBACK, REAR_END_X, REAR_FACE_Y, REAR_
 import { SHOP_DOORS, SHOP_DOOR_WIDTH, VITRINA_GLASS_BOTTOM, VITRINA_BOTTOM_RAIL, gappedFronts } from "../src/shopDoors.ts";
 import { CORE, D as PD, W as PW, FLOOR_TO_FLOOR, GATE_HEAD, LEVELS, MIN_HEADROOM, PARKING_DOORS, SLAB_T, STALL_COUNTS, levelBarriers, levelCollision, levelGround, lowHeadroom, minHeadroom, nextWalkLevel, rampZ as parkRampZ, type Rect4 } from "../src/parking.ts";
 import { CORE_STAIR_WALLS } from "../src/parking.ts";
-import { FLOORS, FLOOR_Z, GUARD_H, HEADROOM_MIN, LIFT_ACCEL, LIFT_BUTTONS, LIFT_CARS, LIFT_DOOR_HALF, LIFT_FRONT_Y0, LIFT_FRONT_Y1, LIFT_SPEED, n1p2Start, n1p2Top, stairHeadroom, LiftSim, RISER, ROOF_Z, STAIR_CORES, TOWER_IDS, coreAt, coreSegs, groundOf, isTower, levelOfHeight, levelPlate, riserOf, stairSurfaces, walkFrame, walkMove, type FloorId, type WalkerEnv, type WalkerState } from "../src/vertical.ts";
+import { FLOORS, FLOOR_Z, GUARD_H, HEADROOM_MIN, LIFT_ACCEL, LIFT_BUTTONS, LIFT_CARS, LIFT_DOOR_HALF, LIFT_FRONT_Y0, LIFT_FRONT_Y1, LIFT_SPEED, n1p2Start, n1p2Top, n1p2Tread1, n1p2Tread2, stairHeadroom, LiftSim, RISER, ROOF_Z, STAIR_CORES, TOWER_IDS, coreAt, coreSegs, groundOf, isTower, levelOfHeight, levelPlate, riserOf, stairSurfaces, walkFrame, walkMove, type FloorId, type WalkerEnv, type WalkerState } from "../src/vertical.ts";
 import { TOWER_FIRE_DOORS } from "../src/towerDoors.ts";
 import { APT_DOORS, aptBuilt, aptDoorsOf, aptSwingHits } from "../src/apartmentDoors.ts";
 import { PARK_BALCONY_FLOORS, ROOF_GUTTER_RECT, TERRACE_DIVIDERS, TERRACE_DIVIDER_H, VENTILADEROS, exteriorGrilles, ventWallRect, isStairArrivalDoor, isStairDoorWall, roofFacets, roofTileZ, TERRACE_PARAPET_H, TERRACE_Y, VOID_NORTH, floorZ as floorZOf, terraceParapet, TOWER_LOBBY, TOWER_SLAB, TOWER_VOID, apartmentAt, apartments, furnitureOf, parkBalconies, parkWindows, plan as towerPlan, slabHoles, towerCollision } from "../src/torre.ts";
@@ -1455,7 +1455,7 @@ console.log(`SKP pilares fachada parque (DWG → SKP): ${skpPierDeltas.join("; "
       checks++;
       if (s2.x > c.x0 - 0.1) fail(`${c.name}: la puerta cerrada de ${f.id} no bloquea`);
     }
-    lines.push(`${c.name} (${c.kind === "emergency" ? "a la entrada de los baños" : "junto a los ascensores"}): plazoleta → S1 → S2 → S3 y regreso a pie, 3 × 16 contrahuellas de ${RISER.toFixed(4)} m, huella ${((c.n7 - c.n0) / 7).toFixed(3)} m, salto máx ${maxJump.toFixed(4)} m; puertas cerradas bloquean; N1 → piso 7 y regreso (N1→P2 23 × ${riserOf(0).toFixed(4)} en una U: 10 + 11 huellas de 0,25 y descanso N+2.01, altura libre caminando ≥ ${walkHead.toFixed(2)} m; ${c.kind === "emergency" ? "sale al corredor del P2 por la puerta cortafuego" : "sale al corredor del P2 a campo abierto (sin puerta ni muro)"}; pisos 16 × ${riserOf(FLOOR_Z.P2).toFixed(4)} m), sale al corredor del P7, cadena arriba`);
+    lines.push(`${c.name} (${c.kind === "emergency" ? "a la entrada de los baños" : "junto a los ascensores"}): plazoleta → S1 → S2 → S3 y regreso a pie, 3 × 16 contrahuellas de ${RISER.toFixed(4)} m, huella ${((c.n7 - c.n0) / 7).toFixed(3)} m, salto máx ${maxJump.toFixed(4)} m; puertas cerradas bloquean; N1 → piso 7 y regreso (N1→P2 23 × ${riserOf(0).toFixed(4)} en una U: 11 + 10 huellas de 0,227 / 0,21, descanso N+2,19 y llegada exacta a n0, altura libre caminando ≥ ${walkHead.toFixed(2)} m; ${c.kind === "emergency" ? "sale al corredor del P2 por la puerta cortafuego" : "sale al corredor del P2 a campo abierto (sin puerta ni muro)"}; pisos 16 × ${riserOf(FLOOR_Z.P2).toFixed(4)} m), sale al corredor del P7, cadena arriba`);
     open.clear();
     setDoors();
   }
@@ -1577,7 +1577,7 @@ console.log(`SKP pilares fachada parque (DWG → SKP): ${skpPierDeltas.join("; "
     {
       const est = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../src/scene/nivel1/estructura.ts"), "utf8");
       checks++;
-      if (!/const ye = c\.yd \+ 0\.05;/.test(est) || !/h\.lineTo\(xb, -ye\)/.test(est) || /N1_P2_LANDING/.test(est)) fail("escaleras N1 → piso 2: rendija entre la losa del piso 2 y el último tramo");
+      if (!/h\.moveTo\(c\.n0, -c\.y0\);/.test(est) || !/h\.lineTo\(c\.n0, -c\.y1\);/.test(est) || /n1p2Top|N1_P2_LANDING/.test(est.slice(est.indexOf("(torre) the two stairs"), est.indexOf("(torre) the two stairs") + 700))) fail("escaleras N1 → piso 2: rendija entre la losa del piso 2 y el último tramo");
       for (const c of STAIR_CORES) {
         // every point of the well at the floor heights of N1 / P2 is floor or stair (no hole to the level below)
         for (let x = c.x0 + 0.02; x < c.n0; x += 0.02)
@@ -2325,32 +2325,30 @@ console.log(`SKP pilares fachada parque (DWG → SKP): ${skpPierDeltas.join("; "
           }
         }
       }
-      // Luisa 11-dic-2026 ("esa basura de reja… ¿cómo se supone que subas?"): nothing on the Piso 2
-      // floor between the arrival of N1 → Piso 2 (n1p2Top) and the foot of the flight up (n0): the
-      // way from the arrival to the landing / door crosses the eye line there.
+      // Luisa 11-dic-2026 ("la de 11 inicial no CUAD"): N1 → Piso 2 flight 2 ends EXACTLY on n0, the foot of the
+      // 8-tread flight from Piso 2 up — one shared post there, no second post, no reja, no L-shaped opening.
       for (const c of STAIR_CORES) {
-        const top = n1p2Top(c);
         const plan = n1p2RailPlan(c);
-        // standing on the Piso 2 floor (4.20): the end post of the sloped rail stands on the last tread (4.02), outside
-        const inZone = (x: number, y: number, h: number) => x > top + 0.1 && x < c.n0 - 0.1 && Math.abs(y - c.yd) < 0.2 && h > 4.1;
         checks++;
-        for (const r of plan.rails.filter((q) => Math.abs(q.a[2] - q.b[2]) < 1e-6)) {
-          for (let k = 0; k <= 40; k++) {
-            const q = r.a.map((v, i) => v + (r.b[i] - v) * (k / 40));
-            if (inZone(q[0], q[1], q[2])) {
-              fail(`escaleras: ${c.id} una baranda ocupa el paso de la llegada N1→Piso 2 (${q.map((v) => v.toFixed(2)).join(", ")})`);
-              break;
-            }
-          }
-        }
-        for (const n of plan.newels) if (n.draw && inZone(n.x, n.y, n.z1)) fail(`escaleras: ${c.id} un pilarote ocupa el paso de la llegada N1→Piso 2 (${n.x.toFixed(2)}, ${n.y.toFixed(2)})`);
-        const p2 = stairRailPlan(c, FLOOR_Z.P2, riserOf(FLOOR_Z.P2));
-        for (const n of p2.newels) if (n.draw && inZone(n.x, n.y, n.z1) && Math.abs(n.x - c.n0) > 0.1) fail(`escaleras: ${c.id} un pilarote del piso 2 ocupa el paso de la llegada`);
+        if (Math.abs(n1p2Top(c) - c.n0) > 1e-9) fail(`escaleras: ${c.id} N1→Piso 2 no termina sobre n0 (${n1p2Top(c).toFixed(3)} vs ${c.n0.toFixed(3)})`);
+        const top = plan.newels.filter((n) => n.z0 > 4.0);
         checks++;
-        if (coreSegs(c, FLOOR_Z.P2 + 0.1, true).some((g) => Math.abs(g[1] - g[3]) < 1e-6 && Math.abs(g[1] - (c.yd + 0.05)) < 0.02 && Math.min(g[0], g[2]) < c.n0 - 0.1 && Math.max(g[0], g[2]) > top - 0.1))
+        if (top.some((n) => Math.abs(n.x - c.n0) > 1e-9 || Math.abs(n.y - c.yd) > 1e-9)) fail(`escaleras: ${c.id} hay un pilarote de N1→Piso 2 fuera del pilarote de n0 en el Piso 2`);
+        checks++;
+        if (top.some((n) => n.draw)) fail(`escaleras: ${c.id} N1→Piso 2 dibuja su propio pilarote en n0 (debe ser el del piso 2, uno solo)`);
+        checks++;
+        if (plan.rails.some((r) => r.kind !== "wall" && Math.abs(r.a[2] - r.b[2]) < 1e-6 && r.a[2] > 4.0)) fail(`escaleras: ${c.id} queda una reja horizontal en el Piso 2`);
+        checks++;
+        if (coreSegs(c, FLOOR_Z.P2 + 0.1, true).some((g) => Math.abs(g[1] - g[3]) < 1e-6 && Math.abs(g[1] - (c.yd + 0.05)) < 0.02 && Math.min(g[0], g[2]) < c.n0 - 0.1))
           fail(`escaleras: ${c.id} una barrera invisible cierra el paso de la llegada N1→Piso 2`);
+        // treads: 11 + 10, tread ≥ 0.20 and 2R + T within 0.55–0.70 (the well leaves 2.50 / 2.10 m for them)
+        const R = riserOf(0);
+        for (const T of [n1p2Tread1(c), n1p2Tread2(c)]) {
+          checks++;
+          if (T < 0.2 || 2 * R + T < 0.55 || 2 * R + T > 0.7) fail(`escaleras: ${c.id} N1→Piso 2 huella ${T.toFixed(3)} m fuera de rango`);
+        }
       }
-      console.log("escaleras: Piso 2, paso libre de la llegada N1→Piso 2 al descanso y a la puerta (sin reja ni pilarote entre n1p2Top y n0)");
+      console.log("escaleras: N1→Piso 2 (11 + 10 huellas) llega exactamente a n0: un solo pilarote compartido con el Piso 2 → 3, sin reja ni abertura en L");
       console.log(`escaleras (U, común y emergencia, S3→P7 y N1→P2): ${nr} pasamanos, ${nPosts} pilarotes (uno por piso en el ojo, sin dobles), cada uno sigue un solo tramo o descanso, terminan en pilarote/muro, sin cruces ni piezas sueltas`);
     }
 
