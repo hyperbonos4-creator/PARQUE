@@ -8,6 +8,7 @@
  */
 import * as THREE from "three";
 import { X01_ROOMS, type X01Room } from "../../apto201.ts";
+import { X02_ROOMS } from "../../apto202.ts";
 import { floorZ } from "../../torre.ts";
 import type { TowerId } from "../../vertical.ts";
 import { canvasTex } from "../core/signs.ts";
@@ -47,7 +48,7 @@ function floorTex(r: X01Room, W: number, H: number) {
   }, W, H);
 }
 
-function plaqueTex(r: X01Room) {
+function plaqueTex(r: X01Room, apt: string) {
   return canvasTex((g, w, h) => {
     g.fillStyle = "#f6f4ef";
     g.fillRect(0, 0, w, h);
@@ -62,7 +63,7 @@ function plaqueTex(r: X01Room) {
     fitText(g, r.name, h * 0.4, 700, w * 0.84);
     g.fillText(r.name, w / 2 + 9, h * 0.4);
     g.fillStyle = "#5a6b7d";
-    const sub = `Apto 201 · ${fmt(r.area)} m²`;
+    const sub = `Apto ${apt} · ${fmt(r.w)} × ${fmt(r.l)} m · ${fmt(r.area)} m²`;
     fitText(g, sub, h * 0.22, 600, w * 0.8);
     g.fillText(sub, w / 2 + 9, h * 0.76);
   }, 768, 256);
@@ -79,15 +80,15 @@ const FLOOR_SPOT: Record<string, [number, number, number]> = {
   cocina: [24.3, 40.64, 1.5],
 };
 
-/** Rótulos del Apto 201 (solo Piso 2). */
-export function x01RoomSigns(): Array<[TowerId, THREE.Object3D]> {
+/** Rótulos de un apto del Piso 2 (nombre, medidas DWG y m² en el piso; placa en la pared a 1,60 m). */
+function unitSigns(apt: string, rooms: X01Room[], spots: Record<string, [number, number, number]>): Array<[TowerId, THREE.Object3D]> {
   const id: TowerId = "P2";
   const z = floorZ(id);
   const group = new THREE.Group();
-  group.name = "apto201-rotulos";
-  for (const r of X01_ROOMS) {
+  group.name = `apto${apt}-rotulos`;
+  for (const r of rooms) {
     // rótulo de piso: ancho según el espacio, proporción 3.2 : 1
-    const spot = FLOOR_SPOT[r.key];
+    const spot = spots[r.key];
     const fw = spot ? spot[2] : Math.min(r.w - 0.25, 1.7);
     const fh = Math.min(fw / 3.2, r.l - 0.2);
     const [lx, ly] = spot ? [spot[0], spot[1]] : r.label;
@@ -100,16 +101,43 @@ export function x01RoomSigns(): Array<[TowerId, THREE.Object3D]> {
     fm.scale.y = -1; // el mundo va espejado en z (world.scale.z = -1): el texto queda derecho, arriba = fondo (+y)
     fm.position.set(lx, z + 0.05, ly);
     fm.renderOrder = 2;
-    fm.name = `apto201-rotulo-piso-${r.key}`;
+    fm.name = `apto${apt}-rotulo-piso-${r.key}`;
     group.add(fm);
     // placa de pared
     const s = r.sign;
-    const pm = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.14), new THREE.MeshStandardMaterial({ map: plaqueTex(r), roughness: 0.5, metalness: 0.0, emissive: "#ffffff", emissiveMap: plaqueTex(r), emissiveIntensity: 0.12 }));
+    const tex = plaqueTex(r, apt);
+    const pm = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.15), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.5, metalness: 0.0, emissive: "#ffffff", emissiveMap: tex, emissiveIntensity: 0.12 }));
     pm.position.set(s.x + s.nx * 0.022, z + 1.6, s.y + s.ny * 0.022);
     pm.rotation.y = Math.atan2(s.nx, s.ny);
     pm.scale.x = -1;
-    pm.name = `apto201-placa-${r.key}`;
+    pm.name = `apto${apt}-placa-${r.key}`;
     group.add(pm);
   }
   return [[id, group]];
+}
+
+/** Rótulos del Apto 201 (solo Piso 2; hoy apagados: el 201 es showroom). */
+export function x01RoomSigns(): Array<[TowerId, THREE.Object3D]> {
+  return unitSigns("201", X01_ROOMS, FLOOR_SPOT);
+}
+
+/** Rótulo de piso del 202 donde queda piso libre (fuera de camas, sanitarios, mesones y lavadora): x, y, ancho. */
+const FLOOR_SPOT_202: Record<string, [number, number, number]> = {
+  hall: [18.88, 33.75, 0.9],
+  estudio: [19.02, 36.55, 0.68],
+  pasillo: [18.88, 38.18, 0.9],
+  hab1: [17.25, 33.4, 1.6],
+  hab2: [20.53, 33.4, 1.6],
+  banoS: [20.62, 36.6, 0.9],
+  banoP: [16.95, 36.75, 1.0],
+  hab3: [16.82, 38.6, 1.0],
+  cocina: [20.42, 38.05, 0.8],
+  sala: [19.7, 42.75, 1.7],
+  ropas: [16.85, 43.02, 0.95],
+  balcon: [19.2, 44.76, 1.6],
+};
+
+/** Rótulos temporales de verificación del Apto 202 (solo Piso 2). */
+export function x02RoomSigns(): Array<[TowerId, THREE.Object3D]> {
+  return unitSigns("202", X02_ROOMS, FLOOR_SPOT_202);
 }

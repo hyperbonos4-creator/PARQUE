@@ -16,6 +16,7 @@ import { TOWER_FIRE_BY_FLOOR, TOWER_TECH_BY_FLOOR } from "./towerDoors.ts";
 import { aptLeavesOf } from "./apartmentDoors.ts";
 import { withDoorOpenings } from "./doorOpenings.ts";
 import { X01_BATH_WINDOW_WALL, X01_ROOMS } from "./apto201.ts";
+import { X02_BATH_WALL, X02_PARTY_WALL, X02_ROOMS } from "./apto202.ts";
 import { BALCONY_201_DOOR, BALCONY_201_FIXED, SHOWROOM_201_BLOCKERS, X01_BEDS } from "./balcony201.ts";
 
 export interface TowerWall {
@@ -171,8 +172,43 @@ function x01BathWindow(p: TowerPlan): TowerPlan {
   });
   return { ...p, walls };
 }
+/**
+ * Apto x02 (P2–P7, Luisa 11-dic-2026): A-MUROS deja dos huecos que no son vanos del plano —
+ * la medianera con el 203 abierta 0,80 m junto al baño principal (se veía la cocina del 203) y el
+ * muro del baño social recortado 0,82 m donde el DWG dibuja la hoja abierta. Se completan.
+ */
+function x02Walls(p: TowerPlan): TowerPlan {
+  const bb = (w: TowerWall) => {
+    const xs = w.ring.map((q) => q[0]);
+    const ys = w.ring.map((q) => q[1]);
+    return { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) };
+  };
+  const pw = X02_PARTY_WALL;
+  const party = p.walls.filter((w) => {
+    if (w.railing) return false;
+    const b = bb(w);
+    return Math.abs(b.x0 - pw.x0) < 0.02 && Math.abs(b.x1 - pw.x1) < 0.02 && b.y0 > 31.8 && b.y1 < 44.4 && (Math.abs(b.y1 - pw.yGap0) < 0.04 || Math.abs(b.y0 - pw.yGap1) < 0.04);
+  });
+  let walls = p.walls;
+  if (party.length === 2) {
+    const bs = party.map(bb);
+    const x0 = Math.min(...bs.map((b) => b.x0));
+    const x1 = Math.max(...bs.map((b) => b.x1));
+    const y0 = Math.min(...bs.map((b) => b.y0));
+    const y1 = Math.max(...bs.map((b) => b.y1));
+    walls = [...walls.filter((w) => !party.includes(w)), { ...party[0], ring: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], holes: undefined }];
+  }
+  const bw = X02_BATH_WALL;
+  walls = walls.map((w) => {
+    if (w.railing) return w;
+    const b = bb(w);
+    const bath = Math.abs(b.x0 - bw.xCut) < 0.02 && Math.abs(b.x1 - bw.x1) < 0.02 && b.y1 - b.y0 < 0.14 && ((b.y0 > 36.7 && b.y0 < 36.85) || (b.y0 > 35.3 && b.y0 < 35.42));
+    return bath ? { ...w, ring: [[bw.x0, b.y0], [b.x1, b.y0], [b.x1, b.y1], [bw.x0, b.y1]], holes: undefined } : w;
+  });
+  return { ...p, walls };
+}
 const OPEN_PLANS: Record<TowerId, TowerPlan> = Object.fromEntries(
-  TOWER_IDS.map((id) => [id, withDoorOpenings(x01BathWindow(closeEmergencyCorner(closeEmergencyDoorWall(openCommonArrival(LV[DWG_OF[id]])))))]),
+  TOWER_IDS.map((id) => [id, withDoorOpenings(x02Walls(x01BathWindow(closeEmergencyCorner(closeEmergencyDoorWall(openCommonArrival(LV[DWG_OF[id]]))))))]),
 ) as Record<TowerId, TowerPlan>;
 export const plan = (id: TowerId): TowerPlan => OPEN_PLANS[id];
 export const ROOF_PLAN: TowerPlan = LV.CUB;
@@ -415,11 +451,11 @@ export function apartmentAt(id: TowerId, x: number, y: number) {
   return apartments(id).find((a) => pointInRingT(x, y, a.ring)) ?? null;
 }
 
-/** Apto x01: the space whose polygon holds the point, else the nearest one (door gaps, wall thickness). */
-export function x01RoomAt(x: number, y: number) {
+/** Apto x01 / x02: the space whose polygon holds the point, else the nearest one (door gaps, wall thickness). */
+export function x01RoomAt(x: number, y: number, rooms = X01_ROOMS) {
   let best: (typeof X01_ROOMS)[number] | null = null;
   let bd = 0.4;
-  for (const r of X01_ROOMS) {
+  for (const r of rooms) {
     if (pointInRingT(x, y, r.ring)) return r;
     const xs = r.ring.map((q) => q[0]);
     const ys = r.ring.map((q) => q[1]);
@@ -437,6 +473,10 @@ export function roomAt(id: TowerId, x: number, y: number): string | null {
   const apt = apartmentAt(id, x, y);
   if (apt && apt.id.endsWith("01")) {
     const r = x01RoomAt(x, y);
+    if (r) return r.name;
+  }
+  if (apt && apt.id.endsWith("02")) {
+    const r = x01RoomAt(x, y, X02_ROOMS);
     if (r) return r.name;
   }
   let best: string | null = null;

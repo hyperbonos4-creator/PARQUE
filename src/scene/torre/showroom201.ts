@@ -16,6 +16,48 @@ import { type Put, box } from "../core/geometry.ts";
 import { canvasTex } from "../core/signs.ts";
 
 // ---------------------------------------------------------------- materials
+/** Lámina de hoja (u = ancho, v = largo): degradé desde el borde, nervadura central y venas laterales. */
+function leafTex(dark: string, mid: string, vein: string, seed: number) {
+  return canvasTex((g, w, h) => {
+    const r = rng(seed);
+    const grd = g.createLinearGradient(0, 0, w, 0);
+    grd.addColorStop(0, dark);
+    grd.addColorStop(0.38, mid);
+    grd.addColorStop(0.5, mid);
+    grd.addColorStop(0.62, mid);
+    grd.addColorStop(1, dark);
+    g.fillStyle = grd;
+    g.fillRect(0, 0, w, h);
+    // manchas de tono (hoja natural, no plana)
+    for (let i = 0; i < 260; i++) {
+      g.fillStyle = `rgba(${r() < 0.5 ? "20,40,15" : "140,190,100"},${0.04 + r() * 0.06})`;
+      g.beginPath();
+      g.ellipse(r() * w, r() * h, 2 + r() * 9, 4 + r() * 16, r() * 3, 0, 7);
+      g.fill();
+    }
+    // venas laterales arqueadas hacia la punta
+    g.strokeStyle = vein;
+    g.globalAlpha = 0.45;
+    g.lineWidth = Math.max(1.2, w * 0.012);
+    for (let y = h * 0.06; y < h * 0.97; y += h * 0.055) {
+      for (const sd of [-1, 1]) {
+        g.beginPath();
+        g.moveTo(w / 2, y);
+        g.quadraticCurveTo(w / 2 + sd * w * 0.22, y + h * 0.012, w / 2 + sd * w * 0.5, y + h * 0.07);
+        g.stroke();
+      }
+    }
+    // nervadura central
+    g.globalAlpha = 0.85;
+    g.lineWidth = Math.max(2, w * 0.035);
+    g.beginPath();
+    g.moveTo(w / 2, 0);
+    g.lineTo(w / 2, h);
+    g.stroke();
+    g.globalAlpha = 1;
+  }, 128, 512);
+}
+
 function rng(seed: number) {
   let s = seed >>> 0;
   return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
@@ -215,8 +257,14 @@ export function showroomMaterials(): Record<string, THREE.Material> {
     srTerracotta: std("#b56f4b", 0.8),
     srSage: std("#8e9a84", 0.85),
     srInk: std("#2a3442", 0.8),
-    srLeaf: std("#3f6b35", 0.75, { flatShading: true }),
-    srLeaf2: std("#5d8a44", 0.7, { flatShading: true }),
+    // hojas botánicas: textura de lámina (nervadura central, venas laterales, brillo cutícula)
+    srLeaf: std("#ffffff", 0.42, { map: leafTex("#1f4521", "#3f7a33", "#9cc27a", 31), side: THREE.DoubleSide }),
+    srLeaf2: std("#ffffff", 0.48, { map: leafTex("#2c5a26", "#5a9441", "#c4dc98", 47), side: THREE.DoubleSide }),
+    srLeaf3: std("#ffffff", 0.5, { map: leafTex("#173a24", "#2f6440", "#86b48c", 59), side: THREE.DoubleSide }),
+    srStem: std("#4f6b33", 0.7),
+    srBark: std("#6b5640", 0.85),
+    srSoil: std("#2b2119", 1),
+    srPebble: std("#d8d2c6", 0.75),
     srCeramic: std("#f4f1ec", 0.18),
     srLed: std("#ffd9a0", 0.4, { emissive: "#ffb963", emissiveIntensity: 2.4 }),
     srGlobe: std("#fff1d8", 0.25, { emissive: "#ffd79a", emissiveIntensity: 1.7 }),
@@ -280,17 +328,149 @@ export function buildShowroom201(put0: Put) {
     pool.userData.uvDone = true;
     put0("P2d@aptHalo", pool);
   };
-  const PLANT = (x: number, y: number, potR: number, potH0: number, leafR: number, tall = false, base = 0) => {
-    const potH = base + potH0;
-    CY("srCeramic", x, y, potR * 0.8, potR, base, potH, 28);
-    for (let i = 0; i < 12; i++) CY("srCream", x + Math.cos((i / 12) * 6.283) * potR * 0.98, y + Math.sin((i / 12) * 6.283) * potR * 0.98, 0.008, 0.012, base + 0.02, potH - 0.01, 6);
-    CY("soil", x, y, potR * 0.92, potR * 0.92, potH - 0.03, potH - 0.01, 20);
-    const r = rng(Math.round(x * 100 + y * 10));
-    if (tall) {
-      CY("trunk", x, y, 0.025, 0.018, potH, potH + 1.0, 8);
-      for (let i = 0; i < 9; i++) SP(i % 2 ? "srLeaf" : "srLeaf2", x + (r() - 0.5) * leafR * 1.2, y + (r() - 0.5) * leafR * 1.2, potH + 0.95 + r() * 0.7, leafR * (0.45 + r() * 0.3), 0.8, 1);
+  // ---- plantas botánicas (Luisa: «ese árbol hazlo bien, que sea una mata bien hecha»): matera
+  // estriada de travertino con tierra y piedras, tallos curvos (tubos) y hojas esculpidas una a una
+  // (lámina arqueada con punta, pliegue en la nervadura, tamaños y tonos variados).
+  /** Hoja: base en el origen, largo L hacia +x, ancho W, `p` forma (≥1.3 obovada tipo ficus lyrata). */
+  const leafGeo = (L: number, W: number, rise: number, droop: number, fold: number, p: number) => {
+    const NL = 10;
+    const us = [-1, -0.5, 0, 0.5, 1];
+    const pos: number[] = [];
+    const uv: number[] = [];
+    const idx: number[] = [];
+    for (let i = 0; i <= NL; i++) {
+      const t = i / NL;
+      const wt = W * 0.5 * Math.pow(Math.sin(Math.PI * Math.pow(t, p)), 0.85) + (i === 0 ? 0.004 : 0);
+      const hx = L * t;
+      const hy = L * (rise * t - droop * t * t);
+      for (const u of us) {
+        pos.push(hx, hy - Math.abs(u) * fold * wt, u * wt);
+        uv.push((u + 1) / 2, t);
+      }
+    }
+    for (let i = 0; i < NL; i++)
+      for (let j = 0; j < us.length - 1; j++) {
+        const a = i * us.length + j;
+        const b = a + us.length;
+        idx.push(a, b, a + 1, a + 1, b, b + 1);
+      }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+    g.setIndex(idx);
+    g.computeVertexNormals();
+    g.userData.uvDone = true;
+    return g;
+  };
+  /** Coloca una hoja: punto de inserción (plano x,y y altura h), rumbo en planta, inclinación y giro. */
+  const LEAF = (m: string, ax: number, ay: number, h: number, yaw: number, pitch: number, roll: number, geo: THREE.BufferGeometry) => {
+    geo.rotateX(roll);
+    geo.rotateZ(pitch);
+    geo.rotateY(-yaw);
+    put(m, geo.translate(ax, Z + h, ay));
+  };
+  const STEM = (m: string, pts: Array<[number, number, number]>, r0: number) => {
+    const curve = new THREE.CatmullRomCurve3(pts.map(([px, py, ph]) => new THREE.Vector3(px, Z + ph, py)));
+    const g = new THREE.TubeGeometry(curve, Math.max(6, pts.length * 5), r0, 7, false);
+    g.userData.uvDone = true;
+    put(m, g);
+  };
+  const POT = (x: number, y: number, potR: number, potH: number, base: number) => {
+    const g = new THREE.CylinderGeometry(potR, potR * 0.78, potH, 64, 6);
+    const pa = g.getAttribute("position");
+    for (let i = 0; i < pa.count; i++) {
+      const px = pa.getX(i), pz = pa.getZ(i);
+      const rr = Math.hypot(px, pz);
+      if (rr < 1e-4) continue;
+      const th = Math.atan2(pz, px);
+      const k = 1 + 0.045 * Math.pow(Math.abs(Math.cos(th * 12)), 0.6);
+      pa.setX(i, px * k);
+      pa.setZ(i, pz * k);
+    }
+    g.computeVertexNormals();
+    put("srTravertine", g.translate(x, Z + base + potH / 2, y));
+    put("srBronze", new THREE.TorusGeometry(potR * 1.02, 0.008, 6, 48).rotateX(Math.PI / 2).translate(x, Z + base + potH, y));
+    CY("srBlack", x, y, potR * 0.72, potR * 0.72, base, base + 0.015, 32);
+    CY("srSoil", x, y, potR * 0.96, potR * 0.96, base + potH - 0.04, base + potH - 0.025, 32);
+    const r = rng(Math.round(x * 997 + y * 131));
+    for (let i = 0; i < 26; i++) {
+      const a = r() * 6.283, d = Math.sqrt(r()) * potR * 0.85;
+      const pg = new THREE.SphereGeometry(0.006 + r() * 0.008, 8, 5).scale(1, 0.55, 1 + r() * 0.4);
+      put("srPebble", pg.translate(x + Math.cos(a) * d, Z + base + potH - 0.024, y + Math.sin(a) * d));
+    }
+    return base + potH - 0.03;
+  };
+  type Bounds = { x0: number; y0: number; x1: number; y1: number };
+  /** Rumbo hacia un punto al azar dentro del espacio libre (las hojas no entran en muros, TV ni cortinas). */
+  const aim = (r: () => number, x: number, y: number, bd: Bounds) => {
+    const tx = bd.x0 + r() * (bd.x1 - bd.x0), ty = bd.y0 + r() * (bd.y1 - bd.y0);
+    return { yaw: Math.atan2(ty - y, tx - x), room: Math.hypot(tx - x, ty - y) };
+  };
+  const LEAVES = ["srLeaf", "srLeaf2", "srLeaf3"];
+  /**
+   * kind "ficus": ficus lyrata (3 troncos curvos, hojas obovadas grandes en espiral);
+   * "strelitzia": ave del paraíso (pecíolos largos desde la tierra, láminas de remo);
+   * "lirio": espatifilo / calathea de mesa (hojas lanceoladas arqueadas en roseta).
+   */
+  const PLANT = (kind: "ficus" | "strelitzia" | "lirio", x: number, y: number, potR: number, potH: number, height: number, bd: Bounds, base = 0) => {
+    const top = POT(x, y, potR, potH, base);
+    const r = rng(Math.round(x * 1000 + y * 77 + height * 13));
+    if (kind === "ficus") {
+      const trunks = 3;
+      for (let k = 0; k < trunks; k++) {
+        const a0 = (k / trunks) * 6.283 + r();
+        const lean = aim(r, x, y, bd);
+        const sx = x + Math.cos(a0) * potR * 0.25, sy = y + Math.sin(a0) * potR * 0.25;
+        const hTop = top + height * (0.72 + 0.28 * (k === 0 ? 1 : r()));
+        const reach = Math.min(0.22, lean.room * 0.55);
+        const pts: Array<[number, number, number]> = [];
+        for (let i = 0; i <= 5; i++) {
+          const t = i / 5;
+          const off = reach * Math.sin(t * 1.4) + 0.025 * Math.sin(t * 9 + k);
+          pts.push([sx + Math.cos(lean.yaw) * off, sy + Math.sin(lean.yaw) * off, top + (hTop - top) * t]);
+        }
+        STEM("srBark", pts, 0.016 - k * 0.002);
+        // hojas desde el 45 % del tronco hasta la punta, filotaxis en espiral
+        const n = 16 + Math.round(r() * 4);
+        for (let i = 0; i < n; i++) {
+          const t = 0.42 + (0.58 * i) / (n - 1);
+          const seg = Math.min(4, Math.floor(t * 5));
+          const f = t * 5 - seg;
+          const P0 = pts[seg], P1 = pts[seg + 1];
+          const ax = P0[0] + (P1[0] - P0[0]) * f, ay = P0[1] + (P1[1] - P0[1]) * f, ah = P0[2] + (P1[2] - P0[2]) * f;
+          const d = aim(r, ax, ay, bd);
+          const sz = 0.72 + 0.4 * (1 - Math.abs(t - 0.75) * 2) + r() * 0.15;
+          const L = Math.min(0.3 * sz, Math.max(0.12, d.room + 0.04));
+          const W = L * (0.56 + r() * 0.08);
+          const pitch = t > 0.95 ? 1.0 + r() * 0.3 : 0.15 + r() * 0.5;
+          // pecíolo corto
+          STEM("srStem", [[ax, ay, ah], [ax + Math.cos(d.yaw) * 0.03, ay + Math.sin(d.yaw) * 0.03, ah + 0.02]], 0.0035);
+          LEAF(LEAVES[(i + k) % 3], ax + Math.cos(d.yaw) * 0.028, ay + Math.sin(d.yaw) * 0.028, ah + 0.02, d.yaw, pitch, (r() - 0.5) * 0.7, leafGeo(L, W, 0.12, 0.42, 0.22, 1.45));
+        }
+      }
+    } else if (kind === "strelitzia") {
+      const n = 11;
+      for (let i = 0; i < n; i++) {
+        const d = aim(r, x, y, bd);
+        const lean = Math.min(0.2, d.room * 0.6) * (0.4 + r() * 0.6);
+        const hTop = top + height * (0.45 + r() * 0.35);
+        const bx = x + (r() - 0.5) * potR * 0.5, by = y + (r() - 0.5) * potR * 0.5;
+        const ex = bx + Math.cos(d.yaw) * lean, ey = by + Math.sin(d.yaw) * lean;
+        STEM("srStem", [[bx, by, top], [bx + (ex - bx) * 0.35, by + (ey - by) * 0.35, top + (hTop - top) * 0.5], [ex, ey, hTop]], 0.007);
+        const L = height * (0.34 + r() * 0.12);
+        LEAF(LEAVES[i % 3], ex, ey, hTop - 0.01, d.yaw, 1.15 + r() * 0.3, (r() - 0.5) * 0.6, leafGeo(L, L * 0.34, 0.05, 0.5, 0.12, 1.0));
+      }
     } else {
-      for (let i = 0; i < 7; i++) SP(i % 2 ? "srLeaf" : "srLeaf2", x + (r() - 0.5) * leafR, y + (r() - 0.5) * leafR, potH + leafR * (0.4 + r() * 0.8), leafR * (0.35 + r() * 0.25), 1.2, 1);
+      const n = 15;
+      for (let i = 0; i < n; i++) {
+        const d = aim(r, x, y, bd);
+        const pl = height * (0.25 + r() * 0.35);
+        const out = Math.min(0.05, d.room * 0.3);
+        const ex = x + Math.cos(d.yaw) * out, ey = y + Math.sin(d.yaw) * out;
+        STEM("srStem", [[x + (r() - 0.5) * 0.02, y + (r() - 0.5) * 0.02, top], [ex, ey, top + pl]], 0.0025 + height * 0.004);
+        const L = Math.min(height * (0.5 + r() * 0.25), Math.max(0.06, d.room * 0.9));
+        LEAF(LEAVES[i % 3], ex, ey, top + pl, d.yaw, 0.7 + r() * 0.5, (r() - 0.5) * 0.6, leafGeo(L, L * 0.38, 0.1, 0.75, 0.16, 0.95));
+      }
     }
   };
   const BOOKS = (x0: number, y: number, h: number, n: number, alongX = true, depth = 0.16) => {
@@ -371,7 +551,7 @@ export function buildShowroom201(put0: Put) {
     }
     BOOKS(22.45, 27.74, 1.385, 10);
     BOOKS(22.95, 27.74, 1.755, 6);
-    PLANT(22.78, 27.74, 0.06, 0.12, 0.12, false, 1.385);
+    PLANT("lirio", 22.8, 27.74, 0.06, 0.11, 0.2, { x0: 22.62, y0: 27.66, x1: 23.1, y1: 27.95 }, 1.385);
     ART("srArt0", 23.335, 28.55, "x-", 0.55, 1.15, 1.85);
     B("srLinen", 22.35, 27.85, 23.2, 29.0, 0.0, 0.01);
     DOWN(22.6, 28.7, 1.0);
@@ -395,7 +575,7 @@ export function buildShowroom201(put0: Put) {
     B("srWalnut", 24.5, 33.699, 25.45, 33.9, 0.62, 0.66);
     PANEL("srBlackGlass", 24.97, 33.72, "y+", 0.95, 1.05, 1.6, 0.025);
     PANEL("srTV", 24.97, 33.734, "y+", 0.91, 1.07, 1.58, 0.004);
-    PLANT(24.6, 33.8, 0.05, 0.1, 0.1, false, 0.66);
+    PLANT("lirio", 24.6, 33.79, 0.05, 0.1, 0.2, { x0: 24.45, y0: 33.72, x1: 24.75, y1: 33.98 }, 0.66);
     // cortinas (ventana occidental y 34.199–35.399)
     curtains(22.95, 34.12, 35.48);
     // tapete bajo la cama
@@ -555,8 +735,8 @@ export function buildShowroom201(put0: Put) {
     // decoración de la credenza
     CY("srCeramic", 24.6, 43.7, 0.05, 0.07, 0.6, 0.85, 20);
     BOOKS(42.45, 24.6, 0.6, 5, false, 0.2);
-    // árbol en matera estriada junto al balcón
-    PLANT(24.62, 44.05, 0.17, 0.42, 0.35, true);
+    // ficus lyrata en matera estriada de travertino, en la esquina entre la credenza y la corrediza
+    PLANT("ficus", 24.61, 43.98, 0.13, 0.4, 1.5, { x0: 24.12, y0: 43.74, x1: 24.72, y1: 44.1 });
     // arte sobre el sofá
     ART("srArt0", 21.71, 43.18, "x+", 0.9, 1.15, 1.85);
     // cortinas de lino (blackout) + visillo flanqueando la corrediza
@@ -565,12 +745,7 @@ export function buildShowroom201(put0: Put) {
       B("srSheer", a, 44.19, b + 0.05, 44.21, 0.02, WINDOW_HEAD + 0.05);
     }
     B("srBlack", 21.72, 44.15, 24.8, 44.17, WINDOW_HEAD + 0.06, WINDOW_HEAD + 0.08);
-    // lámpara de pie arco junto al sofá
-    CY("srMarble", 22.2, 42.08, 0.12, 0.12, 0.0, 0.04, 28);
-    CY("srBrass", 22.2, 42.08, 0.01, 0.01, 0.04, 1.7, 8);
-    B("srBrass", 22.2, 42.07, 22.75, 42.09, 1.69, 1.71);
-    CY("srBrass", 22.75, 42.08, 0.14, 0.06, 1.5, 1.68, 28);
-    SP("srGlobe", 22.75, 42.08, 1.52, 0.05);
+    // (lámpara de pie retirada: Luisa 11-dic-2026 «quita la lámpara, no la quiero»)
     DOWN(23.2, 42.4);
     DOWN(23.5, 43.6);
   }
@@ -620,8 +795,8 @@ export function buildShowroom201(put0: Put) {
       RB("srBlack", x - 0.16, 44.92, x + 0.16, 44.96, 0.5, 0.85, 0.015);
       for (const [dx, dy] of [[-0.13, 0], [0.13, 0], [-0.13, 0.31], [0.13, 0.31]]) B("srBlack", x + dx - 0.01, 44.62 + dy - 0.01, x + dx + 0.01, 44.62 + dy + 0.01, 0, 0.42);
     }
-    PLANT(24.69, 44.78, 0.17, 0.55, 0.32, true);
-    PLANT(22.15, 44.97, 0.13, 0.32, 0.22);
+    PLANT("strelitzia", 24.69, 44.78, 0.16, 0.5, 1.45, { x0: 24.42, y0: 44.47, x1: 24.86, y1: 45.08 });
+    PLANT("lirio", 22.15, 44.95, 0.13, 0.32, 0.5, { x0: 22.0, y0: 44.72, x1: 22.42, y1: 45.11 });
     // aplique exterior cálido
     B("srBlack", 24.7, 44.389, 24.8, 44.43, 1.85, 2.15);
     B("srGlobe", 24.715, 44.43, 24.785, 44.44, 1.88, 2.12);

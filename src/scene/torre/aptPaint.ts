@@ -1,11 +1,13 @@
 /** Warm-white apartment paint: which faces get it (pure plan logic, shared by the builder and verify). */
 import { DOOR_HEAD, WINDOW_HEAD, WINDOW_SILL, apartmentAt, ceilingZ, floorZ, glazingSill, openingSill, plan, pointInRingT, roomAt } from "../../torre.ts";
 import { X01_BOX } from "../../apto201.ts";
+import { X02_BOX } from "../../apto202.ts";
 import { type TowerId } from "../../vertical.ts";
 import { aptBuiltOf, type AptBuilt } from "../../apartmentDoors.ts";
 
 /** Apto x01: door gaps sit in 0.12 m walls next to perpendicular walls (baño principal): tight band. */
-const inX01 = (x: number, y: number) => x > X01_BOX.x0 && x < X01_BOX.x1 && y > X01_BOX.y0 && y < X01_BOX.y1;
+const inBox = (b: typeof X01_BOX, x: number, y: number) => x > b.x0 && x < b.x1 && y > b.y0 && y < b.y1;
+const inX01 = (x: number, y: number) => inBox(X01_BOX, x, y) || inBox(X02_BOX, x, y);
 
 export function inGap(x: number, y: number, doors: AptBuilt[], pad = 0.08) {
   for (const b of doors) {
@@ -71,8 +73,8 @@ export function windowAt(id: TowerId, x: number, y: number, axis?: "x" | "y") {
  * same bands, or the stucco sill under the glass showed as a pink corridor patch.
  */
 function x01Glazing(id: TowerId, w: { x0: number; y0: number; x1: number; y1: number; axis: "x" | "y" }) {
-  const b = X01_BOX;
-  if (!(w.x0 > b.x0 && w.x1 < b.x1 && w.y0 > b.y0 && w.y1 < b.y1)) return null;
+  const inside = (b: typeof X01_BOX) => w.x0 > b.x0 && w.x1 < b.x1 && w.y0 > b.y0 && w.y1 < b.y1;
+  if (!inside(X01_BOX) && !inside(X02_BOX)) return null;
   if (!plan(id).glazing.some((g) => g.x0 === w.x0 && g.y0 === w.y0 && g.x1 === w.x1 && g.y1 === w.y1)) return null;
   const sill = glazingSill(w);
   return { sill, head: sill > WINDOW_SILL ? DOOR_HEAD : WINDOW_HEAD };

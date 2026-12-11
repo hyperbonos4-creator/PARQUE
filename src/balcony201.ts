@@ -54,7 +54,7 @@ export const X01_BEDS: Array<{ room: "hab2" | "hab3"; at: [number, number]; rect
 export const SHOWROOM_201_BLOCKERS = [
   { x0: 22.66, y0: 42.86, x1: 23.34, y1: 43.54 }, // mesa de centro
   { x0: 24.45, y0: 42.35, x1: 24.833, y1: 43.85 }, // credenza del muro de TV
-  { x0: 24.42, y0: 43.9, x1: 24.833, y1: 44.239 }, // árbol en matera (sala, junto al balcón)
+  { x0: 24.47, y0: 43.84, x1: 24.76, y1: 44.12 }, // ficus lyrata en matera (sala, esquina credenza–corrediza)
   { x0: 21.71, y0: 27.7, x1: 22.31, y1: 29.5 }, // escritorio del estudio
   { x0: 21.71, y0: 32.1, x1: 22.03, y1: 33.4 }, // consola del hall
   { x0: 25.33, y0: 34.08, x1: 25.73, y1: 34.46 }, // mesita de noche hab 2 (norte)
