@@ -12,7 +12,7 @@ import type { CollisionGeom, Rect, Ring } from "./collision";
 import data from "./data/torre.geometry.json" with { type: "json" };
 import { D, W } from "./parking.ts";
 import { FLOOR_Z, ROOF_Z, STAIR_CORES, TOWER_IDS, type TowerId } from "./vertical.ts";
-import { TOWER_FIRE_BY_FLOOR } from "./towerDoors.ts";
+import { TOWER_FIRE_BY_FLOOR, TOWER_TECH_BY_FLOOR } from "./towerDoors.ts";
 import { aptLeavesOf } from "./apartmentDoors.ts";
 import { withDoorOpenings } from "./doorOpenings.ts";
 
@@ -710,10 +710,12 @@ export function towerCollision(id: TowerId): CollisionGeom {
   for (const q of terraceParapet(id)) obstacles.push(q);
   if (id === "P5") for (const d of TERRACE_DIVIDERS) obstacles.push(rectRing(d));
   for (const v of VENTILADEROS) walls.push(rectRing(ventWallRect(v)));
-  // frente técnico de los cuartos técnicos del corredor oriental (servicio.ts), puerta cerrada
+  // frente técnico (a ambos lados de la puerta) y equipos de los cuartos técnicos del corredor oriental (servicio.ts)
   for (const r of serviceCollisionRings()) walls.push(r);
   const fire = TOWER_FIRE_BY_FLOOR[id];
-  const doorLeaves = [...fire.leaves.map((l) => ({ ...l.rect, id: fire.id })), ...aptLeavesOf(id)];
+  // puerta doble de los cuartos técnicos: barrera mientras está cerrada (id de la puerta, no de la hoja)
+  const tech = TOWER_TECH_BY_FLOOR[id];
+  const doorLeaves = [...fire.leaves.map((l) => ({ ...l.rect, id: fire.id })), ...tech.leaves.map((l) => ({ ...l.rect, id: tech.id })), ...aptLeavesOf(id)];
   return {
     footprint: { width: W, depth: D },
     walls,

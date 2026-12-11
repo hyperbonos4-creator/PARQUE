@@ -49,13 +49,78 @@ export const TOWER_FIRE_DOORS: DoorDef[] = TOWER_IDS.map((id) => {
 
 export const TOWER_FIRE_BY_FLOOR: Record<TowerId, DoorDef> = Object.fromEntries(TOWER_FIRE_DOORS.map((d) => [d.id.slice(0, 2), d])) as Record<TowerId, DoorDef>;
 
-export const TOWER_LEAF_TO_DOOR: Record<string, string> = Object.fromEntries(TOWER_FIRE_DOORS.flatMap((d) => d.leaves.map((l) => [l.id, d.id])));
+// ------------------------------------------------------------------ cuartos técnicos (P2–P7)
+/** Frente sur de los cuartos técnicos (DWG PS-ARQ-PUERTAS), y 26,077–26,198. */
+export const TECH_FRONT = { x0: 21.71, y0: 26.077, x1: 25.562, y1: 26.198 };
+/** Puerta técnica de dos hojas, centrada en el frente. */
+export const TECH_DOOR_W = 1.5;
+export const TECH_DOOR_H = 2.1;
+export const TECH_DOOR_X0 = (TECH_FRONT.x0 + TECH_FRONT.x1) / 2 - TECH_DOOR_W / 2;
+export const TECH_DOOR_X1 = TECH_DOOR_X0 + TECH_DOOR_W;
+const TECH_YC = (TECH_FRONT.y0 + TECH_FRONT.y1) / 2;
+const TECH_LEAF_THICK = 0.06;
+/** Las hojas abren hacia dentro del cuarto (el vestíbulo del shut mide 0,90 m). */
+const TECH_SWING = Math.PI / 2;
 
-/** Hinge tuple: plan x, plan y, sign, length, base yaw, floor height. */
-export function towerFireHinges(zOf: (id: TowerId) => number): Record<string, [number, number, number, number, number, number]> {
-  return Object.fromEntries(TOWER_FIRE_DOORS.flatMap((d) => d.leaves.map((l) => [l.id, [l.pivot[0], l.pivot[1], l.sign, l.len, l.baseYaw, zOf(d.id.slice(0, 2) as TowerId)] as [number, number, number, number, number, number]])));
+export function towerTechDoorId(id: TowerId): string {
+  return `${id}-tech`;
+}
+
+function techLeavesOf(id: TowerId): DoorLeaf[] {
+  const mid = (TECH_DOOR_X0 + TECH_DOOR_X1) / 2;
+  const t = TECH_LEAF_THICK / 2;
+  const hinge = 0.004;
+  const gap = 0.003;
+  // hoja A: bisagra en la jamba oeste, cerrada hacia +x, abre hacia +y (dentro del cuarto), sign +1
+  const ax = TECH_DOOR_X0 + hinge;
+  const aLen = mid - gap - ax;
+  const a: DoorLeaf = {
+    id: `${towerTechDoorId(id)}-a`,
+    pivot: [ax, TECH_YC],
+    baseYaw: -0,
+    sign: 1,
+    len: aLen,
+    rect: { x0: ax, x1: ax + aLen, y0: TECH_YC - t, y1: TECH_YC + t },
+    height: TECH_DOOR_H,
+    swing: TECH_SWING,
+  };
+  // hoja B: bisagra en la jamba este, cerrada hacia −x, abre hacia +y, sign −1
+  const bx = TECH_DOOR_X1 - hinge;
+  const bLen = bx - (mid + gap);
+  const b: DoorLeaf = {
+    id: `${towerTechDoorId(id)}-b`,
+    pivot: [bx, TECH_YC],
+    baseYaw: -Math.PI,
+    sign: -1,
+    len: bLen,
+    rect: { x0: bx - bLen, x1: bx, y0: TECH_YC - t, y1: TECH_YC + t },
+    height: TECH_DOOR_H,
+    swing: TECH_SWING,
+  };
+  return [a, b];
+}
+
+export const TOWER_TECH_DOORS: DoorDef[] = TOWER_IDS.map((id) => ({
+  id: towerTechDoorId(id),
+  kind: "tech" as const,
+  label: `Cuartos técnicos · ${id.replace("P", "Piso ")}`,
+  leaves: techLeavesOf(id),
+  center: [(TECH_DOOR_X0 + TECH_DOOR_X1) / 2, TECH_YC] as [number, number],
+}));
+
+export const TOWER_TECH_BY_FLOOR: Record<TowerId, DoorDef> = Object.fromEntries(TOWER_TECH_DOORS.map((d) => [d.id.slice(0, 2), d])) as Record<TowerId, DoorDef>;
+
+export const TOWER_LEAF_TO_DOOR: Record<string, string> = Object.fromEntries([...TOWER_FIRE_DOORS, ...TOWER_TECH_DOORS].flatMap((d) => d.leaves.map((l) => [l.id, d.id])));
+
+/** Hinge tuple: plan x, plan y, sign, length, base yaw, floor height, swing. */
+export function towerFireHinges(zOf: (id: TowerId) => number): Record<string, [number, number, number, number, number, number, number]> {
+  return Object.fromEntries(
+    [...TOWER_FIRE_DOORS, ...TOWER_TECH_DOORS].flatMap((d) =>
+      d.leaves.map((l) => [l.id, [l.pivot[0], l.pivot[1], l.sign, l.len, l.baseYaw, zOf(d.id.slice(0, 2) as TowerId), l.swing ?? Math.PI / 2] as [number, number, number, number, number, number, number]]),
+    ),
+  );
 }
 
 export function isTowerFireDoorId(id: string): boolean {
-  return TOWER_LEAF_TO_DOOR[id] !== undefined || TOWER_FIRE_DOORS.some((d) => d.id === id);
+  return TOWER_LEAF_TO_DOOR[id] !== undefined || TOWER_FIRE_DOORS.some((d) => d.id === id) || TOWER_TECH_DOORS.some((d) => d.id === id);
 }
