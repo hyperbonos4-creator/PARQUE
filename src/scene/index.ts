@@ -9,6 +9,8 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { Reflector } from "three/examples/jsm/objects/Reflector.js";
 import { LEAF_TO_DOOR } from "../doors.ts";
+import { BALCONY_201, BALCONY_201_ID, BALCONY_201_LEAF } from "../balcony201.ts";
+import { SHOWROOM_SHADOWLESS, SHOWROOM_TILE, showroomMaterials } from "./torre/showroom201.ts";
 import { APT_LEAF_TO_DOOR, aptDoorHinges } from "../apartmentDoors.ts";
 import { TOWER_LEAF_TO_DOOR, towerFireHinges } from "../towerDoors.ts";
 import { apartmentAt, ceilingZ, floorZ, plan } from "../torre.ts";
@@ -63,7 +65,9 @@ export function createScene(): ParqueScene {
   pending.length = 0;
   const tex = makeTextures();
   const pbrSet = makePBR();
-  const mats = { ...materials(tex, pbrSet), ...parkingMaterials(pbrSet.concreto) };
+  const mats = { ...materials(tex, pbrSet), ...parkingMaterials(pbrSet.concreto), ...showroomMaterials() };
+  Object.assign(TILE, SHOWROOM_TILE);
+  for (const n of SHOWROOM_SHADOWLESS) SHADOWLESS.add(n);
   const bucket: Bucket = new Map();
   const put: Put = (name, geo) => {
     const list = bucket.get(name);
@@ -97,11 +101,13 @@ export function createScene(): ParqueScene {
   for (const [id, obj] of parkPending) levels[id].add(obj);
   // placas del shut y de los cuartos técnicos (P2–P7), cada una en el grupo de su piso
   for (const [id, obj] of serviceSigns()) levels[id].add(obj);
-  for (const [id, obj] of x01RoomSigns()) levels[id].add(obj);
+  // rótulos temporales de verificación del 201 retirados: el 201 es ahora showroom (showroom201.ts)
+  void x01RoomSigns;
 
   const roofs: THREE.Mesh[] = [];
   const leaves: THREE.Mesh[] = [];
   const gates: THREE.Mesh[] = [];
+  const sliders: THREE.Mesh[] = [];
   const casters: THREE.Mesh[] = [];
   const towerHinges = { ...towerFireHinges(floorZ), ...aptDoorHinges(floorZ) };
   for (const [name, geos] of bucket) {
@@ -124,6 +130,12 @@ export function createScene(): ParqueScene {
       mesh.userData.swing = (hinge as number[])[6] ?? Math.PI / 2;
       mesh.userData.doorId = PARKING_LEAF_TO_DOOR[part] ?? TOWER_LEAF_TO_DOOR[part] ?? APT_LEAF_TO_DOOR()[part] ?? LEAF_TO_DOOR[part];
       leaves.push(mesh);
+    }
+    if (part === BALCONY_201_LEAF) {
+      // corrediza del balcón del 201: la hoja corre +x detrás de la fija (mismo DoorState que las batientes)
+      mesh.userData.doorId = BALCONY_201_ID;
+      mesh.userData.slide = BALCONY_201.slide;
+      sliders.push(mesh);
     }
     const gate = level ? PARK_GATES[part] : undefined;
     if (gate) {
@@ -269,6 +281,7 @@ export function createScene(): ParqueScene {
         const amt = doors[m.userData.doorId] ?? 0;
         m.rotation.y = (m.userData.baseYaw ?? 0) - m.userData.leafSign * amt * (m.userData.swing ?? Math.PI / 2);
       }
+      for (const m of sliders) m.position.x = (doors[m.userData.doorId] ?? 0) * m.userData.slide;
       for (const m of gates) {
         const amt = doors[m.userData.doorId] ?? 1;
         m.position.y = amt * m.userData.gateLift;

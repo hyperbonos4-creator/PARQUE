@@ -10,7 +10,11 @@ import { DOOR_HEAD, WINDOW_HEAD, apartmentAt, ceilingZ, floorZ, furnitureOf, pla
 import { type TowerId } from "../../vertical.ts";
 import { aptBuiltOf, aptSwingHits } from "../../apartmentDoors.ts";
 import { aptPaintPieces, inGap, isIndoorPoint } from "./aptPaint.ts";
-import { X01_ROOMS } from "../../apto201.ts";
+import { X01_BOX, X01_ROOMS } from "../../apto201.ts";
+
+/** Apto 201 (P2, columna x01): el showroom (showroom201.ts) amuebla y viste todo el apartamento. */
+const in201 = (id: TowerId, x: number, y: number) => id === "P2" && x > X01_BOX.x0 && x < X01_BOX.x1 && y > X01_BOX.y0 && y < X01_BOX.y1;
+const skip201 = (id: TowerId, f: { x0: number; y0: number; x1: number; y1: number }) => in201(id, (f.x0 + f.x1) / 2, (f.y0 + f.y1) / 2);
 import { aptLeaf } from "../core/doorLeaves.ts";
 import { type Put, box, prism } from "../core/geometry.ts";
 
@@ -138,6 +142,7 @@ function furniture(put: Put, putD: Put, id: TowerId, z: number) {
   const wins = [...plan(id).windows, ...plan(id).glazing];
 
   for (const f of items) {
+    if (skip201(id, f)) continue;
     const all = (mat: string, h0: number, h1: number, inset = 0) => put(mat, box(f.x0 + inset, z + h0, f.y0 + inset, f.x1 - inset, z + h1, f.y1 - inset));
     switch (f.kind) {
       case "counter":
@@ -528,7 +533,7 @@ function dressRooms(put: Put, putD: Put, id: TowerId, z: number, items: Furnitur
     items.push({ kind, x0, y0, x1, y1, room: roomAt(id, (x0 + x1) / 2, (y0 + y1) / 2) });
   };
   // Mesitas de noche contra el mismo muro del cabecero, a cada lado, si el sitio está libre.
-  for (const f of items.filter((q) => q.kind === "bed")) {
+  for (const f of items.filter((q) => q.kind === "bed" && !skip201(id, q))) {
     const side = backSide(walls, f, "short");
     const wide = side[0] === "y" ? f.x1 - f.x0 : f.y1 - f.y0;
     if (wide < 1.05) continue;
@@ -575,7 +580,7 @@ function dressRooms(put: Put, putD: Put, id: TowerId, z: number, items: Furnitur
     }
   }
   // rugs, coffee tables, TV, lamp, plant in front of each sofa
-  for (const f of items.filter((q) => q.kind === "sofa")) {
+  for (const f of items.filter((q) => q.kind === "sofa" && !skip201(id, q))) {
     const side = backSide(walls, f, "long");
     const [ax, ay] = toward(side);
     const w = side[0] === "y" ? f.x1 - f.x0 : f.y1 - f.y0;
@@ -807,7 +812,7 @@ function lights(putD: Put, id: TowerId, z: number) {
     if (/vacio|vacío|escalera|shut|tecnico|ascensor/.test(n)) continue;
     if (!apartmentAt(id, r.x, r.y)) continue;
     const key = `${r.x.toFixed(1)},${r.y.toFixed(1)}`;
-    if (seen.has(key)) continue;
+    if (seen.has(key) || in201(id, r.x, r.y)) continue;
     seen.add(key);
     const disc = new THREE.CylinderGeometry(0.07, 0.07, 0.014, 16);
     disc.translate(r.x, ceil - 0.02, r.y);
@@ -924,6 +929,7 @@ function curtains(put: Put, id: TowerId, z: number) {
     const alongX = w.axis === "x";
     const midX = (w.x0 + w.x1) / 2;
     const midY = (w.y0 + w.y1) / 2;
+    if (in201(id, midX, midY)) continue;
     for (const s of [-1, 1] as const) {
       const qx = midX + (alongX ? 0 : s * 0.5);
       const qy = midY + (alongX ? s * 0.5 : 0);
