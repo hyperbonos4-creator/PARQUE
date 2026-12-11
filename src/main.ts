@@ -17,7 +17,7 @@ import { texturesReady } from "./scene/textures.ts";
 import { D, W, sampleGround } from "./site";
 import { FRONT_BARRIERS, FRONT_SOLID_ZONE } from "./front.ts";
 import { LEVELS, LEVEL_BY_ID, PARKING_DOORS, levelCollision, levelGround, nextWalkLevel, type LevelId } from "./parking.ts";
-import { FLOORS, FLOOR_Z, LIFT_CARS, LIFT_DOOR_HALF, LIFT_FRONT_Y1, LiftSim, TOWER_IDS, carInner, coreAt, eyeCeiling, groundOf, inLiftZone, isTower, walkFrame, type FloorId, type TowerId, type WalkerEnv } from "./vertical.ts";
+import { FLOORS, FLOOR_Z, LIFT_CARS, LIFT_DOOR_HALF, LIFT_FRONT_Y1, LiftSim, STAIR_CORES, TOWER_IDS, carInner, coreAt, eyeCeiling, groundOf, inLiftZone, isTower, walkFrame, type FloorId, type TowerId, type WalkerEnv } from "./vertical.ts";
 import { TOWER_LOBBY, towerCollision } from "./torre.ts";
 import { buildLifts } from "./scene/circulacion/liftScene.ts";
 import { $ } from "./app/dom.ts";
@@ -150,6 +150,11 @@ const { openPanel, closePanel, updateTags, tagEls } = createLocales({
   canShow: () => mode === "orbit" && camera === persp && !cut && !(roofOn && persp.position.y > 7),
   goPlan: () => applyPreset(presets.find((p) => p.id === "planta")!),
 });
+
+/** Distance from a stair well (plan, m) under which the basements are already drawn from Nivel 1. */
+const WELL_SEE_M = 10;
+/** Start-up frames with every basement drawn: shaders and buffers are ready before the first visit. */
+let warmFrames = 0;
 
 // ------------------------------------------------------------------ basement cutaways
 const levelNames = Object.keys(levelGroups);
@@ -876,7 +881,13 @@ function tick() {
   // cutaway, walking in them, or with the camera over the rear street / below N+0.00.
   if (!cut) {
     const camY = -persp.position.z;
-    const seen = camera === persp && (below || camY > D - 2 || persp.position.y < -0.3);
+    // Walking on Nivel 1 within reach of a stair well: its door shows the flights going down to S1,
+    // so the basements are drawn (and their shaders / buffers uploaded) BEFORE the door is opened
+    // or reached — otherwise the open door shows the bare ground under the hole and the first
+    // frame inside hitches while the basements are compiled.
+    const nearWell = mode === "walk" && walk.level === "N1" && STAIR_CORES.some((c) => persp.position.x > c.x0 - WELL_SEE_M && persp.position.x < c.x1 + WELL_SEE_M && camY > c.y0 - WELL_SEE_M && camY < c.y1 + WELL_SEE_M);
+    const seen = camera === persp && (below || nearWell || warmFrames > 0 || camY > D - 2 || persp.position.y < -0.3);
+    if (warmFrames > 0) warmFrames--;
     for (const [id, g] of Object.entries(levelGroups)) if (!isTowerGroup(id)) g.visible = seen;
   }
   basementFill.intensity = below ? 0.75 : 0;
@@ -1013,6 +1024,12 @@ Promise.all([texturesReady, skyReady]).then(() => {
     for (let level = 1; level <= 3 && safe.blackShare() > 0.4; level++) safe.applySafe(level);
   }
   (window as unknown as { __PARQUE_SAFE?: number }).__PARQUE_SAFE = safe.level;
+  // compile every shader (basements included) now, not on the first visit to a stair well
+  const was = Object.values(levelGroups).map((g) => g.visible);
+  for (const g of Object.values(levelGroups)) g.visible = true;
+  renderer.compile(scene, persp);
+  Object.values(levelGroups).forEach((g, i) => (g.visible = was[i]));
+  warmFrames = 3;
 }).then(() =>
   requestAnimationFrame(() => {
     (window as unknown as { __PARQUE_READY?: boolean }).__PARQUE_READY = true;
