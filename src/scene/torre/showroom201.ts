@@ -275,6 +275,8 @@ export function showroomMaterials(): Record<string, THREE.Material> {
     srSheer: std("#f6f1e8", 0.9, { transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false }),
     srGlass: std("#cfe3e6", 0.03, { metalness: 0.1, transparent: true, opacity: 0.22, depthWrite: false, envMapIntensity: 1.6 }),
     srBlackGlass: std("#08090a", 0.06, { metalness: 0.5 }),
+    // espejo de baño: plata clara (sin mapa de entorno un metal puro se veía negro)
+    srMirror: std("#cdd3d7", 0.08, { metalness: 0.3, emissive: "#5b5f63", emissiveIntensity: 0.45 }),
     srArt0: std("#ffffff", 0.8, { map: artTex(0) }),
     srArt1: std("#ffffff", 0.8, { map: artTex(1) }),
     srArt2: std("#ffffff", 0.8, { map: artTex(2) }),
@@ -499,21 +501,33 @@ export function showroomKit(put0: Put) {
   }
   function closet(x0: number, y0: number, x1: number, y1: number, front: 1 | -1) {
     // front: -1 → frente en y0 (closet contra el muro de y1); +1 → frente en y1
+    // Luisa 11-dic-2026 («cajón blanco»): carpintería de piso a techo en roble con todas las hojas en el
+    // mismo plano (antes las hojas pares quedaban enterradas en el cuerpo crema y se veían blancas),
+    // cuerpo y marco de nogal, buñas oscuras entre hojas, zócalo negro rehundido y tiradores verticales.
     const fy = front < 0 ? y0 : y1;
-    B("srBlack", x0 + 0.01, Math.min(fy, fy - front * 0.45) + 0.02, x1 - 0.01, Math.max(fy, fy - front * 0.45) - 0.02, 0, 0.06);
-    B("srCream", x0 + 0.005, Math.min(fy - front * 0.03, fy - front * 0.48), x1 - 0.005, Math.max(fy - front * 0.03, fy - front * 0.48), 0.06, CEIL - 0.01);
-    const n = Math.max(2, Math.round((x1 - x0) / 0.6));
-    const w = (x1 - x0) / n;
+    const Y = (a: number, b: number): [number, number] => [Math.min(fy - front * a, fy - front * b), Math.max(fy - front * a, fy - front * b)];
+    let [a, b] = Y(0.036, Math.min(0.5, y1 - y0));
+    B("srWalnut", x0, a, x1, b, 0, CEIL - 0.004);
+    [a, b] = Y(0.05, 0.09);
+    B("srBlack", x0 + 0.03, a, x1 - 0.03, b, 0, 0.085);
+    [a, b] = Y(0.0, 0.036);
+    B("srWalnut", x0, a, x0 + 0.03, b, 0, CEIL - 0.004);
+    B("srWalnut", x1 - 0.03, a, x1, b, 0, CEIL - 0.004);
+    B("srWalnut", x0, a, x1, b, CEIL - 0.07, CEIL - 0.004);
+    [a, b] = Y(0.03, 0.036);
+    B("srBlack", x0 + 0.03, a, x1 - 0.03, b, 0.085, CEIL - 0.07);
+    const n = Math.max(2, Math.round((x1 - x0 - 0.06) / 0.55));
+    const w = (x1 - x0 - 0.06) / n;
     for (let i = 0; i < n; i++) {
-      const a = x0 + i * w + 0.004, b = a + w - 0.008;
-      const off = i % 2 ? 0.0 : 0.022;
-      const ya = fy - front * (0.03 + off), yb = fy - front * (0.01 + off);
-      B("srOak", a, Math.min(ya, yb), b, Math.max(ya, yb), 0.07, CEIL - 0.02);
-      const hx = i % 2 ? a + 0.05 : b - 0.06;
-      const yh = fy - front * (0.005 + off) + front * 0.0;
-      B("srBrass", hx, Math.min(yh, yh + front * 0.02), hx + 0.012, Math.max(yh, yh + front * 0.02), 0.7, 1.55);
+      const da = x0 + 0.03 + i * w + 0.006, db = x0 + 0.03 + (i + 1) * w - 0.006;
+      [a, b] = Y(0.008, 0.03);
+      B("srOak", da, a, db, b, 0.095, CEIL - 0.076);
+      const hx = i % 2 ? da + 0.05 : db - 0.062;
+      [a, b] = Y(-0.018, 0.008);
+      B("srBronze", hx, a, hx + 0.012, b, 0.75, 1.6);
     }
-    B("srLed", x0 + 0.02, Math.min(fy - front * 0.03, fy - front * 0.4), x1 - 0.02, Math.max(fy - front * 0.03, fy - front * 0.4), CEIL - 0.02, CEIL - 0.01);
+    [a, b] = Y(0.036, 0.4);
+    B("srLed", x0 + 0.04, a, x1 - 0.04, b, CEIL - 0.016, CEIL - 0.006);
   }
   return { Z, CEIL, put, B, RB, CY, SP, PANEL, ART, DOWN, PLANT, BOOKS, nightstand, closet };
 }
@@ -908,6 +922,8 @@ export function buildShowroom201(put0: Put) {
     }
   }
   function curtains(x: number, ya: number, yb: number) {
+    // Luisa 11-dic-2026: sin cortinas ni visillo sobre los vidrios interiores de alcoba (franjas beige + caja gris)
+    if (x > -1e9) return;
     B("srBlack", x, ya - 0.05, x + 0.02, yb + 0.05, WINDOW_HEAD + 0.06, WINDOW_HEAD + 0.08);
     for (const [a, b] of [[ya - 0.05, ya + 0.15], [yb - 0.15, yb + 0.05]]) {
       B("srLinen", x + 0.01, a, x + 0.06, b, 0.02, WINDOW_HEAD + 0.06);

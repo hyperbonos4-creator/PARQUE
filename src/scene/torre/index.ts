@@ -13,6 +13,7 @@
  *  - roof: slab at N+24.00, parapet, stair and lift penthouses.
  */
 import * as THREE from "three";
+import { WALL_PATCHES_P2 } from "../../wallPatchesP2.ts";
 import { LIFT_CARS, LIFT_DOOR_HALF, LIFT_FRONT_Y0, LIFT_FRONT_Y1, STAIR_CORES, TOWER_IDS, ROOF_Z, riserOf, type StairCore, type TowerId } from "../../vertical.ts";
 import {
   DOOR_HEAD,
@@ -254,6 +255,13 @@ function buildFloor(put0: Put, id: TowerId) {
     const slider202 = id === "P2" && (wd as { block?: string }).block === "*U177" && Math.abs(mx - 19.237) < 0.3 && Math.abs(my - 44.317) < 0.2;
     const slider203 = id === "P2" && (isSliderWindow(mx, my) || isSliderWindow208(mx, my));
     if (!isParkWindow(id, wd) && !slider201 && !slider202 && !slider203) windowFrame(put, wd, z + sill, z + WINDOW_HEAD);
+  }
+  // rendijas entre el muro de fachada y el vidrio de la zona de ropas (201–205): muro lleno + pintura interior
+  if (id === "P2") {
+    for (const r of WALL_PATCHES_P2) {
+      put("stucco", box(r.x0, z, r.y0, r.x1, ceil, r.y1));
+      put("aptPaint", box(r.x0 - 0.01, z, r.y0 - 0.012, r.x1 + 0.01, ceil - 0.01, r.y0 - 0.002));
+    }
   }
   parkFront(put, id, putD);
   if (id === "P5") piso5Front(put, putD);

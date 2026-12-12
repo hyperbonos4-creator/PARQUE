@@ -4,7 +4,9 @@ import { X02_ROOMS } from "../src/apto202.ts";
 import { X03_ROOMS } from "../src/apto203.ts";
 import { APTS_P2 } from "../src/aptosP2.ts";
 import { wetRings } from "../src/wetTiles.ts";
-const WET = /baño|bano|ropas|cocina/i;
+// Luisa 11-dic-2026 («el piso debe ser el mismo… sin importar cocina»): cocina y ropas van en madera;
+// cerámica solo en baños (y balcones exteriores), igual que roomFloors() en interiores.ts
+const WET = /baño|bano/i;
 const all: Array<[string, any[]]> = [["201", X01_ROOMS], ["202", X02_ROOMS], ["203", X03_ROOMS], ...APTS_P2.map((a) => [a.id, a.rooms] as [string, any[]])];
 let bad = 0, total = 0;
 const verbose = process.argv.includes("-v");

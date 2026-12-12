@@ -67,12 +67,14 @@ export function buildShowroom202(put0: Put, o: { dx?: number; skipBalcony?: bool
   };
   /** Cortinas de lino + visillo sobre un vidrio interior (privacidad de alcoba), paralelas a y en x. */
   const curtainsX = (x: number, dir: 1 | -1, ya: number, yb: number) => {
+    if (x > -1e9) return; // sin cortinas sobre vidrios interiores (Luisa 11-dic-2026)
     const xa = x + dir * 0.005, xb = x + dir * 0.025;
     B("srBlack", Math.min(xa, xb), ya - 0.05, Math.max(xa, xb), yb + 0.05, WINDOW_HEAD + 0.06, WINDOW_HEAD + 0.08);
     for (const [a, b] of [[ya - 0.05, ya + 0.18], [yb - 0.18, yb + 0.05]]) B("srLinen", Math.min(x + dir * 0.03, x + dir * 0.075), a, Math.max(x + dir * 0.03, x + dir * 0.075), b, 0.02, WINDOW_HEAD + 0.06);
     B("srSheer", Math.min(x + dir * 0.015, x + dir * 0.025), ya + 0.18, Math.max(x + dir * 0.015, x + dir * 0.025), yb - 0.18, 0.02, WINDOW_HEAD + 0.06);
   };
   const curtainsY = (y: number, dir: 1 | -1, xa: number, xb: number) => {
+    if (y > -1e9) return;
     const ya = y + dir * 0.005, yb = y + dir * 0.025;
     B("srBlack", xa - 0.05, Math.min(ya, yb), xb + 0.05, Math.max(ya, yb), WINDOW_HEAD + 0.06, WINDOW_HEAD + 0.08);
     for (const [a, b] of [[xa - 0.05, xa + 0.18], [xb - 0.18, xb + 0.05]]) B("srLinen", a, Math.min(y + dir * 0.03, y + dir * 0.075), b, Math.max(y + dir * 0.03, y + dir * 0.075), 0.02, WINDOW_HEAD + 0.06);

@@ -185,7 +185,7 @@ function materials(tex: TexSet, P: PBRSet): Record<string, THREE.Material> {
     // Toilets: vitreous china, light ceramic floor/wainscot (finishes not specified: assumed).
     porcelain: std("#f4f2ee", 0.18, { metalness: 0.0 }),
     ceramic: std("#e4e0d8", 0.35),
-    mirror: std("#d9dde0", 0.04, { metalness: 1.0 }),
+    mirror: std("#cdd3d7", 0.08, { metalness: 0.3, emissive: "#5b5f63", emissiveIntensity: 0.45 }),
     chrome: std("#c9ccce", 0.15, { metalness: 1.0 }),
     water2: std("#b9ccd0", 0.05),
     stainless: std("#b7b9ba", 0.32, { metalness: 0.9 }),
@@ -421,8 +421,9 @@ function bathTileTex() {
   return canvasTex((g, W, H) => {
     g.fillStyle = "#efede8";
     g.fillRect(0, 0, W, H);
-    g.strokeStyle = "#7c766c";
-    g.lineWidth = 8;
+    // junta fina de tono claro (Luisa 11-dic-2026: sin rayas cafés gruesas)
+    g.strokeStyle = "#dcd6cc";
+    g.lineWidth = 2;
     const n = 2;
     for (let i = 0; i <= n; i++) {
       const t = (i / n) * W;

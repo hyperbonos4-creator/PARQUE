@@ -240,7 +240,7 @@ function furniture(put: Put, putD: Put, id: TowerId, z: number) {
         const side = backSide(walls, f);
         const { w, d, B } = frame(put, f, side, z);
         B("dark", 0.012, 0.02, w - 0.012, d - 0.05, 0, 0.07);
-        B("lacquer", 0.012, 0.03, w - 0.012, d - 0.03, 0.07, 2.26);
+        B("walnut", 0.012, 0.03, w - 0.012, d - 0.03, 0.07, 2.26);
         const n = Math.max(2, Math.round(w / 0.5));
         const dw = w / n;
         for (let i = 0; i < n; i++) {
@@ -403,7 +403,8 @@ function furniture(put: Put, putD: Put, id: TowerId, z: number) {
         B("ceramic", m - 0.16, D * 0.28, m + 0.16, Math.min(D * 0.72, D - 0.05), 0.855, 0.91);
         B("chrome", m - 0.012, D * 0.42, m + 0.012, D * 0.48, 0.855, 1.08);
         B("chrome", m - 0.01, D * 0.4, m + 0.1, D * 0.46, 1.04, 1.06);
-        B("mirror", W0 + 0.04, 0.004, W1 - 0.04, 0.016, 1.15, 1.9);
+        B("lacquer", W0 + 0.02, 0.016, W1 - 0.02, 0.02, 1.13, 1.92); // marco claro por delante de la pintura
+        B("mirror", W0 + 0.04, 0.02, W1 - 0.04, 0.03, 1.15, 1.9);
         break;
       }
       case "shower": {
@@ -411,10 +412,19 @@ function furniture(put: Put, putD: Put, id: TowerId, z: number) {
         const side = backSide(walls, f);
         const { w, d, B } = frame(put, f, side, z);
         B("ceramic", 0.015, 0.015, w - 0.015, d - 0.015, 0, 0.045);
-        B("chrome", w / 2 - 0.04, w / 2 + 0.04, d / 2 - 0.04, d / 2 + 0.04, 0.045, 0.05);
-        B("dark", w / 2 - 0.025, w / 2 + 0.025, d / 2 - 0.025, d / 2 + 0.025, 0.05, 0.054);
-        B("chrome", w / 2 - 0.012, w / 2 + 0.012, 0.01, 0.04, 1.05, 2.05);
-        B("chrome", w / 2 - 0.11, w / 2 + 0.11, 0.02, 0.22, 2.02, 2.08);
+        // B(u0, v0, u1, v1): antes estas piezas iban como (u0, u1, v0, v1) y armaban una «columna» gris
+        // de cromo de 1 m dentro de la ducha (Luisa 11-dic-2026, baños 206/207: «esa columna»)
+        B("chrome", w / 2 - 0.04, d / 2 - 0.04, w / 2 + 0.04, d / 2 + 0.04, 0.045, 0.05);
+        B("dark", w / 2 - 0.025, d / 2 - 0.025, w / 2 + 0.025, d / 2 + 0.025, 0.05, 0.054);
+        // columna de ducha delgada contra el muro, brazo y regadera de lluvia
+        B("chrome", w / 2 - 0.011, 0.005, w / 2 + 0.011, 0.027, 1.14, 2.06);
+        B("chrome", w / 2 - 0.011, 0.005, w / 2 + 0.011, Math.min(d / 2, 0.3), 2.04, 2.062);
+        B("chrome", w / 2 - 0.11, Math.min(d / 2, 0.3) - 0.11, w / 2 + 0.11, Math.min(d / 2, 0.3) + 0.11, 2.02, 2.04);
+        // mezclador de pared con manija, barra del teléfono y nicho (duchas completas)
+        B("chrome", w / 2 - 0.08, 0.0, w / 2 + 0.08, 0.012, 0.98, 1.14);
+        B("chrome", w / 2 - 0.012, 0.012, w / 2 + 0.012, 0.09, 1.05, 1.075);
+        B("chrome", Math.min(w - 0.06, w / 2 + 0.2) - 0.009, 0.0, Math.min(w - 0.06, w / 2 + 0.2) + 0.009, 0.02, 0.9, 1.5);
+        B("lacquer", 0.04, 0.0, Math.max(0.1, Math.min(w / 2 - 0.12, 0.34)), 0.006, 1.2, 1.45);
         const hasScreen = items.some(
           (q) => q.kind === "showerScreen" && q.x0 < f.x1 + 0.05 && q.x1 > f.x0 - 0.05 && q.y0 < f.y1 + 0.05 && q.y1 > f.y0 - 0.05,
         );
@@ -452,15 +462,12 @@ function furniture(put: Put, putD: Put, id: TowerId, z: number) {
         const thinX = f.x1 - f.x0 < f.y1 - f.y0;
         const side: Side = thinX ? "x0" : "y0";
         const { w, d, B } = frame(put, f, side, z);
-        if (thinX) {
-          B("showerGlass", w / 2 - 0.006, w / 2 + 0.006, 0.02, d - 0.02, 0.06, 1.95);
-          B("chrome", w / 2 - 0.012, w / 2 + 0.012, 0.015, d - 0.015, 0.05, 0.065);
-          B("chrome", w / 2 - 0.012, w / 2 + 0.012, 0.015, 0.03, 0.05, 1.95);
-        } else {
-          B("showerGlass", 0.02, w - 0.02, d / 2 - 0.006, d / 2 + 0.006, 0.06, 1.95);
-          B("chrome", 0.015, w - 0.015, d / 2 - 0.012, d / 2 + 0.012, 0.05, 0.065);
-          B("chrome", 0.015, 0.03, d / 2 - 0.012, d / 2 + 0.012, 0.05, 1.95);
-        }
+        // B(u0, v0, u1, v1) (antes en orden equivocado: el vidrio salía como una lámina suelta en diagonal)
+        void thinX;
+        B("showerGlass", 0.02, d / 2 - 0.006, w - 0.02, d / 2 + 0.006, 0.06, 1.95);
+        B("chrome", 0.015, d / 2 - 0.012, w - 0.015, d / 2 + 0.012, 0.05, 0.065);
+        B("chrome", 0.015, d / 2 - 0.012, 0.035, d / 2 + 0.012, 0.05, 1.95);
+        B("chrome", 0.015, d / 2 - 0.012, w - 0.015, d / 2 + 0.012, 1.93, 1.95);
         break;
       }
       case "bed": {
@@ -753,7 +760,9 @@ function roomFloors(put: Put, id: TowerId, z: number) {
   const ny = Math.ceil((y1 - y0) / S);
   const overlay = (name: string | null): "bathTile" | "tile" | null => {
     const n = (name ?? "").toLowerCase();
-    if (/baño|bano|ropas|cocina/.test(n)) return "bathTile";
+    // Luisa 11-dic-2026: el mismo piso de madera en todo el apartamento (cocina, ropas, hall…);
+    // porcelanato solo dentro de los baños cerrados
+    if (/baño|bano/.test(n)) return "bathTile";
     if (/balc[oó]n|terraza|patio/.test(n)) return "tile";
     return null;
   };
@@ -864,6 +873,9 @@ function lights(putD: Put, id: TowerId, z: number) {
 function isBathInterior(id: TowerId, x: number, y: number) {
   const apt = apartmentAt(id, x, y);
   if (!apt) return false;
+  // el enchape solo dentro del polígono del baño (antes un rótulo cercano enchapaba alcobas, comedor y entrada)
+  const rn = (roomAt(id, x, y) ?? "").toLowerCase();
+  if (rn && !/baño|bano/.test(rn)) return false;
   let bath = 9;
   let other = 9;
   for (const r of plan(id).rooms) {
@@ -960,7 +972,8 @@ function aptCeilings(put: Put, id: TowerId, z: number) {
 
 function curtains(put: Put, id: TowerId, z: number) {
   const p = plan(id);
-  for (const w of [...p.windows, ...p.glazing]) {
+  // solo ventanas de fachada: los vidrios interiores de alcoba (glazing) van limpios, sin cortinas
+  for (const w of p.windows) {
     const alongX = w.axis === "x";
     const midX = (w.x0 + w.x1) / 2;
     const midY = (w.y0 + w.y1) / 2;

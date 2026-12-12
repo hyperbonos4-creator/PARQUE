@@ -88,6 +88,8 @@ export const X05_BEDS: Array<{ room: string; at: [number, number]; rect: Rect }>
 export const SOFAS_206_207: Array<{ at: [number, number]; rect: Rect }> = [
   { at: [4.11, 30.405], rect: { x0: 3.62, y0: 30.093, x1: 5.18, y1: 30.718 } },
   { at: [4.743, 23.948], rect: { x0: 3.62, y0: 23.635, x1: 5.18, y1: 24.26 } },
+  // 205: sofá de 1,40 m (antes 1,80) para dejar 0,92 m libres entre la isla (y 41,84) y el sofá (Luisa 11-dic-2026)
+  { at: [4.835, 43.26], rect: { x0: 4.52, y0: 42.76, x1: 5.15, y1: 44.16 } },
 ];
 
 /** Cajas de los aptos 203–207 (P2) para que interiores.ts no repita camas, sofás, sillas ni mesas genéricas. */

@@ -10,7 +10,7 @@
  * sin ventanas, vanos ni clósets); si no cumple no se cuelga (ART_REPORT lo registra).
  */
 import * as THREE from "three";
-import { WINDOW_HEAD, furnitureOf, plan, pointInRingT } from "../../torre.ts";
+import { WINDOW_HEAD, furnitureOf, plan, pointInRingT, roomAt } from "../../torre.ts";
 import { DX_203, DX_204, SLIDERS_203_205, type Slider } from "../../balcony203_207.ts";
 import { type Put, box } from "../core/geometry.ts";
 import { showroomKit } from "./showroom201.ts";
@@ -123,16 +123,27 @@ export function buildShowroom203_207(put0: Put) {
   };
   /** Espejo retroiluminado + accesorios sobre el lavamanos (cara del muro «face»). */
   const mirror = (cx: number, cy: number, face: Face, w = 0.5) => {
-    PANEL("srLed", cx, cy, face, w + 0.04, 1.08, 1.82, 0.006);
-    PANEL("srBlackGlass", cx, cy, face, w, 1.1, 1.8, 0.02);
     const ax = face[0] === "x", n = face[1] === "+" ? 1 : -1;
+    // por delante de la pintura del muro (placa de 1 cm a 3 mm de la cara): antes el espejo quedaba tapado
+    const mx = ax ? cx + n * 0.016 : cx, my = ax ? cy : cy + n * 0.016;
+    PANEL("srLed", mx, my, face, w + 0.04, 1.08, 1.82, 0.006);
+    PANEL("srMirror", ax ? mx + n * 0.012 : mx, ax ? my : my + n * 0.012, face, w, 1.1, 1.8, 0.016);
     const px = ax ? cx + n * 0.06 : cx, py = ax ? cy : cy + n * 0.06;
     CY("srCeramic", px + (ax ? 0 : -w / 2 + 0.06), py + (ax ? -w / 2 + 0.06 : 0), 0.03, 0.03, 0.86, 1.02, 14);
     CY("srBrass", px + (ax ? 0 : w / 2 - 0.06), py + (ax ? w / 2 - 0.06 : 0), 0.028, 0.025, 0.86, 0.95, 14);
-    const ring = new THREE.TorusGeometry(0.09, 0.008, 8, 24);
-    if (ax) ring.rotateY(Math.PI / 2);
-    ring.translate(cx + (ax ? n * 0.02 : w / 2 + 0.2), Z + 1.2, cy + (ax ? w / 2 + 0.2 : n * 0.02));
-    put("srBrass", ring);
+    // toallero de aro: solo donde el punto queda dentro del mismo baño (antes atravesaba el tabique al pasillo del 210)
+    const inBath = (x: number, y: number) => /baño|bano/i.test(roomAt("P2", x, y) ?? "");
+    for (const sd of [1, -1]) {
+      const along = sd * (w / 2 + 0.17);
+      const rx = cx + (ax ? n * 0.02 : along), ry = cy + (ax ? along : n * 0.02);
+      const ok = [0, 0.12, -0.12].every((e) => inBath(rx + (ax ? n * 0.08 : e), ry + (ax ? e : n * 0.08)));
+      if (!ok) continue;
+      const ring = new THREE.TorusGeometry(0.09, 0.008, 8, 24);
+      if (ax) ring.rotateY(Math.PI / 2);
+      put("srBrass", ring.translate(rx, Z + 1.2, ry));
+      B("srBrass", rx - (ax ? 0 : 0.015), ry - (ax ? 0.015 : 0), rx + (ax ? 0 : 0.015), ry + (ax ? 0.015 : 0), 1.29, 1.33);
+      break;
+    }
   };
   /** Sanitario suspendido, vanidad flotante de nogal con lavamanos de piedra y ducha de vidrio (205: el DWG no los dibuja). */
   const wc = (x0: number, y0: number, x1: number, y1: number) => {
@@ -146,11 +157,38 @@ export function buildShowroom203_207(put0: Put) {
     B("srLed", x0, y0, x1, y1, 0.44, 0.45);
   };
   const shower = (x0: number, y0: number, x1: number, y1: number, screen: "x0" | "x1" | "y0" | "y1") => {
+    // plato de mármol con bordillo, rejilla lineal, mampara con perfil, mezclador + brazo + regadera de lluvia,
+    // teléfono y nicho LED en el muro opuesto a la mampara (Luisa 11-dic-2026: «baños incompletos»)
     B("srMarble", x0, y0, x1, y1, 0.0, 0.035);
     const s = screen === "x0" ? [x0, y0, x0 + 0.012, y1] : screen === "x1" ? [x1 - 0.012, y0, x1, y1] : screen === "y0" ? [x0, y0, x1, y0 + 0.012] : [x0, y1 - 0.012, x1, y1];
-    B("srGlass", s[0], s[1], s[2], s[3], 0.035, 2.0);
+    B("srMarble", s[0] - 0.02, s[1] - 0.02, s[2] + 0.02, s[3] + 0.02, 0.0, 0.06);
+    B("srGlass", s[0], s[1], s[2], s[3], 0.06, 2.0);
     B("srBrass", s[0], s[1], s[2], s[3], 2.0, 2.02);
-    CY("srBrass", (x0 + x1) / 2, (y0 + y1) / 2, 0.11, 0.11, 2.1, 2.11, 24);
+    B("srBrass", s[0], s[1], s[2], s[3], 0.06, 0.075);
+    const ax = screen[0] === "x"; // mampara paralela a y → muro de grifería en x opuesto
+    const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+    const wv = ax ? (screen === "x0" ? x1 : x0) : (screen === "y0" ? y1 : y0);
+    const n = ax ? (screen === "x0" ? -1 : 1) : (screen === "y0" ? -1 : 1); // hacia el interior desde el muro
+    const at = (d: number, u: number, h0: number, h1: number, du = 0.02, dd = 0.02, m = "srBrass") => {
+      const p0 = wv + n * d, p1 = wv + n * (d + dd);
+      if (ax) B(m, Math.min(p0, p1), cy + u - du / 2, Math.max(p0, p1), cy + u + du / 2, h0, h1);
+      else B(m, cx + u - du / 2, Math.min(p0, p1), cx + u + du / 2, Math.max(p0, p1), h0, h1);
+    };
+    at(0, 0, 0.98, 1.16, 0.16, 0.012); // placa del mezclador
+    at(0.012, 0, 1.06, 1.08, 0.025, 0.07); // manija
+    at(0.075, 0.03, 1.06, 1.08, 0.07, 0.015);
+    at(0.005, 0, 1.16, 2.06, 0.022, 0.022); // columna a la regadera
+    const reach = Math.max(0.18, (ax ? Math.abs(x1 - x0) : Math.abs(y1 - y0)) / 2 - 0.02);
+    at(0.005, 0, 2.04, 2.065, 0.022, reach); // brazo
+    const hx = ax ? wv + n * reach : cx, hy = ax ? cy : wv + n * reach;
+    CY("srBrass", hx, hy, 0.12, 0.12, 2.025, 2.045, 28); // regadera de lluvia
+    CY("srSteel", hx, hy, 0.11, 0.11, 2.02, 2.026, 28);
+    at(0.005, 0.22 * (ax ? 1 : 1), 0.9, 1.5, 0.018, 0.02); // barra del teléfono
+    at(0.02, 0.22, 1.32, 1.5, 0.04, 0.04);
+    at(0, -0.25, 1.2, 1.5, 0.3, 0.006, "srLed"); // nicho
+    at(0.006, -0.25, 1.2, 1.205, 0.3, 0.09, "srWalnut");
+    // rejilla lineal junto al muro
+    at(0.08, 0, 0.035, 0.04, Math.min(0.6, (ax ? y1 - y0 : x1 - x0) - 0.1), 0.05, "srSteel");
   };
   /** Sofá de bouclé con cojines (respaldo en el borde «back»). */
   const sofa = (x0: number, y0: number, x1: number, y1: number, back: "x0" | "x1" | "y0" | "y1", pillow = "srSage") => {
@@ -286,8 +324,8 @@ export function buildShowroom203_207(put0: Put) {
   // ======================= APTO 205 (58,72 m²)
   apt = "205";
   {
-    sofa(4.52, 42.36, 5.15, 44.16, "x1", "srTerracotta");
-    ART("srArt2", 5.178, 43.26, "x-", 0.9, 1.05, 1.75);
+    sofa(4.52, 42.76, 5.15, 44.16, "x1", "srTerracotta");
+    ART("srArt2", 5.178, 43.46, "x-", 0.8, 1.05, 1.7);
     rug(2.95, 42.6, 4.42, 43.95, "srBoucle");
     coffee(3.05, 42.95, 3.75, 43.55);
     tvWall(2.318, 43.25, "x+", 1.5);
