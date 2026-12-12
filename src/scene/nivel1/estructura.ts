@@ -460,13 +460,8 @@ function buildDressing(put: Put) {
   ground(sideStair.xFoot + 0.22, sideStair.y0, W + 0.02, D + 0.02); // open over the rear stair cut
   ground(ENTRY.x0, RAMP.y1, ENTRY.x1, D + 0.02);
 
-  // Park street as in the renders (dark asphalt, brick gutter line, white edge line, no furniture,
-  // trees or cars) is built with the andén in buildSidewalk, sloped like the park.
-  // (the street, its gutter line and the edge line follow the park slope: see buildSidewalk)
-  put("paver", box(W + 0.3, -0.02, -1.8, W + 2.8, 0.03, D + 1));
-  put("asphalt", box(W + 2.8, -0.05, -6, W + 10, 0.0, D + 3));
-  put("paver", box(-2.6, -0.9, 8, -0.15, -0.84, D - 1));
-  put("asphalt", box(-11, -0.92, 8, -2.6, -0.86, D));
+  // Park street (andén, gutter, asphalt) is buildSidewalk. Side walks and the rear street
+  // are the rectangular base in entorno/terreno.ts — no asphalt on the long sides.
 }
 
 export { buildStructure, grate, floorBand, wasteChutes, platesForRooms, buildDressing };
