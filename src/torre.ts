@@ -19,7 +19,7 @@ import { X01_BATH_WINDOW_WALL, X01_ROOMS } from "./apto201.ts";
 import { X02_BATH_WALL, X02_PARTY_WALL, X02_ROOMS } from "./apto202.ts";
 import { X03_BATH_WALL, X03_BEDS, X03_PARTY_WALL, X03_ROOMS } from "./apto203.ts";
 import { X04_BATH_WALL, X04_BEDS, X04_PARTY_WALL, p2RoomsFor } from "./aptosP2.ts";
-import { balconyDoorsOf, frontBalconyBlockers, isShowroomFloor } from "./showroomFloors.ts";
+import { P5_FRONT_BLOCKERS, P5_SOCIAL_BATH_BLOCKERS, balconyDoorsOf, frontBalconyBlockers, isParkShowroom, isShowroomFloor } from "./showroomFloors.ts";
 import { BALCONY_201_FIXED, SHOWROOM_201_BLOCKERS, X01_BEDS } from "./balcony201.ts";
 import { BALCONY_202_FIXED, SHOWROOM_202_BLOCKERS, X02_BEDS } from "./balcony202.ts";
 import { SHOWROOM_203_207_BLOCKERS, SLIDERS_203_205, X03_X04_BEDS, X05_BEDS, SOFAS_206_207, sliderFixed } from "./balcony203_207.ts";
@@ -215,8 +215,32 @@ function unitWalls(p: TowerPlan, pw: typeof X02_PARTY_WALL, bw: typeof X02_BATH_
   });
   return { ...p, walls };
 }
+/**
+ * Habitación principal de x10 (210–710): A-MUROS deja 29 cm entre dos tramos del muro norte
+ * (x 25,26–25,55, y 21,31) y un retorno de 10 cm (capa MUROS) ocupa parte de ese hueco.
+ * La extracción lo guarda como ventana supuesta: el marco oscuro se entierra en el retorno
+ * y, junto al clóset, se ve una franja de ~19 cm. No hay bloque de ventana ni de puerta.
+ * Se cierra el hueco con muro lleno y se quita la ventana supuesta.
+ */
+function closeClosetSlot(p: TowerPlan): TowerPlan {
+  const isSlot = (o: TowerOpening) => {
+    if (o.kind !== "window?") return false;
+    const xs = o.ring.map((q) => q[0]);
+    const ys = o.ring.map((q) => q[1]);
+    const x0 = Math.min(...xs);
+    const y0 = Math.min(...ys);
+    const x1 = Math.max(...xs);
+    const y1 = Math.max(...ys);
+    return Math.abs(x0 - 25.26) < 0.08 && Math.abs(y0 - 21.31) < 0.08 && x1 - x0 < 0.45 && y1 - y0 < 0.25;
+  };
+  if (!p.openings.some(isSlot)) return p;
+  const ref = p.walls.find((w) => !w.railing);
+  if (!ref) return { ...p, openings: p.openings.filter((o) => !isSlot(o)) };
+  const wall: TowerWall = { ...ref, holes: undefined, ring: [[25.3, 21.309], [25.56, 21.309], [25.56, 21.464], [25.3, 21.464]] };
+  return { ...p, openings: p.openings.filter((o) => !isSlot(o)), walls: [...p.walls, wall] };
+}
 const OPEN_PLANS: Record<TowerId, TowerPlan> = Object.fromEntries(
-  TOWER_IDS.map((id) => [id, withDoorOpenings(x02Walls(x01BathWindow(closeEmergencyCorner(closeEmergencyDoorWall(openCommonArrival(LV[DWG_OF[id]]))))))]),
+  TOWER_IDS.map((id) => [id, withDoorOpenings(closeClosetSlot(x02Walls(x01BathWindow(closeEmergencyCorner(closeEmergencyDoorWall(openCommonArrival(LV[DWG_OF[id]])))))))]),
 ) as Record<TowerId, TowerPlan>;
 export const plan = (id: TowerId): TowerPlan => OPEN_PLANS[id];
 export const ROOF_PLAN: TowerPlan = LV.CUB;
@@ -830,7 +854,12 @@ export function towerCollision(id: TowerId): CollisionGeom {
   for (const f of furnitureOf(id)) if (BLOCKING.has(f.kind)) obstacles.push(rectRing(f));
   for (const q of terraceParapet(id)) obstacles.push(q);
   // Apto 201 (showroom): hoja fija de la corrediza del balcón y muebles sueltos
-  if (isShowroomFloor(id)) for (const r of [BALCONY_201_FIXED, ...SHOWROOM_201_BLOCKERS, BALCONY_202_FIXED, ...SHOWROOM_202_BLOCKERS, ...SLIDERS_203_205.map(sliderFixed), ...SHOWROOM_203_207_BLOCKERS, ...SLIDERS_208_210.map(sliderFixed208), ...(id === "P2" ? SHOWROOM_208_210_BLOCKERS : [...SHOWROOM_208_210_BLOCKERS.filter((q) => q.y0 > 0), ...frontBalconyBlockers(id)])]) obstacles.push(rectRing(r));
+  if (isShowroomFloor(id)) {
+    const park = isParkShowroom(id)
+      ? [...SLIDERS_208_210.map(sliderFixed208), ...(id === "P2" ? SHOWROOM_208_210_BLOCKERS : [...SHOWROOM_208_210_BLOCKERS.filter((q) => q.y0 > 0), ...frontBalconyBlockers(id)])]
+      : [...P5_SOCIAL_BATH_BLOCKERS, ...P5_FRONT_BLOCKERS];
+    for (const r of [BALCONY_201_FIXED, ...SHOWROOM_201_BLOCKERS, BALCONY_202_FIXED, ...SHOWROOM_202_BLOCKERS, ...SLIDERS_203_205.map(sliderFixed), ...SHOWROOM_203_207_BLOCKERS, ...park]) obstacles.push(rectRing(r));
+  }
   if (id === "P5") for (const d of TERRACE_DIVIDERS) obstacles.push(rectRing(d));
   for (const v of VENTILADEROS) walls.push(rectRing(ventWallRect(v)));
   // frente técnico (a ambos lados de la puerta) y equipos de los cuartos técnicos del corredor oriental (servicio.ts)

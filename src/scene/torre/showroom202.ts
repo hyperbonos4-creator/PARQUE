@@ -215,13 +215,27 @@ export function buildShowroom202(put0: Put, id: TowerId = "P2", o: { dx?: number
   // ======================= BAÑO SOCIAL (19.504–21.559 × 35.499–36.799)
   {
     const yN = 35.499, yS = 36.799;
-    B("srMarble", 19.504, yN, 20.15, yN + 0.012, 0.0, 2.3);
-    B("srTravertine", 20.84, yN, 21.559, yN + 0.012, 0.0, 2.3);
+    // Piso 5 (N5): la puerta del muro oeste tiene la bisagra al sur y el vano corre ~1,3 m al sur.
+    // Vanidad y sanitario pasan al muro norte para no cruzar el giro; la ducha queda al oriente.
+    const southHinge = id === "P5";
+    if (southHinge) {
+      B("srMarble", 19.504, yS - 0.012, 20.15, yS, 0.0, 2.3);
+      B("srTravertine", 20.84, yS - 0.012, 21.559, yS, 0.0, 2.3);
+    } else {
+      B("srMarble", 19.504, yN, 20.15, yN + 0.012, 0.0, 2.3);
+      B("srTravertine", 20.84, yN, 21.559, yN + 0.012, 0.0, 2.3);
+    }
     B("srTravertine", 21.547, yN, 21.559, yN + 0.72, 0.0, 2.3);
     // fix3: vanidad con lavamanos hueco + grifería de latón, espejo brillante con halo LED, sanitario esculpido de piso
-    BK.vanity({ x0: 19.52, y0: yN + 0.012, x1: 20.06, y1: yN + 0.46 }, "y0", { top: 0.83, mat: "srTravertine" });
-    BK.mirror(19.79, yN + 0.012, "y+", 0.46, 1.1, 1.88);
-    BK.toilet({ x0: 20.27, y0: yN + 0.012, x1: 20.65, y1: yN + 0.7 }, "y0");
+    if (southHinge) {
+      BK.vanity({ x0: 19.52, y0: yS - 0.46, x1: 20.06, y1: yS - 0.012 }, "y1", { top: 0.83, mat: "srTravertine" });
+      BK.mirror(19.79, yS - 0.012, "y-", 0.46, 1.1, 1.88);
+      BK.toilet({ x0: 20.27, y0: yS - 0.7, x1: 20.65, y1: yS - 0.012 }, "y1");
+    } else {
+      BK.vanity({ x0: 19.52, y0: yN + 0.012, x1: 20.06, y1: yN + 0.46 }, "y0", { top: 0.83, mat: "srTravertine" });
+      BK.mirror(19.79, yN + 0.012, "y+", 0.46, 1.1, 1.88);
+      BK.toilet({ x0: 20.27, y0: yN + 0.012, x1: 20.65, y1: yN + 0.7 }, "y0");
+    }
     // ducha: mampara templada con perfil negro, regadera tipo lluvia, teléfono, nicho LED, rejilla
     B("srGlass", 20.815, yN + 0.012, 20.827, yN + 0.72, 0.02, 2.0);
     B("srBlack", 20.81, yN + 0.012, 20.832, yN + 0.03, 0.02, 2.0);
@@ -236,10 +250,16 @@ export function buildShowroom202(put0: Put, id: TowerId = "P2", o: { dx?: number
     for (const [y, c] of [[yN + 0.38, "srCream"], [yN + 0.47, "srBlack"], [yN + 0.55, "srSage"]] as Array<[number, string]>) CY(c, 21.515, y, 0.022, 0.022, 1.2, 1.37, 12);
     B("srBlack", 20.88, yN + 0.62, 21.5, yN + 0.66, 0.028, 0.032);
     B("srSteel", 20.89, yN + 0.625, 21.49, yN + 0.655, 0.032, 0.034);
-    // toallero con toallas dobladas (muro sur) y tapete
-    B("srBlack", 20.9, yS - 0.07, 21.45, yS - 0.05, 1.2, 1.22);
-    RB("srCream", 20.94, yS - 0.09, 21.17, yS - 0.03, 0.8, 1.24, 0.02);
-    RB("srSage", 21.2, yS - 0.09, 21.42, yS - 0.03, 0.85, 1.24, 0.02);
+    // toallero con toallas dobladas. En P5 el muro norte lo ocupan la vanidad y el sanitario: el toallero va al muro sur, al oriente del giro de la puerta.
+    if (southHinge) {
+      B("srBlack", 20.95, yN + 0.05, 21.5, yN + 0.07, 1.2, 1.22);
+      RB("srCream", 20.98, yN + 0.03, 21.2, yN + 0.09, 0.8, 1.24, 0.02);
+      RB("srSage", 21.22, yN + 0.03, 21.46, yN + 0.09, 0.85, 1.24, 0.02);
+    } else {
+      B("srBlack", 20.9, yS - 0.07, 21.45, yS - 0.05, 1.2, 1.22);
+      RB("srCream", 20.94, yS - 0.09, 21.17, yS - 0.03, 0.8, 1.24, 0.02);
+      RB("srSage", 21.2, yS - 0.09, 21.42, yS - 0.03, 0.85, 1.24, 0.02);
+    }
     RB("srLinen", 20.88, yN + 0.76, 21.42, yN + 1.12, 0.028, 0.043, 0.005);
     DOWN(20.3, 36.25, 0.7);
     DOWN(21.19, 35.85, 0.6);

@@ -370,7 +370,7 @@ export function buildShowroom208_210(put0: Put, id: TowerId = "P2") {
       CY("srTravertine", ax, ay, 0.1, 0.12, 0.05, 0.48, 24);
       PLANT("lirio", ax, ay, 0.05, 0.03, 0.18, { x0: ax - 0.12, y0: ay - 0.12, x1: ax + 0.12, y1: ay + 0.12 }, 0.48);
     }
-    PLANT("strelitzia", FB.bird[0], FB.bird[1], 0.16, 0.5, 1.45, { x0: FB.bird[0] - 0.21, y0: FB.bird[1] - 0.3, x1: FB.bird[0] + 0.21, y1: FB.bird[1] + 0.3 });
+    PLANT("strelitzia", FB.bird[0], FB.bird[1], 0.12, 0.35, 1.15, { x0: FB.bird[0] - 0.14, y0: FB.bird[1] - 0.1, x1: FB.bird[0] + 0.14, y1: FB.bird[1] + 0.1 });
     for (const x of FB.sconces) sconce(x);
     // habitación principal (cabecero contra la medianera oriente)
     bed(13.75 + dxb, 5.25, 15.7 + dxb, 6.9, "x1", true, "srArt0", "srTerracotta");
@@ -435,7 +435,7 @@ export function buildShowroom208_210(put0: Put, id: TowerId = "P2") {
     const FB = frontBalconies(id).find((q) => q.apt === "210")!;
     deck(FB.deck[0], FB.deck[1]);
     for (const c of FB.chairs ?? []) loungeChair(c.x0, c.y0, c.x1, c.y1);
-    PLANT("strelitzia", FB.bird[0], FB.bird[1], 0.15, 0.5, 1.4, { x0: FB.bird[0] - 0.2, y0: FB.bird[1] - 0.25, x1: FB.bird[0] + 0.2, y1: FB.bird[1] + 0.25 });
+    PLANT("strelitzia", FB.bird[0], FB.bird[1], 0.12, 0.35, 1.15, { x0: FB.bird[0] - 0.14, y0: FB.bird[1] - 0.1, x1: FB.bird[0] + 0.14, y1: FB.bird[1] + 0.1 });
     for (const x of FB.sconces) sconce(x);
     // habitación principal (cabecero contra el muro sur)
     const P_ = B210.ppl, H1 = B210.hab1, H2 = B210.hab2;

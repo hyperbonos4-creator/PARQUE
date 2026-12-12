@@ -17,7 +17,7 @@ import { p2RoomsFor } from "../../aptosP2.ts";
 import { wetRings } from "../../wetTiles.ts";
 import { BOX_203_204, BOX_205_207, isSliderWindow } from "../../balcony203_207.ts";
 import { BOX_208_210, isSliderWindow208 } from "../../balcony208_210.ts";
-import { isShowroomFloor } from "../../showroomFloors.ts";
+import { isParkShowroom, isShowroomFloor } from "../../showroomFloors.ts";
 
 /** Apto 201 (P2, columna x01): el showroom (showroom201.ts) amuebla y viste todo el apartamento. */
 /** Apto 202 (P2, columna x02): ídem con showroom202.ts. */
@@ -29,8 +29,11 @@ const LUX_KINDS = new Set(["bed", "sofa", "chair", "table"]);
 const KIT_KINDS = new Set(["wc", "basin", "washer"]);
 const skip201 = (id: TowerId, f: { kind?: string; x0: number; y0: number; x1: number; y1: number }) => {
   const x = (f.x0 + f.x1) / 2, y = (f.y0 + f.y1) / 2;
-  if (isShowroomFloor(id) && !!f.kind && KIT_KINDS.has(f.kind) && [...BOX_205_207, ...BOX_208_210].some((b) => inBox(b, x, y))) return true;
-  return in201(id, x, y) || (isShowroomFloor(id) && !!f.kind && LUX_KINDS.has(f.kind) && BOX_205_207.some((b) => inBox(b, x, y))) || (isShowroomFloor(id) && !!f.kind && (LUX_KINDS.has(f.kind) || f.kind === "armchair") && BOX_208_210.some((b) => inBox(b, x, y)));
+  if (isShowroomFloor(id) && !!f.kind && KIT_KINDS.has(f.kind) && BOX_205_207.some((b) => inBox(b, x, y))) return true;
+  if (isParkShowroom(id) && !!f.kind && KIT_KINDS.has(f.kind) && BOX_208_210.some((b) => inBox(b, x, y))) return true;
+  // Piso 5, 508–510: los sanitarios y la lavadora los viste bathKit en la planta N5 (el genérico se salta).
+  if (id === "P5" && !!f.kind && KIT_KINDS.has(f.kind) && x > 9.4 && x < 28 && y < 21.6) return true;
+  return in201(id, x, y) || (isShowroomFloor(id) && !!f.kind && LUX_KINDS.has(f.kind) && BOX_205_207.some((b) => inBox(b, x, y))) || (isParkShowroom(id) && !!f.kind && (LUX_KINDS.has(f.kind) || f.kind === "armchair") && BOX_208_210.some((b) => inBox(b, x, y)));
 };
 import { aptLeaf } from "../core/doorLeaves.ts";
 import { type Put, box, prism } from "../core/geometry.ts";
