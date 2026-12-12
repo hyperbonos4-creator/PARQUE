@@ -13,7 +13,16 @@ import { BALCONY_202, BALCONY_202_LEAF, X02_BEDS } from "../../balcony202.ts";
 import { type Put, box } from "../core/geometry.ts";
 import { showroomKit } from "./showroom201.ts";
 
-export function buildShowroom202(put0: Put) {
+/** Opciones (aptos 203/204): dx traslada todo en x, skipBalcony omite balcón/corrediza/cortinas/ficus del vano, remap cambia materiales (paleta y arte). Sin opciones: el 202 tal cual. */
+export function buildShowroom202(put0: Put, o: { dx?: number; skipBalcony?: boolean; remap?: Record<string, string> } = {}) {
+  if (o.dx || o.remap) {
+    const orig = put0, dx = o.dx ?? 0, rm = o.remap ?? {};
+    put0 = (n, g) => {
+      const i = Math.max(n.lastIndexOf("@"), n.lastIndexOf(":"));
+      const m = n.slice(i + 1);
+      orig(n.slice(0, i + 1) + (rm[m] ?? m), dx ? g.translate(dx, 0, 0) : g);
+    };
+  }
   const { Z, CEIL, put, B, RB, CY, SP, PANEL, ART, DOWN, PLANT, BOOKS, nightstand, closet } = showroomKit(put0);
   const bedRect = (room: "hab1" | "hab2" | "hab3") => X02_BEDS.find((b) => b.room === room)!.rect;
 
@@ -432,16 +441,18 @@ export function buildShowroom202(put0: Put) {
     B("srBlack", 21.41, 42.55, 21.49, 43.35, 0.62, 0.69);
     CY("srCeramic", 21.33, 43.55, 0.05, 0.07, 0.6, 0.85, 20);
     BOOKS(42.28, 21.33, 0.6, 5, false, 0.2);
-    // ficus lyrata en matera estriada de travertino (esquina muro de TV – corrediza)
-    PLANT("ficus", 21.27, 44.0, 0.13, 0.4, 1.5, { x0: 20.7, y0: 43.72, x1: 21.45, y1: 44.12 });
     // arte sobre el sofá
     ART("srArt0", 17.571, 43.2, "x+", 0.9, 1.15, 1.85);
+    if (!o.skipBalcony) {
+    // ficus lyrata en matera estriada de travertino (esquina muro de TV – corrediza)
+    PLANT("ficus", 21.27, 44.0, 0.13, 0.4, 1.5, { x0: 20.7, y0: 43.72, x1: 21.45, y1: 44.12 });
     // cortinas de lino + visillo enmarcando la corrediza
     for (const [a, b] of [[17.6, 17.95], [20.55, 20.95]]) {
       B("srLinen", a, 44.12, b, 44.18, 0.02, WINDOW_HEAD + 0.05);
       B("srSheer", a - 0.03, 44.19, b + 0.03, 44.21, 0.02, WINDOW_HEAD + 0.05);
     }
     B("srBlack", 17.6, 44.15, 20.98, 44.17, WINDOW_HEAD + 0.06, WINDOW_HEAD + 0.08);
+    }
     DOWN(18.95, 42.3, 1.0);
     DOWN(19.9, 43.5, 1.0);
     DOWN(20.8, 42.4, 0.9);
@@ -477,6 +488,7 @@ export function buildShowroom202(put0: Put) {
     DOWN(16.9, 42.6, 0.8);
   }
 
+  if (!o.skipBalcony) {
   // ======================= BALCÓN (17.491–20.884 × 44.389–45.139)
   {
     for (let x = 17.495; x < 20.88; x += 0.14) B("srDeck", x, 44.395, Math.min(20.88, x + 0.13), 45.135, 0.03, 0.055);
@@ -530,5 +542,6 @@ export function buildShowroom202(put0: Put) {
     // hoja corrediza (riel interior, oriente): malla propia animada en −x (scene/index.ts)
     const leaf: Put = (m, g) => put0(`P2i@${BALCONY_202_LEAF}:${m}`, g);
     panel(leaf, S.split - 0.03, S.x1, S.yIn, -1);
+  }
   }
 }

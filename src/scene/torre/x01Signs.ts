@@ -165,8 +165,10 @@ export function x03RoomSigns(): Array<[TowerId, THREE.Object3D]> {
   return unitSigns("203", X03_ROOMS, FLOOR_SPOT_203);
 }
 
-/** Rótulos temporales de verificación de los aptos 204–210 (solo Piso 2; rótulo en el punto interior del espacio). */
+/** Aptos ya en showroom (sin rótulos temporales). Etapa 1: 203–207; quedan 208, 209 y 210. */
+export const P2_SHOWROOM_DONE = new Set(["204", "205", "206", "207"]);
+/** Rótulos temporales de verificación de los aptos 204–210 aún sin showroom (solo Piso 2). */
 export function p2RoomSigns(): Array<[TowerId, THREE.Object3D]> {
-  return APTS_P2.flatMap((a) => unitSigns(a.id, a.rooms, a.id === "204" ? FLOOR_SPOT_204 : {}));
+  return APTS_P2.filter((a) => !P2_SHOWROOM_DONE.has(a.id)).flatMap((a) => unitSigns(a.id, a.rooms, a.id === "204" ? FLOOR_SPOT_204 : {}));
 }
 const FLOOR_SPOT_204: Record<string, [number, number, number]> = Object.fromEntries(Object.entries(FLOOR_SPOT_203).map(([k, v]) => [k, [Math.round((v[0] - 5.456) * 1000) / 1000, v[1], v[2]]]));

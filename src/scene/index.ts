@@ -11,6 +11,7 @@ import { Reflector } from "three/examples/jsm/objects/Reflector.js";
 import { LEAF_TO_DOOR } from "../doors.ts";
 import { BALCONY_201, BALCONY_201_ID, BALCONY_201_LEAF } from "../balcony201.ts";
 import { BALCONY_202, BALCONY_202_ID, BALCONY_202_LEAF } from "../balcony202.ts";
+import { SLIDERS_203_205 } from "../balcony203_207.ts";
 import { SHOWROOM_SHADOWLESS, SHOWROOM_TILE, showroomMaterials } from "./torre/showroom201.ts";
 import { APT_LEAF_TO_DOOR, aptDoorHinges } from "../apartmentDoors.ts";
 import { TOWER_LEAF_TO_DOOR, towerFireHinges } from "../towerDoors.ts";
@@ -108,7 +109,8 @@ export function createScene(): ParqueScene {
   // rótulos temporales del 202 retirados: el 202 es ahora showroom (showroom202.ts)
   void x02RoomSigns;
   // rótulos temporales de verificación del 203 (Luisa 11-dic-2026: medir el 203 contra el DWG)
-  for (const [id, obj] of x03RoomSigns()) levels[id].add(obj);
+  // rótulos temporales del 203 retirados: el 203 es ahora showroom (showroom203_207.ts)
+  void x03RoomSigns;
   // rótulos temporales de verificación de los aptos 204–210 (Luisa 11-dic-2026: todo el Piso 2 contra el DWG)
   for (const [id, obj] of p2RoomSigns()) levels[id].add(obj);
 
@@ -143,6 +145,13 @@ export function createScene(): ParqueScene {
       // corrediza del balcón del 201: la hoja corre +x detrás de la fija (mismo DoorState que las batientes)
       mesh.userData.doorId = BALCONY_201_ID;
       mesh.userData.slide = BALCONY_201.slide;
+      sliders.push(mesh);
+    }
+    const s203 = SLIDERS_203_205.find((q) => q.leaf === part);
+    if (s203) {
+      // corredizas de los balcones 203–205: la hoja corre −x detrás de la fija
+      mesh.userData.doorId = s203.id;
+      mesh.userData.slide = s203.slide;
       sliders.push(mesh);
     }
     if (part === BALCONY_202_LEAF) {
