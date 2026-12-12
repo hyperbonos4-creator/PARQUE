@@ -3,9 +3,9 @@
  * tiers while the frame rate stays low and climbs back when it recovers.
  *
  *   tier          pixel ratio   sun shadows        porcelain reflection
- *   0 alta        ≤ 2.00        2048², PCF soft    0.70 × width (≤ 1600²)
- *   1 media-alta  ≤ 1.75        2048², PCF soft    0.70 × width          ← auto on desktop
- *   2 media       ≤ 1.25        1024², PCF soft    0.45 × width          ← auto on phones/tablets
+ *   0 alta        ≤ 2.00        2048², PCF soft    0.45 × width (≤ 768²)
+ *   1 media-alta  ≤ 1.75        2048², PCF soft    0.45 × width (≤ 768²) ← auto on desktop
+ *   2 media       ≤ 1.25        1024², PCF soft    0.35 × width (≤ 768²) ← auto on phones/tablets
  *   3 baja          1.00        1024², PCF soft    off   (same filter: no shader recompile)
  *   4 mínima        1.00        off                off                   ← "rápida"
  *
@@ -13,6 +13,10 @@
  * shadow changes (a door leaf, a rolling gate, the visible levels, the shadow settings):
  * `invalidateShadows()` / `trackShadowState()`. Before, the 2048² map (≈100 draw calls,
  * ≈90k triangles) was redrawn on every frame.
+ *
+ * The reflection is a second full-scene render: up to 1600² at 0.70 it doubled the cost of
+ * "alta" (Luisa 11-dic-2026, 3 fps). It is now 0.45 × width capped at 768², and main.ts skips
+ * the pass entirely when the camera is above Nivel 1 (REFLECT_MAX_Y) or off N1.
  */
 import * as THREE from "three";
 import type { Reflector } from "three/examples/jsm/objects/Reflector.js";
@@ -31,13 +35,15 @@ export interface Tier {
 }
 
 export const TIERS: Tier[] = [
-  { label: "alta", dpr: 2, shadows: true, shadowSize: 2048, shadowType: THREE.PCFSoftShadowMap, reflector: 0.7 },
-  { label: "media-alta", dpr: 1.75, shadows: true, shadowSize: 2048, shadowType: THREE.PCFSoftShadowMap, reflector: 0.7 },
-  { label: "media", dpr: 1.25, shadows: true, shadowSize: 1024, shadowType: THREE.PCFSoftShadowMap, reflector: 0.45 },
+  { label: "alta", dpr: 2, shadows: true, shadowSize: 2048, shadowType: THREE.PCFSoftShadowMap, reflector: 0.45 },
+  { label: "media-alta", dpr: 1.75, shadows: true, shadowSize: 2048, shadowType: THREE.PCFSoftShadowMap, reflector: 0.45 },
+  { label: "media", dpr: 1.25, shadows: true, shadowSize: 1024, shadowType: THREE.PCFSoftShadowMap, reflector: 0.35 },
   { label: "baja", dpr: 1, shadows: true, shadowSize: 1024, shadowType: THREE.PCFSoftShadowMap, reflector: 0 },
   { label: "mínima", dpr: 1, shadows: false, shadowSize: 1024, shadowType: THREE.PCFShadowMap, reflector: 0 },
 ];
 const HIGH = 0;
+/** Largest floor-reflection target (px, square). */
+export const REFLECTOR_MAX = 768;
 const FAST = TIERS.length - 1;
 
 /** Phones and tablets: coarse pointer and a small screen. */
@@ -147,9 +153,8 @@ export class Quality {
 
   /** Floor-reflection target: a share of the drawing buffer width, square, clamped. */
   syncReflector() {
-    const share = this.current.reflector || 0.45;
-    const min = share >= 0.7 ? 640 : 384;
-    const n = Math.min(1600, Math.max(min, Math.round(window.innerWidth * this.pixelRatio * share)));
+    const share = this.current.reflector || 0.35;
+    const n = Math.min(REFLECTOR_MAX, Math.max(384, Math.round(window.innerWidth * this.pixelRatio * share)));
     const rt = this.ctx.reflector.getRenderTarget();
     if (rt.width !== n || rt.height !== n) rt.setSize(n, n);
   }

@@ -235,7 +235,10 @@ function screenTex(kind: "tv" | "monitor") {
 }
 
 export const SHOWROOM_TILE: Record<string, number | [number, number]> = { srMarble: 1.4, srTravertine: 1.2, srBoucle: 0.45, srDeck: 1.2, srOak: 1.0, srWalnut: 0.9, srLinen: 0.6 };
-export const SHOWROOM_SHADOWLESS = ["srLed", "srGlobe", "srTV", "srMonitor", "srArt0", "srArt1", "srArt2", "srHalo", "srSheer", "srGlass"];
+export const SHOWROOM_SHADOWLESS = ["srLed", "srGlobe", "srTV", "srMonitor", "srArt0", "srArt1", "srArt2", "srHalo", "srSheer", "srGlass",
+  // plantas botánicas (hojas de lámina doble cara, tallos, piedritas): cientos de miles de triángulos que
+  // re-dibujaban el mapa de sombras del sol cada vez que una puerta giraba (Luisa 11-dic-2026, 3 fps)
+  "srLeaf", "srLeaf2", "srLeaf3", "srStem", "srPebble"];
 
 export function showroomMaterials(): Record<string, THREE.Material> {
   const std = (color: string, roughness: number, extra: Partial<THREE.MeshStandardMaterialParameters> = {}) =>

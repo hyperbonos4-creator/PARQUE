@@ -251,6 +251,11 @@ export function createScene(): ParqueScene {
   // the reflection pass skips what lies wholly below the porcelain plane (clipped there anyway)
   cullBelowMirror(reflector, world);
 
+  type Spot = { x: number; y: number; z: number; i: number };
+  let want: Spot[] = [];
+  let wantKey: { floor: string | null; x: number; y: number } = { floor: "\u0000", x: NaN, y: NaN };
+  /** The `want` list the pool fully converged to (roomLights returns early while it holds). */
+  let settled: Spot[] | null = null;
   let shader: { uniforms: { uTime: { value: number } } } | null = null;
   const jet = scene.getObjectByName("jet");
   return {
@@ -269,9 +274,15 @@ export function createScene(): ParqueScene {
       sun.shadow.map = null;
     },
     roomLights(floor: string | null, x: number, y: number, dt: number) {
-      const spots = (floor && roomSpots[floor]) || [];
-      // the rooms nearest the walker (squared plan distance, no allocation per frame beyond the sort)
-      const want = spots.length ? nearest(spots, x, y, ROOM_LIGHT_POOL) : [];
+      // the rooms nearest the walker (squared plan distance): re-sorted only when the floor
+      // changed or the walker moved more than 5 cm, not on every frame
+      if (floor !== wantKey.floor || Math.abs(x - wantKey.x) > 0.05 || Math.abs(y - wantKey.y) > 0.05) {
+        const spots = (floor && roomSpots[floor]) || [];
+        wantKey = { floor, x, y };
+        want = spots.length ? nearest(spots, x, y, ROOM_LIGHT_POOL) : [];
+      }
+      // all settled (every wanted light at full, the others off): nothing to ease
+      if (settled === want && dt > 0) return;
       const rate = dt > 0 ? 1 - Math.exp(-dt * 8) : 1;
       for (const s of roomPool) if (s.spot && !want.includes(s.spot)) s.k *= 1 - rate;
       for (const w of want) {
@@ -287,6 +298,7 @@ export function createScene(): ParqueScene {
         if (s.spot) s.light.position.set(s.spot.x, s.spot.z, s.spot.y);
         s.light.intensity = s.spot ? s.spot.i * s.k : 0;
       }
+      settled = roomPool.every((s) => (s.spot ? want.includes(s.spot) && s.k > 0.999 : true)) && want.every((w) => roomPool.some((s) => s.spot === w)) ? want : null;
     },
     update(t: number, doors: Record<string, number> = {}) {
       setSwayTime(t);

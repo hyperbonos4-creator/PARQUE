@@ -122,10 +122,17 @@ export function createInspector(o: {
   function inspect(cx: number, cy: number) {
     const r = o.canvas.getBoundingClientRect();
     ray.setFromCamera(new THREE.Vector2(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1), o.camera());
-    const hits = ray.intersectObject(o.scene, true).filter((h) => {
-      const m = h.object as THREE.Mesh;
-      return m.isMesh && visible(m) && m.name !== "floorReflector" && !/glow|wash|halo/.test(m.name);
-    });
+    // only what is drawn: hidden subtrees (P2–P7 interiors, basements…) are pruned before the
+    // triangle tests instead of being intersected and filtered afterwards (1,8 M triangles)
+    const drawn: THREE.Object3D[] = [];
+    const collect = (q: THREE.Object3D) => {
+      if (!q.visible) return;
+      const m = q as THREE.Mesh;
+      if (m.isMesh && m.name !== "floorReflector" && !/glow|wash|halo/.test(m.name)) drawn.push(m);
+      for (const c of q.children) collect(c);
+    };
+    collect(o.scene);
+    const hits = ray.intersectObjects(drawn, false).filter((h) => visible(h.object));
     // a shop window opens its shop; other glass and light cards are looked through
     for (const h of hits) {
       const shop = /(?:^|@)shop-(\d+)/.exec(h.object.name);

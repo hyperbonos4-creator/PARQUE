@@ -50,6 +50,8 @@ export interface HookCtx {
   topActive: boolean;
   orthoBounds: [number, number, number, number] | null;
   quality: Quality;
+  /** N1 tag occluders (app/locales.ts): counts and the cost of a full occlusion sweep. */
+  occluderStats?: () => unknown;
   readonly mode: "orbit" | "walk";
   readonly pickedDoor: string | null;
 }
@@ -251,6 +253,10 @@ export function installTestHooks(app: HookCtx) {
     cores: () => STAIR_CORES.map((c) => ({ id: c.id, x0: c.x0, x1: c.x1, y0: c.y0, y1: c.y1, yd: c.yd, n0: c.n0, n7: c.n7 })),
     /** Scene and renderer for diagnostics from the console / headless scripts. */
     three: () => ({ scene: app.scene, renderer: app.renderer, camera: app.camera }),
+    /** Tag occluders of the N1 locales (perf check). */
+    occluderStats: () => app.occluderStats?.() ?? null,
+    /** Floor reflection: drawn this frame and its render-target size. */
+    reflectorState: () => ({ visible: app.reflector.visible, size: app.reflector.getRenderTarget().width }),
     guides: (on: boolean) => (app.guides.visible = on),
     // Free camera for the render comparisons: plan coordinates (x, height, plan y).
     cam: (px: number, ph: number, py: number, tx: number, th: number, ty: number, fov = 48) => {

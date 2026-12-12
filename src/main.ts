@@ -142,7 +142,7 @@ const liftOf = (x: number, y: number) => lifts.find((l) => inLiftZone(l.car, x, 
 const inVertical = () => mode === "walk" && (coreAt(walk.x, walk.y) !== null || liftOf(walk.x, walk.y) !== null);
 
 // ------------------------------------------------------------------ locales: tags and panel (app/locales.ts)
-const { openPanel, closePanel, updateTags, tagEls } = createLocales({
+const { openPanel, closePanel, updateTags, tagEls, occluderStats } = createLocales({
   scene,
   persp,
   panel,
@@ -654,6 +654,21 @@ const doorMeshes: THREE.Mesh[] = [];
 scene.traverse((o) => {
   if ((o as THREE.Mesh).isMesh && o.userData.doorId) doorMeshes.push(o as THREE.Mesh);
 });
+// Door aim ray (every frame): only the leaves of the current level that are actually drawn
+// (object and every ancestor visible), not the ~400 leaves of all floors and basements.
+const doorMeshesByLevel = new Map<string, THREE.Mesh[]>();
+function aimableDoors(level: string): THREE.Mesh[] {
+  let list = doorMeshesByLevel.get(level);
+  if (!list) {
+    const ids = new Set(doorsOf(level as FloorId).map((d) => d.id));
+    list = doorMeshes.filter((m) => ids.has(m.userData.doorId as string));
+    doorMeshesByLevel.set(level, list);
+  }
+  return list.filter((m) => {
+    for (let q: THREE.Object3D | null = m; q; q = q.parent) if (!q.visible) return false;
+    return true;
+  });
+}
 const doorRay = new THREE.Raycaster();
 doorRay.far = DOOR_RAY_RANGE + 0.5;
 const doorHintEl = $<HTMLButtonElement>("#doorHint");
@@ -665,7 +680,7 @@ function findDoor(): string | null {
   const ey = -persp.position.z;
   let aimed: { id: string; px: number; py: number; dist: number } | null = null;
   doorRay.setFromCamera(new THREE.Vector2(0, 0), persp);
-  const hit = doorRay.intersectObjects(doorMeshes, false)[0];
+  const hit = doorRay.intersectObjects(aimableDoors(walk.level), false)[0];
   if (hit) aimed = { id: hit.object.userData.doorId as string, px: hit.point.x, py: -hit.point.z, dist: hit.distance };
   const defs = doorsOf(walk.level);
   if (aimed && !defs.some((d) => d.id === aimed!.id)) aimed = null;
@@ -814,6 +829,9 @@ function levelOfFloor(z: number): FloorId {
 }
 
 let towerKey = "";
+let openKey = "\u0000";
+/** Above this camera height (m) the porcelain of Nivel 1 is not the focus: no reflection pass. */
+const REFLECT_MAX_Y = 4.5;
 function tick() {
   {
     const key = `${mode}|${walk.level}|${quality.tier}`;
@@ -827,8 +845,16 @@ function tick() {
   stepLifts(dt);
   liftView.update(dt);
   updateLiftPanel();
-  collider.setOpen(doorState.openIds());
-  for (const c of Object.values(levelColliders)) c.setOpen(doorState.openIds());
+  {
+    // colliders only rebuild their open-door set when a door actually changed state
+    const open = doorState.openIds();
+    const key = open.join("|");
+    if (key !== openKey) {
+      openKey = key;
+      collider.setOpen(open);
+      for (const c of Object.values(levelColliders)) c.setOpen(open);
+    }
+  }
   const doorAmounts = doorState.amounts();
   update(clock.elapsedTime, doorAmounts);
   {
@@ -875,7 +901,7 @@ function tick() {
   tour.update();
   // Polished-porcelain reflection: perspective views only, off in fast quality and safe modes.
   // (not from the basements or in the cutaways: the plazuela floor is not in view there)
-  reflector.visible = camera === persp && quality.reflectorOn && safe.level < 2 && !noReflection && !cut && !(mode === "walk" && walk.level !== "N1");
+  reflector.visible = camera === persp && quality.reflectorOn && safe.level < 2 && !noReflection && !cut && !(mode === "walk" && walk.level !== "N1") && persp.position.y <= REFLECT_MAX_Y;
   const below = (mode === "walk" && walk.level !== "N1" && !isTower(walk.level)) || Boolean(cut) || (inVertical() && feetH() < 0.5);
   // Performance: the basements are only drawn (and cast shadows) when they can be seen: in a
   // cutaway, walking in them, or with the camera over the rear street / below N+0.00.
@@ -974,6 +1000,7 @@ installTestHooks({
   keys,
   openPanel,
   tagEls,
+  occluderStats,
   quality,
   get camera() {
     return camera;
