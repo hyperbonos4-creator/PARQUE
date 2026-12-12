@@ -1,0 +1,15 @@
+import { writeFileSync } from "node:fs";
+import { floorZ } from "../src/torre.ts";
+const z0 = floorZ("P2");
+const P: any[] = [];
+const s = (file: string, px: number, py: number, tx: number, ty: number, th = 1.3, fov = 70, open?: string[], eye = 1.6) => P.push({ file, px, py, ph: z0 + eye, tx, ty, th: z0 + th, fov, open });
+s("fix3-bath-205-ppl", 0.6, 33.35, 1.25, 31.9, 0.9, 85);
+s("fix3-bath-205-soc", 2.05, 39.3, 1.1, 40.8, 0.9, 85);
+s("fix3-ropas-205", 1.25, 41.62, 1.75, 43.1, 0.95, 95);
+s("fix3-206-hab1", 7.3, 27.75, 8.7, 25.0, 0.6, 85);
+s("fix3-sala-205", 3.9, 40.6, 4.4, 44.2, 0.6, 75);
+s("fix3-balcony-208", 12.8, 3.2, 12.8, -0.5, 1.2, 75, ["P2-balcon-208"]);
+s("fix3-206-bath", 4.3, 27.9, 5.7, 27.0, 1.0, 95);
+s("fix3-ropas-208", 10.5, 13.4, 11.4, 15.2, 1.0, 85);
+writeFileSync(process.argv[2] ?? "/tmp/fix3-poses.json", JSON.stringify(P));
+console.log(P.length, "poses");

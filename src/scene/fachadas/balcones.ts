@@ -16,6 +16,7 @@ import { RAIL_H, WINDOW_HEAD, floorZ, parkBalconies, parkWindows } from "../../t
 import type { TowerId } from "../../vertical.ts";
 import { type Put, box, extrudeZ } from "../core/geometry.ts";
 import { lightCard, shrub } from "./detalles.ts";
+import { isSliderWindow208 } from "../../balcony208_210.ts";
 
 /** Railing line: from the wall (inset `w` from the slab side) to the front (inset `f`), eased. */
 function railPath(b: Rect): number[][] {
@@ -222,6 +223,9 @@ export function parkFront(put: Put, id: TowerId, putD: Put = put) {
   if (!bs.length) return;
   const z = floorZ(id);
   for (const w of parkWindows(id)) {
+    // Piso 2 (208/209/210): el vano lleva la corrediza negra de 2 hojas del showroom; sin la ventana café
+    // cuadriculada detrás (Luisa 11-dic-2026: «abre y sigue ese marco café, deja solo una»)
+    if (id === "P2" && isSliderWindow208((w.x0 + w.x1) / 2, (w.y0 + w.y1) / 2)) continue;
     if (id === "P3") archedWindow(put, putD, w.x0, w.x1, w.y0, w.y1, z, z + WINDOW_HEAD);
     else gridWindow(put, putD, w.x0, w.x1, w.y0, w.y1, z, z + WINDOW_HEAD);
   }

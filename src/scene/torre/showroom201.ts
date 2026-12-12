@@ -14,6 +14,7 @@ import { ceilingZ, floorZ, WINDOW_HEAD } from "../../torre.ts";
 import { BALCONY_201, BALCONY_201_LEAF } from "../../balcony201.ts";
 import { type Put, box } from "../core/geometry.ts";
 import { canvasTex } from "../core/signs.ts";
+import { bathKit, mirrorGlassTex } from "./bathKit.ts";
 
 // ---------------------------------------------------------------- materials
 /** Lámina de hoja (u = ancho, v = largo): degradé desde el borde, nervadura central y venas laterales. */
@@ -277,6 +278,8 @@ export function showroomMaterials(): Record<string, THREE.Material> {
     srBlackGlass: std("#08090a", 0.06, { metalness: 0.5 }),
     // espejo de baño: plata clara (sin mapa de entorno un metal puro se veía negro)
     srMirror: std("#cdd3d7", 0.08, { metalness: 0.3, emissive: "#5b5f63", emissiveIntensity: 0.45 }),
+    // fix3: vidrio de espejo brillante (reflejo cálido + brillo diagonal), rugosidad 0,06, metalicidad 0,85
+    srMirrorGlass: (() => { const t = mirrorGlassTex(canvasTex); return std("#ffffff", 0.06, { map: t, metalness: 0.85, emissive: "#ffffff", emissiveMap: t, emissiveIntensity: 0.55 }); })(),
     srArt0: std("#ffffff", 0.8, { map: artTex(0) }),
     srArt1: std("#ffffff", 0.8, { map: artTex(1) }),
     srArt2: std("#ffffff", 0.8, { map: artTex(2) }),
@@ -534,7 +537,9 @@ export function showroomKit(put0: Put) {
 export type ShowroomKit = ReturnType<typeof showroomKit>;
 
 export function buildShowroom201(put0: Put) {
-  const { Z, CEIL, put, B, RB, CY, SP, PANEL, ART, DOWN, PLANT, BOOKS, nightstand, closet } = showroomKit(put0);
+  const K0 = showroomKit(put0);
+  const BK = bathKit(K0);
+  const { Z, CEIL, put, B, RB, CY, SP, PANEL, ART, DOWN, PLANT, BOOKS, nightstand, closet } = K0;
 
   // ======================= HALL DE ACCESO (21.71–23.335 × 29.939–33.699)
   {
@@ -934,27 +939,11 @@ export function buildShowroom201(put0: Put) {
     // muro de vanidad en mármol Calacatta y ducha en porcelanato de gran formato
     B("srMarble", 23.456, yN, 24.12, yN + 0.012, 0.0, 2.3);
     B("srTravertine", 24.8, yN, 25.66, yN + 0.012, 0.0, 2.3);
-    // vanidad flotante de nogal + cubierta de piedra + lavamanos de sobreponer
-    B("srWalnut", 23.47, yN + 0.012, 24.03, yN + 0.47, 0.42, 0.8);
-    B("srBrass", 23.6, yN + 0.47, 23.9, yN + 0.48, 0.7, 0.712);
-    B("srLed", 23.49, yN + 0.03, 24.01, yN + 0.45, 0.41, 0.42);
-    B("srTravertine", 23.465, yN + 0.012, 24.04, yN + 0.48, 0.8, 0.83);
-    CY("srCeramic", 23.75, yN + 0.27, 0.16, 0.12, 0.83, 0.95, 36);
-    CY("water2", 23.75, yN + 0.27, 0.13, 0.13, 0.935, 0.94, 30);
-    CY("srBlack", 23.75, yN + 0.07, 0.014, 0.014, 0.83, 1.18, 12);
-    B("srBlack", 23.74, yN + 0.07, 23.76, yN + 0.2, 1.16, 1.18);
-    CY("srCeramic", 23.95, yN + 0.12, 0.03, 0.03, 0.83, 0.98, 14);
-    CY("srBlack", 23.95, yN + 0.12, 0.008, 0.008, 0.98, 1.02, 8);
-    // espejo retroiluminado con halo cálido
-    B("srLed", 23.5, yN + 0.012, 24.0, yN + 0.02, 1.06, 1.94);
-    B("mirror", 23.52, yN + 0.02, 23.98, yN + 0.035, 1.08, 1.92);
-    // sanitario de una pieza (DWG 24.148–24.675) con placa de doble descarga
-    RB("srCeramic", 24.24, yN + 0.02, 24.58, yN + 0.2, 0.3, 0.8, 0.04);
-    RB("srCeramic", 24.24, yN + 0.12, 24.58, yN + 0.72, 0.0, 0.4, 0.12);
-    RB("srCeramic", 24.23, yN + 0.12, 24.59, yN + 0.74, 0.4, 0.43, 0.08);
-    B("srBlack", 24.34, yN + 0.012, 24.48, yN + 0.02, 1.0, 1.1);
-    B("srBrass", 24.36, yN + 0.02, 24.405, yN + 0.024, 1.02, 1.08);
-    B("srBrass", 24.415, yN + 0.02, 24.46, yN + 0.024, 1.02, 1.08);
+    // fix3 (Luisa 11-dic-2026, «ese nivel de detalle tan feo»): vanidad con lavamanos hueco + grifería de latón,
+    // espejo con bisel de latón, vidrio brillante y halo LED, sanitario de piso esculpido con tanque y pulsador doble
+    BK.vanity({ x0: 23.47, y0: yN + 0.012, x1: 24.03, y1: yN + 0.48 }, "y0", { top: 0.83, mat: "srTravertine" });
+    BK.mirror(23.75, yN + 0.012, "y+", 0.46, 1.1, 1.88);
+    BK.toilet({ x0: 24.22, y0: yN + 0.012, x1: 24.6, y1: yN + 0.7 }, "y0");
     // ducha: mampara de vidrio templado con perfil negro, regadera tipo lluvia, teléfono, nicho LED, rejilla lineal
     B("srGlass", 24.775, yN + 0.012, 24.787, yN + 0.72, 0.02, 2.0);
     B("srBlack", 24.77, yN + 0.012, 24.792, yN + 0.03, 0.02, 2.0);

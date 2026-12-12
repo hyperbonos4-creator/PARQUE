@@ -11,6 +11,7 @@ import * as THREE from "three";
 import { WINDOW_HEAD } from "../../torre.ts";
 import { BALCONY_202, BALCONY_202_LEAF, X02_BEDS } from "../../balcony202.ts";
 import { type Put, box } from "../core/geometry.ts";
+import { bathKit } from "./bathKit.ts";
 import { showroomKit } from "./showroom201.ts";
 
 /** Opciones (aptos 203/204): dx traslada todo en x, skipBalcony omite balcón/corrediza/cortinas/ficus del vano, remap cambia materiales (paleta y arte). Sin opciones: el 202 tal cual. */
@@ -23,7 +24,9 @@ export function buildShowroom202(put0: Put, o: { dx?: number; skipBalcony?: bool
       orig(n.slice(0, i + 1) + (rm[m] ?? m), dx ? g.translate(dx, 0, 0) : g);
     };
   }
-  const { Z, CEIL, put, B, RB, CY, SP, PANEL, ART, DOWN, PLANT, BOOKS, nightstand, closet } = showroomKit(put0);
+  const K0 = showroomKit(put0);
+  const BK = bathKit(K0);
+  const { Z, CEIL, put, B, RB, CY, SP, PANEL, ART, DOWN, PLANT, BOOKS, nightstand, closet } = K0;
   const bedRect = (room: "hab1" | "hab2" | "hab3") => X02_BEDS.find((b) => b.room === room)!.rect;
 
   /** Cama con cabecero en el borde `head` (x0 / x1 / y0). hw: cuánto sobresale el cabecero a los lados. */
@@ -213,26 +216,10 @@ export function buildShowroom202(put0: Put, o: { dx?: number; skipBalcony?: bool
     B("srMarble", 19.504, yN, 20.15, yN + 0.012, 0.0, 2.3);
     B("srTravertine", 20.84, yN, 21.559, yN + 0.012, 0.0, 2.3);
     B("srTravertine", 21.547, yN, 21.559, yN + 0.72, 0.0, 2.3);
-    // vanidad flotante de nogal + piedra + lavamanos de sobreponer
-    B("srWalnut", 19.52, yN + 0.012, 20.06, yN + 0.45, 0.42, 0.8);
-    B("srBrass", 19.64, yN + 0.45, 19.94, yN + 0.46, 0.7, 0.712);
-    B("srLed", 19.54, yN + 0.03, 20.04, yN + 0.43, 0.41, 0.42);
-    B("srTravertine", 19.514, yN + 0.012, 20.07, yN + 0.46, 0.8, 0.83);
-    CY("srCeramic", 19.79, yN + 0.26, 0.15, 0.11, 0.83, 0.95, 36);
-    CY("water2", 19.79, yN + 0.26, 0.12, 0.12, 0.935, 0.94, 30);
-    CY("srBlack", 19.79, yN + 0.06, 0.013, 0.013, 0.83, 1.18, 12);
-    B("srBlack", 19.78, yN + 0.06, 19.8, yN + 0.19, 1.16, 1.18);
-    CY("srCeramic", 19.98, yN + 0.12, 0.028, 0.028, 0.83, 0.98, 14);
-    CY("srBlack", 19.98, yN + 0.12, 0.008, 0.008, 0.98, 1.02, 8);
-    B("srLed", 19.54, yN + 0.012, 20.04, yN + 0.02, 1.06, 1.94);
-    B("mirror", 19.56, yN + 0.02, 20.02, yN + 0.035, 1.08, 1.92);
-    // sanitario de una pieza con placa de doble descarga
-    RB("srCeramic", 20.29, yN + 0.02, 20.63, yN + 0.2, 0.3, 0.8, 0.04);
-    RB("srCeramic", 20.29, yN + 0.12, 20.63, yN + 0.72, 0.0, 0.4, 0.12);
-    RB("srCeramic", 20.28, yN + 0.12, 20.64, yN + 0.74, 0.4, 0.43, 0.08);
-    B("srBlack", 20.39, yN + 0.012, 20.53, yN + 0.02, 1.0, 1.1);
-    B("srBrass", 20.41, yN + 0.02, 20.455, yN + 0.024, 1.02, 1.08);
-    B("srBrass", 20.465, yN + 0.02, 20.51, yN + 0.024, 1.02, 1.08);
+    // fix3: vanidad con lavamanos hueco + grifería de latón, espejo brillante con halo LED, sanitario esculpido de piso
+    BK.vanity({ x0: 19.52, y0: yN + 0.012, x1: 20.06, y1: yN + 0.46 }, "y0", { top: 0.83, mat: "srTravertine" });
+    BK.mirror(19.79, yN + 0.012, "y+", 0.46, 1.1, 1.88);
+    BK.toilet({ x0: 20.27, y0: yN + 0.012, x1: 20.65, y1: yN + 0.7 }, "y0");
     // ducha: mampara templada con perfil negro, regadera tipo lluvia, teléfono, nicho LED, rejilla
     B("srGlass", 20.815, yN + 0.012, 20.827, yN + 0.72, 0.02, 2.0);
     B("srBlack", 20.81, yN + 0.012, 20.832, yN + 0.03, 0.02, 2.0);
@@ -277,24 +264,10 @@ export function buildShowroom202(put0: Put, o: { dx?: number; skipBalcony?: bool
     B("srSteel", 16.31, 36.185, 17.59, 36.215, 0.032, 0.034);
     // sanitario de una pieza contra el muro oriental (mira al occidente: 0,74 m libres)
     B("srMarble", 17.634, 36.3, 17.646, 37.69, 0.0, 2.3);
-    RB("srCeramic", 17.45, 36.43, 17.63, 36.77, 0.3, 0.8, 0.04);
-    RB("srCeramic", 17.03, 36.43, 17.55, 36.77, 0.0, 0.4, 0.12);
-    RB("srCeramic", 17.01, 36.42, 17.55, 36.78, 0.4, 0.43, 0.08);
-    B("srBlack", 17.626, 36.53, 17.634, 36.67, 1.0, 1.1);
-    B("srBrass", 17.622, 36.54, 17.626, 36.595, 1.02, 1.08);
-    B("srBrass", 17.622, 36.605, 17.626, 36.66, 1.02, 1.08);
-    // vanidad flotante de nogal + piedra + lavamanos de sobreponer + espejo retroiluminado
-    B("srWalnut", 17.19, 36.9, 17.634, 37.6, 0.42, 0.8);
-    B("srBrass", 17.18, 37.1, 17.19, 37.4, 0.7, 0.712);
-    B("srLed", 17.21, 36.92, 17.62, 37.58, 0.41, 0.42);
-    B("srTravertine", 17.18, 36.89, 17.634, 37.61, 0.8, 0.83);
-    CY("srCeramic", 17.38, 37.25, 0.15, 0.11, 0.83, 0.95, 36);
-    CY("water2", 17.38, 37.25, 0.12, 0.12, 0.935, 0.94, 30);
-    CY("srBlack", 17.59, 37.25, 0.013, 0.013, 0.83, 1.18, 12);
-    B("srBlack", 17.46, 37.24, 17.59, 37.26, 1.16, 1.18);
-    CY("srCeramic", 17.54, 37.5, 0.028, 0.028, 0.83, 0.98, 14);
-    B("srLed", 17.626, 36.97, 17.634, 37.53, 1.06, 1.9);
-    B("mirror", 17.611, 36.99, 17.626, 37.51, 1.08, 1.88);
+    // fix3: sanitario esculpido de piso (mira al occidente), vanidad con lavamanos hueco y espejo brillante con halo LED
+    BK.toilet({ x0: 17.03, y0: 36.41, x1: 17.634, y1: 36.79 }, "x1");
+    BK.vanity({ x0: 17.19, y0: 36.9, x1: 17.634, y1: 37.6 }, "x1", { top: 0.83, mat: "srTravertine" });
+    BK.mirror(17.634, 37.25, "x-", 0.5, 1.1, 1.86);
     // toallero (muro occidental, fuera del barrido de la puerta) y tapete frente a la ducha
     B("srBlack", 16.246, 36.42, 16.266, 36.84, 1.2, 1.22);
     RB("srCream", 16.226, 36.46, 16.286, 36.62, 0.8, 1.24, 0.02);

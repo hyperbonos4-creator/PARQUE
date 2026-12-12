@@ -8,9 +8,10 @@
  */
 import * as THREE from "three";
 import { WINDOW_HEAD, plan, pointInRingT, roomAt } from "../../torre.ts";
-import { B210, SLIDERS_208_210, SOUTH_WALL } from "../../balcony208_210.ts";
+import { B210, BOX_208_210, SLIDERS_208_210, SOUTH_WALL } from "../../balcony208_210.ts";
 import type { Slider } from "../../balcony203_207.ts";
 import { type Put, box } from "../core/geometry.ts";
+import { LAUNDRY_P2, type Side, bathKit, dwgBathFixtures, laundryRoom } from "./bathKit.ts";
 import { showroomKit } from "./showroom201.ts";
 import { solidWallFor } from "./showroom203_207.ts";
 
@@ -19,6 +20,7 @@ export const ART_REPORT_208: Array<{ apt: string; x: number; y: number; face: Fa
 
 export function buildShowroom208_210(put0: Put) {
   const K = showroomKit(put0);
+  const BK = bathKit(K);
   const { Z, CEIL, put, B, RB, CY, PANEL, DOWN, PLANT, BOOKS, nightstand } = K;
   let apt = "";
   const ART = (m: string, cx: number, cy: number, face: Face, w: number, h0: number, h1: number) => {
@@ -92,12 +94,8 @@ export function buildShowroom208_210(put0: Put) {
   const mirror = (cx: number, cy: number, face: Face, w = 0.5) => {
     const ax = face[0] === "x", n = face[1] === "+" ? 1 : -1;
     // por delante de la pintura del muro (placa de 1 cm a 3 mm de la cara): antes el espejo quedaba tapado
-    const mx = ax ? cx + n * 0.016 : cx, my = ax ? cy : cy + n * 0.016;
-    PANEL("srLed", mx, my, face, w + 0.04, 1.08, 1.82, 0.006);
-    PANEL("srMirror", ax ? mx + n * 0.012 : mx, ax ? my : my + n * 0.012, face, w, 1.1, 1.8, 0.016);
-    const px = ax ? cx + n * 0.06 : cx, py = ax ? cy : cy + n * 0.06;
-    CY("srCeramic", px + (ax ? 0 : -w / 2 + 0.06), py + (ax ? -w / 2 + 0.06 : 0), 0.03, 0.03, 0.86, 1.02, 14);
-    CY("srBrass", px + (ax ? 0 : w / 2 - 0.06), py + (ax ? w / 2 - 0.06 : 0), 0.028, 0.025, 0.86, 0.95, 14);
+    // fix3: bisel de latón de 1,5 cm, vidrio brillante y halo LED cálido detrás del marco
+    BK.mirror(cx, cy, face, w);
     // toallero de aro: solo donde el punto queda dentro del mismo baño (antes atravesaba el tabique al pasillo del 210)
     const inBath = (x: number, y: number) => /baño|bano/i.test(roomAt("P2", x, y) ?? "");
     for (const sd of [1, -1]) {
@@ -113,16 +111,10 @@ export function buildShowroom208_210(put0: Put) {
     }
   };
   /** Sanitario suspendido, vanidad flotante de nogal con lavamanos de piedra y ducha de vidrio (205: el DWG no los dibuja). */
-  const wc = (x0: number, y0: number, x1: number, y1: number) => {
-    RB("srCeramic", x0, y0, x1, y1, 0.18, 0.42, 0.06);
-    RB("srCeramic", x0 + 0.02, y0 + 0.02, x1 - 0.02, y1 - 0.02, 0.42, 0.45, 0.02);
-  };
-  const vanity = (x0: number, y0: number, x1: number, y1: number) => {
-    B("srWalnut", x0, y0, x1, y1, 0.45, 0.8);
-    B("srMarble", x0 - 0.01, y0 - 0.01, x1 + 0.01, y1 + 0.01, 0.8, 0.84);
-    CY("srCeramic", (x0 + x1) / 2, (y0 + y1) / 2, Math.min(x1 - x0, y1 - y0) * 0.32, Math.min(x1 - x0, y1 - y0) * 0.28, 0.84, 0.95, 24);
-    B("srLed", x0, y0, x1, y1, 0.44, 0.45);
-  };
+  // fix3: sanitario de piso esculpido (pedestal, taza ovalada, aro + tapa, tanque y pulsador doble) y vanidad con
+  // lavamanos hueco de torno, grifería de latón y dispensador (Luisa 11-dic-2026: «ese nivel de detalle tan feo»)
+  const wc = (x0: number, y0: number, x1: number, y1: number, side?: Side) => BK.toilet({ x0, y0, x1, y1 }, side);
+  const vanity = (x0: number, y0: number, x1: number, y1: number, side?: Side) => BK.vanity({ x0, y0, x1, y1 }, side);
   const shower = (x0: number, y0: number, x1: number, y1: number, screen: "x0" | "x1" | "y0" | "y1") => {
     // plato de mármol con bordillo, rejilla lineal, mampara con perfil, mezclador + brazo + regadera de lluvia,
     // teléfono y nicho LED en el muro opuesto a la mampara (Luisa 11-dic-2026: «baños incompletos»)
@@ -408,8 +400,8 @@ export function buildShowroom208_210(put0: Put) {
     // baño social (el DWG no dibuja los aparatos): ducha de vidrio, sanitario suspendido, vanidad flotante
     const bx = is209 ? 15.86 : 10.2;
     shower(bx + (is209 ? 0.04 : 0.02), 10.56, is209 ? 17.2 : 11.55, 11.4, "y1");
-    wc(bx + (is209 ? 0.03 : 0.02), 11.55, bx + (is209 ? 0.55 : 0.54), 11.97);
-    vanity(bx + (is209 ? 0.03 : 0.02), 12.1, bx + (is209 ? 0.41 : 0.4), 12.5);
+    wc(bx + (is209 ? 0.03 : 0.02), 11.55, bx + (is209 ? 0.55 : 0.54), 11.97, "x0");
+    vanity(bx + (is209 ? 0.03 : 0.02), 12.1, bx + (is209 ? 0.41 : 0.4), 12.5, "x0");
     mirror(is209 ? 15.861 : 10.186, 12.3, "x+", 0.36);
   }
 
@@ -470,4 +462,7 @@ export function buildShowroom208_210(put0: Put) {
     mirror(24.23, 13.88, "x-", 0.36);
     mirror(23.715, 19.91, "y+", 0.4);
   }
+  // fix3: sanitarios y lavamanos del DWG (208–210) con el kit de alto detalle; zonas de ropas amobladas
+  dwgBathFixtures(BK, BOX_208_210);
+  for (const L of LAUNDRY_P2.filter((q) => ["208", "209", "210"].includes(q.apt))) laundryRoom(BK, L);
 }

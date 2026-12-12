@@ -67,22 +67,31 @@ export const SHOWROOM_203_207_BLOCKERS: Rect[] = [
   { x0: 0.86, y0: 39.15, x1: 2.19, y1: 39.97 }, // ducha baño
   { x0: 0.95, y0: 40.08, x1: 1.55, y1: 40.5 }, // sanitario baño
   { x0: 1.0, y0: 40.92, x1: 1.38, y1: 41.33 }, // vanidad baño
+  { x0: 1.6, y0: 42.33, x1: 2.198, y1: 42.93 }, // fix3: torre lavadora-secadora zona de ropas 205
+  { x0: 1.065, y0: 41.5, x1: 1.47, y1: 42.05 }, // fix3: lavadero zona de ropas 205
+  { x0: 1.19, y0: 42.91, x1: 1.53, y1: 43.25 }, // fix3: canasto
   // 206
   { x0: 4.1, y0: 28.18, x1: 5.6, y1: 28.56 }, // consola TV
   { x0: 4.0, y0: 29.3, x1: 4.7, y1: 29.72 }, // mesa de centro (paso de 0,74 m frente a la consola)
   { x0: 5.23, y0: 29.95, x1: 6.77, y1: 30.69 }, // comedor para 2 contra la fachada (mesa + sillas)
-  { x0: 7.1, y0: 25.9, x1: 7.5, y1: 26.28 }, // mesita hab 1
+  { x0: 9.62, y0: 25.9, x1: 10.0, y1: 26.26 }, // mesita hab 1 (fix3: junto al cabecero oriente, fuera del paso)
+  { x0: 7.15, y0: 24.47, x1: 7.45, y1: 24.77 }, // lirio hab 1
   { x0: 5.88, y0: 24.43, x1: 6.28, y1: 24.8 }, // mesita hab 2
   // 207
   { x0: 4.1, y0: 21.72, x1: 5.6, y1: 22.1 }, // consola TV
   { x0: 4.0, y0: 22.843, x1: 4.7, y1: 23.263 }, // mesa de centro (paso de 0,74 m frente a la consola)
   { x0: 5.23, y0: 23.493, x1: 6.77, y1: 24.233 }, // comedor para 2 contra la fachada (mesa + sillas)
-  { x0: 7.27, y0: 18.0, x1: 7.67, y1: 18.37 }, // mesita hab 1
   { x0: 4.07, y0: 19.32, x1: 4.45, y1: 19.7 }, // mesita hab 2
 ];
 
 /** Cama de la hab 2 · principal del 205 corrida al oriente: paso al baño principal entre el clóset y la cama. */
-export const X05_BEDS: Array<{ room: string; at: [number, number]; rect: Rect }> = [{ room: "hab2ppl", at: [2.332, 34.699], rect: { x0: 1.8, y0: 33.7, x1: 3.7, y1: 35.7 } }];
+export const X05_BEDS: Array<{ room: string; at: [number, number]; rect: Rect }> = [
+  { room: "hab2ppl", at: [2.332, 34.699], rect: { x0: 1.8, y0: 33.7, x1: 3.7, y1: 35.7 } },
+  // fix3 (Luisa 11-dic-2026, 206 hab 1: «no hay espacio entre la cama y el cajón»): cabecero al oriente, paso de 0,96 m
+  { room: "206hab1", at: [8.11, 25.176], rect: { x0: 8.05, y0: 24.46, x1: 10.0, y1: 25.86 } },
+  // 207 hab 1 (gemela): cama corrida al occidente, 0,76 m libres frente al clóset
+  { room: "207hab1", at: [8.406, 18.987], rect: { x0: 6.99, y0: 17.95, x1: 8.84, y1: 19.35 } },
+];
 
 /** Sofás de 206/207 compactos (1,56 m, x 3,62–5,18): sin chocar con el ficus de la esquina ni con la silla del comedor. */
 export const SOFAS_206_207: Array<{ at: [number, number]; rect: Rect }> = [

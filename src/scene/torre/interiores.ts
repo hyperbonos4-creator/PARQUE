@@ -24,8 +24,11 @@ const inBox = (b: { x0: number; y0: number; x1: number; y1: number }, x: number,
 /** Aptos 203/204 (P2): showroom203_207.ts los amuebla completos; 205–207: allí van camas, sofás, sillas y mesas (los mesones, sanitarios, clósets y lavadoras del DWG se quedan aquí). */
 const in201 = (id: TowerId, x: number, y: number) => id === "P2" && (inBox(X01_BOX, x, y) || inBox(X02_BOX, x, y) || BOX_203_204.some((b) => inBox(b, x, y)));
 const LUX_KINDS = new Set(["bed", "sofa", "chair", "table"]);
+/** fix3: sanitarios, lavamanos y lavadoras de 205–210 los arma bathKit.ts (alto detalle). */
+const KIT_KINDS = new Set(["wc", "basin", "washer"]);
 const skip201 = (id: TowerId, f: { kind?: string; x0: number; y0: number; x1: number; y1: number }) => {
   const x = (f.x0 + f.x1) / 2, y = (f.y0 + f.y1) / 2;
+  if (id === "P2" && !!f.kind && KIT_KINDS.has(f.kind) && [...BOX_205_207, ...BOX_208_210].some((b) => inBox(b, x, y))) return true;
   return in201(id, x, y) || (id === "P2" && !!f.kind && LUX_KINDS.has(f.kind) && BOX_205_207.some((b) => inBox(b, x, y))) || (id === "P2" && !!f.kind && (LUX_KINDS.has(f.kind) || f.kind === "armchair") && BOX_208_210.some((b) => inBox(b, x, y)));
 };
 import { aptLeaf } from "../core/doorLeaves.ts";
