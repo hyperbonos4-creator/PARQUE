@@ -18,6 +18,23 @@ const mk = (apt: string, x0: number, x1: number): Slider => {
   return { apt, id: `P2-balcon-${apt}`, leaf: `P2-balcon-${apt}-slide`, x0, x1, yIn: 0.107, yOut: 0.043, split, slide: -Math.round((x1 - split - 0.1) * 1000) / 1000 };
 };
 export const SLIDERS_208_210: Slider[] = [mk("208", 11.298, 14.294), mk("209", 17.213, 20.209), mk("210", 22.11, 24.606)];
+/** Terraza P5 (muro en y 3,30–3,45). Misma hoja que 208–210 para que toP2 encuentre el recorrido; el ancho y el riel son los del vano N5. */
+const mkTerrace = (apt: string, x0: number, x1: number): Slider => {
+  const split = Math.round((x0 + (x1 - x0) / 2) * 1000) / 1000;
+  const y0 = 3.3;
+  return { apt, id: `P2-balcon-${apt}`, leaf: `P2-balcon-${apt}-slide`, x0, x1, yIn: y0 + 0.075, yOut: y0 + 0.033, split, slide: -Math.round((x1 - split - 0.1) * 1000) / 1000 };
+};
+export const TERRACE_SLIDERS_P5: Slider[] = [mkTerrace("208", 11.59, 14.09), mkTerrace("209", 17.46, 19.96), mkTerrace("210", 22.27, 24.77)];
+const terraceApt = (apt: string) => "5" + apt.slice(1);
+export const TERRACE_P5_DOORS: DoorDef[] = TERRACE_SLIDERS_P5.map((s) => ({
+  id: `P5-balcon-${terraceApt(s.apt)}`,
+  kind: "aptInner" as const,
+  label: `Apto ${terraceApt(s.apt)} · Terraza`,
+  leaves: [{ id: `P5-balcon-${terraceApt(s.apt)}-slide`, pivot: [s.x1, s.yIn] as [number, number], baseYaw: 0, sign: 1, len: s.x1 - (s.split - 0.03), rect: { x0: s.split - 0.03, y0: s.yIn - 0.03, x1: s.x1, y1: s.yIn + 0.03 }, height: 2.3, swing: 0 }],
+  center: [(s.split + s.x1) / 2, s.yIn] as [number, number],
+}));
+export const isTerraceSlider = (mx: number, my: number) => TERRACE_SLIDERS_P5.some((s) => Math.abs(mx - (s.x0 + s.x1) / 2) < 0.45 && Math.abs(my - 3.375) < 0.3);
+export const terraceFixedP5 = (s: Slider): Rect => ({ x0: s.x0, y0: s.yOut - 0.03, x1: s.split + 0.04, y1: s.yOut + 0.03 });
 export const sliderFixed208 = (s: Slider): Rect => ({ x0: s.x0, y0: s.yOut - 0.03, x1: s.split + 0.04, y1: s.yOut + 0.03 });
 export const BALCONY_208_210_DOORS: DoorDef[] = SLIDERS_208_210.map((s) => ({
   id: s.id,

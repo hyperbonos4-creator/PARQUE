@@ -22,13 +22,41 @@ import type { TowerId } from "../../vertical.ts";
 type Face = "x+" | "x-" | "y+" | "y-";
 export const ART_REPORT_208: Array<{ apt: string; x: number; y: number; face: Face; w: number; ok: boolean; why?: string }> = [];
 
+/** P4 → N5: 508/509 se corren con la fachada; en 510 solo la sala (el resto coincide con P4). */
+function n5PlanY(x: number, y: number) {
+  if (x >= 21.5) {
+    if (y < 3.6) return y + 2.5;
+    if (y < 6.5) return y + 1.15;
+    return y;
+  }
+  if (y < 4.2) return y + 2.3;
+  if (y < 9.5) return y + 1.8;
+  if (y < 14.5) return y + 0.7;
+  if (y < 17.2) return y + 0.2;
+  return y;
+}
+
 export function buildShowroom208_210(put0: Put, id: TowerId = "P2") {
+  if (id === "P5") {
+    const raw = put0;
+    put0 = (name, g) => {
+      g.computeBoundingBox();
+      const bb = g.boundingBox;
+      if (bb) {
+        const x = (bb.min.x + bb.max.x) / 2;
+        const y = (bb.min.z + bb.max.z) / 2;
+        const ny = n5PlanY(x, y);
+        if (Math.abs(ny - y) > 1e-3) g.translate(0, 0, ny - y);
+      }
+      raw(name, g);
+    };
+  }
   const K = showroomKit(put0, id);
   const BK = bathKit(K);
   const { Z, CEIL, put, B, RB, CY, PANEL, DOWN, PLANT, BOOKS, nightstand } = K;
   let apt = "";
   const ART = (m: string, cx: number, cy: number, face: Face, w: number, h0: number, h1: number) => {
-    const why = solidWallFor(cx, cy, face, w, id);
+    const why = solidWallFor(cx, id === "P5" ? n5PlanY(cx, cy) : cy, face, w, id);
     ART_REPORT_208.push({ apt, x: cx, y: cy, face, w, ok: !why, why: why ?? undefined });
     if (why) {
       console.warn("[showroom " + apt + "] cuadro no colgado:", cx, cy, face, why);
@@ -311,7 +339,7 @@ export function buildShowroom208_210(put0: Put, id: TowerId = "P2") {
   // fix5: carpintería de la fachada parque (madera oscura cuadriculada 3 × 4 como el Piso 4) en el grupo P2, visible desde afuera
   // Piso 3: la hoja corrediza llega al arranque del arco; arco, montantes curvos y vidrio del arco fijos (balcones.ts archTransom)
   const slider = (S: Slider) => facadeSlider(put0, S, SOUTH_WALL, "parque", "x1", Z, id, id === "P3" ? WINDOW_HEAD - N3_ARCH.rise : WINDOW_HEAD);
-  for (const S of SLIDERS_208_210) slider(S);
+  if (id !== "P5") for (const S of SLIDERS_208_210) slider(S);
 
   // ======================= APTOS 208 y 209 (planta hermana; 209 = 208 corrido +5,835 m en la sala y +5,85 m en las habitaciones)
   for (const [a, dx, dxb] of [["208", 0, 0], ["209", 5.835, 5.85]] as Array<[string, number, number]>) {
@@ -342,9 +370,11 @@ export function buildShowroom208_210(put0: Put, id: TowerId = "P2") {
     ART(is209 ? "srArt2" : "srArt1", is209 ? 18.376 : 12.721, 5.6, "x-", 0.8, 1.15, 1.75);
     // Balcón de 1,00 m: solo deck y apliques. Sin sofá ni butaca (no caben sin atravesar la baranda).
     // Las materas compactas van en la esquina muro–extremo (fachadas/balcones.ts).
-    const FB = frontBalconies(id).find((q) => q.apt === a)!;
-    deck(FB.deck[0], FB.deck[1]);
-    for (const x of FB.sconces) sconce(x);
+    if (id !== "P5") {
+      const FB = frontBalconies(id).find((q) => q.apt === a)!;
+      deck(FB.deck[0], FB.deck[1]);
+      for (const x of FB.sconces) sconce(x);
+    }
     // habitación principal (cabecero contra la medianera oriente)
     bed(13.75 + dxb, 5.25, 15.7 + dxb, 6.9, "x1", true, "srArt0", "srTerracotta");
     bedside(15.3 + dxb, 4.85, 15.68 + dxb, 5.2);
@@ -359,12 +389,14 @@ export function buildShowroom208_210(put0: Put, id: TowerId = "P2") {
     bedside(15.3 + dxb, 15.9, 15.68 + dxb, 16.28);
     // baño principal: espejo retroiluminado sobre el lavamanos del DWG
     mirror(15.415 + dxb, 9.33, "y-", 0.4);
-    // baño social (el DWG no dibuja los aparatos): ducha de vidrio, sanitario suspendido, vanidad flotante
-    const bx = is209 ? 15.86 : 10.2;
-    shower(bx + (is209 ? 0.04 : 0.02), 10.56, is209 ? 17.2 : 11.55, 11.4, "y1");
-    wc(bx + (is209 ? 0.03 : 0.02), 11.55, bx + (is209 ? 0.55 : 0.54), 11.97, "x0");
-    vanity(bx + (is209 ? 0.03 : 0.02), 12.1, bx + (is209 ? 0.41 : 0.4), 12.5, "x0");
-    mirror(is209 ? 15.861 : 10.186, 12.3, "x+", 0.36);
+    // baño social (el DWG de P2–P4 no dibuja los aparatos). En P5 los pone dwgBathFixtures en el vano N5.
+    if (id !== "P5") {
+      const bx = is209 ? 15.86 : 10.2;
+      shower(bx + (is209 ? 0.04 : 0.02), 10.56, is209 ? 17.2 : 11.55, 11.4, "y1");
+      wc(bx + (is209 ? 0.03 : 0.02), 11.55, bx + (is209 ? 0.55 : 0.54), 11.97, "x0");
+      vanity(bx + (is209 ? 0.03 : 0.02), 12.1, bx + (is209 ? 0.41 : 0.4), 12.5, "x0");
+      mirror(is209 ? 15.861 : 10.186, 12.3, "x+", 0.36);
+    }
   }
 
   // ======================= APTO 210 (98,02 m²)
@@ -404,9 +436,11 @@ export function buildShowroom208_210(put0: Put, id: TowerId = "P2") {
     }
     PLANT("lirio", 23.16, 11.2, 0.05, 0.06, 0.22, { x0: 23.04, y0: 11.07, x1: 23.29, y1: 11.33 }, 1.48);
     ART("srArt1", 21.71, 15.0, "x+", 1.0, 1.2, 1.85);
-    const FB = frontBalconies(id).find((q) => q.apt === "210")!;
-    deck(FB.deck[0], FB.deck[1]);
-    for (const x of FB.sconces) sconce(x);
+    if (id !== "P5") {
+      const FB = frontBalconies(id).find((q) => q.apt === "210")!;
+      deck(FB.deck[0], FB.deck[1]);
+      for (const x of FB.sconces) sconce(x);
+    }
     // habitación principal (cabecero contra el muro sur)
     const P_ = B210.ppl, H1 = B210.hab1, H2 = B210.hab2;
     bed(P_.x0, P_.y0, P_.x1, P_.y1, "y0", true, "srArt2", "srTerracotta");
@@ -422,6 +456,6 @@ export function buildShowroom208_210(put0: Put, id: TowerId = "P2") {
     mirror(23.715, 19.91, "y+", 0.4);
   }
   // fix3: sanitarios y lavamanos del DWG (208–210) con el kit de alto detalle; zonas de ropas amobladas
-  dwgBathFixtures(BK, BOX_208_210, id);
+  if (id !== "P5") dwgBathFixtures(BK, BOX_208_210, id);
   for (const L of LAUNDRY_P2.filter((q) => ["208", "209", "210"].includes(q.apt))) laundryRoom(BK, L);
 }

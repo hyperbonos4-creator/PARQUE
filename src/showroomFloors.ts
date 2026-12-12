@@ -18,7 +18,7 @@ export const P5_FRONT_BLOCKERS: Array<{ x0: number; y0: number; x1: number; y1: 
 import { BALCONY_201_DOOR } from "./balcony201.ts";
 import { BALCONY_202_DOOR } from "./balcony202.ts";
 import { BALCONY_203_205_DOORS } from "./balcony203_207.ts";
-import { BALCONY_208_210_DOORS } from "./balcony208_210.ts";
+import { BALCONY_208_210_DOORS, TERRACE_P5_DOORS } from "./balcony208_210.ts";
 import type { TowerId } from "./vertical.ts";
 
 export const SHOWROOM_FLOORS = ["P2", "P3", "P4", "P5"] as const;
@@ -79,7 +79,11 @@ export function frontBalconyBlockers(_id: TowerId): Rect[] {
 /** Corredizas de balcón del Piso 2 (201–205 calle posterior, 208–210 fachada parque). */
 const P2_REAR_DOORS: DoorDef[] = [BALCONY_201_DOOR, BALCONY_202_DOOR, ...BALCONY_203_205_DOORS];
 const P2_BALCONY_DOORS: DoorDef[] = [...P2_REAR_DOORS, ...BALCONY_208_210_DOORS];
-/** Corredizas de un piso showroom. El Piso 5 solo lleva las de la calle posterior (501–505): el frente es terraza. */
-export const balconyDoorsOf = (id: TowerId): DoorDef[] => (isShowroomFloor(id) ? (isParkShowroom(id) ? P2_BALCONY_DOORS : P2_REAR_DOORS).map((d) => doorOnFloor(d, id)) : []);
+/** Corredizas de un piso. P5: calle posterior (501–505) y terraza (508–510). */
+export const balconyDoorsOf = (id: TowerId): DoorDef[] => {
+  if (!isShowroomFloor(id)) return [];
+  const rear = (isParkShowroom(id) ? P2_BALCONY_DOORS : P2_REAR_DOORS).map((d) => doorOnFloor(d, id));
+  return id === "P5" ? [...rear, ...TERRACE_P5_DOORS] : rear;
+};
 /** Todas las corredizas de los pisos showroom. */
 export const SHOWROOM_BALCONY_DOORS: DoorDef[] = SHOWROOM_FLOORS.flatMap((id) => balconyDoorsOf(id));
