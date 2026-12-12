@@ -57,7 +57,7 @@ import { buildShowroom202 } from "./showroom202.ts";
 import { buildShowroom203_207 } from "./showroom203_207.ts";
 import { buildShowroom208_210 } from "./showroom208_210.ts";
 import { buildShowroomP5Front } from "./showroomP5Front.ts";
-import { isSliderWindow208 } from "../../balcony208_210.ts";
+import { isSliderWindow208, isTerraceSlider } from "../../balcony208_210.ts";
 import { isSliderWindow } from "../../balcony203_207.ts";
 import { buildTowerFireDoor } from "./fireDoor.ts";
 import { isParkShowroom, isShowroomFloor } from "../../showroomFloors.ts";
@@ -255,7 +255,7 @@ function buildFloor(put0: Put, id: TowerId) {
     // Apto 201: el vano del balcón lleva la corrediza del showroom (showroom201.ts)
     const slider201 = isShowroomFloor(id) && (wd as { block?: string }).block === "*U176" && Math.abs(mx - 23.37) < 0.3 && Math.abs(my - 44.317) < 0.2;
     const slider202 = isShowroomFloor(id) && (wd as { block?: string }).block === "*U177" && Math.abs(mx - 19.237) < 0.3 && Math.abs(my - 44.317) < 0.2;
-    const slider203 = isShowroomFloor(id) && (isSliderWindow(mx, my) || isSliderWindow208(mx, my));
+    const slider203 = isShowroomFloor(id) && (isSliderWindow(mx, my) || (id === "P5" ? isTerraceSlider(mx, my) : isSliderWindow208(mx, my)));
     if (!isParkWindow(id, wd) && !slider201 && !slider202 && !slider203) windowFrame(put, wd, z + sill, z + WINDOW_HEAD);
   }
   // rendijas entre el muro de fachada y el vidrio de la zona de ropas (x01–x05, Pisos 2–4): muro lleno + pintura interior
@@ -460,8 +460,8 @@ export function buildTower(put: Put) {
       buildShowroom201(put, id);
       buildShowroom202(put, id);
       buildShowroom203_207(put, id);
-      if (isParkShowroom(id)) buildShowroom208_210(put, id);
-      else buildShowroomP5Front(put);
+      buildShowroom208_210(put, id);
+      if (!isParkShowroom(id)) buildShowroomP5Front(put);
     }
   }
   buildRoofTiles(put);

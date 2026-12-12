@@ -16,7 +16,7 @@ import { X03_ROOMS } from "../../apto203.ts";
 import { p2RoomsFor } from "../../aptosP2.ts";
 import { wetRings } from "../../wetTiles.ts";
 import { BOX_203_204, BOX_205_207, isSliderWindow } from "../../balcony203_207.ts";
-import { BOX_208_210, isSliderWindow208 } from "../../balcony208_210.ts";
+import { BOX_208_210, isSliderWindow208, isTerraceSlider } from "../../balcony208_210.ts";
 import { isParkShowroom, isShowroomFloor } from "../../showroomFloors.ts";
 
 /** Apto 201 (P2, columna x01): el showroom (showroom201.ts) amuebla y viste todo el apartamento. */
@@ -32,7 +32,7 @@ const skip201 = (id: TowerId, f: { kind?: string; x0: number; y0: number; x1: nu
   if (isShowroomFloor(id) && !!f.kind && KIT_KINDS.has(f.kind) && BOX_205_207.some((b) => inBox(b, x, y))) return true;
   if (isParkShowroom(id) && !!f.kind && KIT_KINDS.has(f.kind) && BOX_208_210.some((b) => inBox(b, x, y))) return true;
   // Piso 5, 508–510: los sanitarios y la lavadora los viste bathKit en la planta N5 (el genérico se salta).
-  if (id === "P5" && !!f.kind && KIT_KINDS.has(f.kind) && x > 9.4 && x < 28 && y < 21.6) return true;
+  if (id === "P5" && !!f.kind && (KIT_KINDS.has(f.kind) || LUX_KINDS.has(f.kind) || f.kind === "armchair") && x > 9.4 && x < 28 && y < 22) return true;
   return in201(id, x, y) || (isShowroomFloor(id) && !!f.kind && LUX_KINDS.has(f.kind) && BOX_205_207.some((b) => inBox(b, x, y))) || (isParkShowroom(id) && !!f.kind && (LUX_KINDS.has(f.kind) || f.kind === "armchair") && BOX_208_210.some((b) => inBox(b, x, y)));
 };
 import { aptLeaf } from "../core/doorLeaves.ts";
@@ -984,7 +984,7 @@ function curtains(put: Put, id: TowerId, z: number) {
     const alongX = w.axis === "x";
     const midX = (w.x0 + w.x1) / 2;
     const midY = (w.y0 + w.y1) / 2;
-    if (in201(id, midX, midY) || (isShowroomFloor(id) && (isSliderWindow(midX, midY) || isSliderWindow208(midX, midY)))) continue;
+    if (in201(id, midX, midY) || (isShowroomFloor(id) && (isSliderWindow(midX, midY) || isSliderWindow208(midX, midY) || isTerraceSlider(midX, midY)))) continue;
     for (const s of [-1, 1] as const) {
       const qx = midX + (alongX ? 0 : s * 0.5);
       const qy = midY + (alongX ? s * 0.5 : 0);
