@@ -14,7 +14,7 @@ import { X01_BOX, X01_ROOMS } from "../../apto201.ts";
 import { X02_BOX, X02_ROOMS } from "../../apto202.ts";
 import { X03_ROOMS } from "../../apto203.ts";
 import { p2RoomsFor } from "../../aptosP2.ts";
-import { wetRings } from "../../wetTiles.ts";
+import { P5_BATHS, P5_LAUNDRY, wetRings } from "../../wetTiles.ts";
 import { BOX_203_204, BOX_205_207, isSliderWindow } from "../../balcony203_207.ts";
 import { BOX_208_210, isSliderWindow208, isTerraceSlider } from "../../balcony208_210.ts";
 import { isParkShowroom, isShowroomFloor } from "../../showroomFloors.ts";
@@ -781,7 +781,8 @@ function roomFloors(put: Put, id: TowerId, z: number) {
     const apt = apartmentAt(id, x, y);
     if (!apt) continue;
     // Apto x01: ceramic follows the wall faces of each space exactly (below), not the 0.35 m grid
-    if (apt.id.endsWith("01") || apt.id.endsWith("02") || apt.id.endsWith("03") || p2RoomsFor(apt.id, apt.sheetArea ?? apt.area)) continue;
+    // Piso 5: nunca la grilla de 0,35 m (sangra el baño al hall y deja madera en la ducha)
+    if (id === "P5" || apt.id.endsWith("01") || apt.id.endsWith("02") || apt.id.endsWith("03") || p2RoomsFor(apt.id, apt.sheetArea ?? apt.area)) continue;
     const m = overlay(roomAt(id, x, y));
     if (m) grid[j * nx + i] = m;
   }
@@ -801,17 +802,24 @@ function roomFloors(put: Put, id: TowerId, z: number) {
     for (let jj = j; jj <= j1; jj++) for (let ii = i; ii <= i1; ii++) used[jj * nx + ii] = 1;
     put(m, box(x0 + i * S, z + 0.028, y0 + j * S, x0 + (i1 + 1) * S, z + 0.04, y0 + (j1 + 1) * S));
   }
+  // En P5 la zona de ropas también va en cerámica, recortada a su polígono. En P2–P4 sigue en madera.
+  const floorMat = (name: string | null): "bathTile" | "tile" | null => {
+    const m = overlay(name);
+    if (m) return m;
+    if (id === "P5" && /ropas/.test((name ?? "").toLowerCase())) return "bathTile";
+    return null;
+  };
   // Apto x01 (si la planta lo tiene): cerámica de piso exacta por espacio (baños, cocina, ropas, balcón)
   if (p.apartments.some((a) => a.id?.endsWith("01"))) {
     for (const r of X01_ROOMS) {
-      const m = overlay(r.name);
+      const m = floorMat(r.name);
       if (m) for (const t of wetRings("01", r)) put(m, prism(t, z + 0.028, z + 0.04));
     }
   }
   // Apto x02: igual, por los polígonos de apto202.ts
   if (p.apartments.some((a) => a.id?.endsWith("02"))) {
     for (const r of X02_ROOMS) {
-      const m = overlay(r.name);
+      const m = floorMat(r.name);
       if (m) for (const t of wetRings("02", r)) put(m, prism(t, z + 0.028, z + 0.04));
     }
   }
@@ -819,16 +827,20 @@ function roomFloors(put: Put, id: TowerId, z: number) {
   for (const a of p.apartments) {
     const rooms = a.id ? p2RoomsFor(a.id, a.sheetArea ?? a.area) : null;
     for (const r of rooms ?? []) {
-      const m = overlay(r.name);
+      const m = floorMat(r.name);
       if (m) for (const t of wetRings(a.id!, r)) put(m, prism(t, z + 0.028, z + 0.04));
     }
   }
   // Apto x03: igual, por los polígonos de apto203.ts
   if (p.apartments.some((a) => a.id?.endsWith("03"))) {
     for (const r of X03_ROOMS) {
-      const m = overlay(r.name);
+      const m = floorMat(r.name);
       if (m) for (const t of wetRings("03", r)) put(m, prism(t, z + 0.028, z + 0.04));
     }
+  }
+  // 508–510: polígonos de N5 (los del Piso 2 están en la y vieja y la grilla sangra)
+  if (id === "P5") {
+    for (const rings of [...Object.values(P5_BATHS), ...Object.values(P5_LAUNDRY)]) for (const t of rings) put("bathTile", prism(t, z + 0.028, z + 0.04));
   }
 }
 
@@ -880,6 +892,8 @@ function lights(putD: Put, id: TowerId, z: number) {
 function isBathInterior(id: TowerId, x: number, y: number) {
   const apt = apartmentAt(id, x, y);
   if (!apt) return false;
+  const baths = id === "P5" ? P5_BATHS[apt.id?.slice(-2) ?? ""] : undefined;
+  if (baths) return baths.some((r) => pointInRingT(x, y, r));
   // el enchape solo dentro del polígono del baño (antes un rótulo cercano enchapaba alcobas, comedor y entrada)
   const rn = (roomAt(id, x, y) ?? "").toLowerCase();
   if (rn && !/baño|bano/.test(rn)) return false;
@@ -950,6 +964,8 @@ function aptCeilings(put: Put, id: TowerId, z: number) {
     const ny = Math.ceil((y1 - y0) / S);
     const ok = (x: number, y: number) => {
       if (!pointInRingT(x, y, a.ring)) return false;
+      // 508–510: el cielo raso no cruza la fachada (y = 3,30) hacia la terraza
+      if (id === "P5" && x > 9.5 && x < 28 && y < 3.32) return false;
       const n = (roomAt(id, x, y) ?? "").toLowerCase();
       return !/balc[oó]n|terraza|patio|vacio|vacío/.test(n);
     };
@@ -985,6 +1001,7 @@ function curtains(put: Put, id: TowerId, z: number) {
     const midX = (w.x0 + w.x1) / 2;
     const midY = (w.y0 + w.y1) / 2;
     if (in201(id, midX, midY) || (isShowroomFloor(id) && (isSliderWindow(midX, midY) || isSliderWindow208(midX, midY) || isTerraceSlider(midX, midY)))) continue;
+    if (id === "P5" && midX > 9.5 && midX < 28 && midY < 3.5) continue;
     for (const s of [-1, 1] as const) {
       const qx = midX + (alongX ? 0 : s * 0.5);
       const qy = midY + (alongX ? s * 0.5 : 0);
@@ -1059,6 +1076,7 @@ export function buildInteriors(put0: Put, id: TowerId) {
   roomFloors(put, id, z);
   aptCeilings(put, id, z);
   for (const b of aptPaintPieces(id)) {
+    if (id === "P5" && b.cx > 9.5 && b.cx < 28 && b.cy < 3.15) continue;
     const g = new THREE.BoxGeometry(b.len, b.z1 - b.z0, b.T);
     g.rotateY(-Math.atan2(b.uy, b.ux));
     g.translate(b.cx, (b.z0 + b.z1) / 2, b.cy);

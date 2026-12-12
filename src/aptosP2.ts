@@ -196,6 +196,8 @@ export function p2RoomsFor(aptId: string, area: number): X01Room[] | null {
   const s = aptId.slice(-2);
   const fl = aptId[0];
   if ((fl === "3" || fl === "4") && P34_AREAS[s] !== undefined && Math.abs(area - P34_AREAS[s]) < 0.05) return p34Rooms(a);
+  // Piso 5, apto 505: la lámina difiere 0,26 m² del Piso 2, pero los baños y la ropas conservan las mismas caras.
+  if (fl === "5" && Math.abs(area - P2_AREAS[a.id]) < 0.5) return a.rooms;
   return null;
 }
 /** Áreas (hoja DWG) de x08–x10 en los Pisos 3 y 4. */

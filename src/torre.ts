@@ -23,7 +23,7 @@ import { P5_FRONT_BLOCKERS, P5_SOCIAL_BATH_BLOCKERS, balconyDoorsOf, frontBalcon
 import { BALCONY_201_FIXED, SHOWROOM_201_BLOCKERS, X01_BEDS } from "./balcony201.ts";
 import { BALCONY_202_FIXED, SHOWROOM_202_BLOCKERS, X02_BEDS } from "./balcony202.ts";
 import { SHOWROOM_203_207_BLOCKERS, SLIDERS_203_205, X03_X04_BEDS, X05_BEDS, SOFAS_206_207, sliderFixed } from "./balcony203_207.ts";
-import { SHOWROOM_208_210_BLOCKERS, SLIDERS_208_210, TERRACE_SLIDERS_P5, X08_X10_BEDS, sliderFixed208, terraceFixedP5 } from "./balcony208_210.ts";
+import { P5_SHOWROOM_BLOCKERS, SHOWROOM_208_210_BLOCKERS, SLIDERS_208_210, TERRACE_SLIDERS_P5, X08_X10_BEDS, sliderFixed208, terraceFixedP5 } from "./balcony208_210.ts";
 
 export interface TowerWall {
   ring: Ring;
@@ -857,7 +857,7 @@ export function towerCollision(id: TowerId): CollisionGeom {
   if (isShowroomFloor(id)) {
     const park = isParkShowroom(id)
       ? [...SLIDERS_208_210.map(sliderFixed208), ...(id === "P2" ? SHOWROOM_208_210_BLOCKERS : [...SHOWROOM_208_210_BLOCKERS.filter((q) => q.y0 > 0), ...frontBalconyBlockers(id)])]
-      : [...P5_SOCIAL_BATH_BLOCKERS, ...P5_FRONT_BLOCKERS, ...TERRACE_SLIDERS_P5.map(terraceFixedP5)];
+      : [...P5_SOCIAL_BATH_BLOCKERS, ...P5_FRONT_BLOCKERS, ...P5_SHOWROOM_BLOCKERS, ...TERRACE_SLIDERS_P5.map(terraceFixedP5)];
     for (const r of [BALCONY_201_FIXED, ...SHOWROOM_201_BLOCKERS, BALCONY_202_FIXED, ...SHOWROOM_202_BLOCKERS, ...SLIDERS_203_205.map(sliderFixed), ...SHOWROOM_203_207_BLOCKERS, ...park]) obstacles.push(rectRing(r));
   }
   if (id === "P5") for (const d of TERRACE_DIVIDERS) obstacles.push(rectRing(d));

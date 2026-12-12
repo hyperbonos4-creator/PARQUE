@@ -8,7 +8,7 @@
  */
 import * as THREE from "three";
 import { WINDOW_HEAD, plan, pointInRingT, roomAt } from "../../torre.ts";
-import { B210, BOX_208_210, SLIDERS_208_210, SOUTH_WALL } from "../../balcony208_210.ts";
+import { B210, BOX_208_210, SLIDERS_208_210, SOUTH_WALL, n5PlanY } from "../../balcony208_210.ts";
 import type { Slider } from "../../balcony203_207.ts";
 import type { Put } from "../core/geometry.ts";
 import { facadeSlider } from "./balconySliderFacade.ts";
@@ -22,23 +22,11 @@ import type { TowerId } from "../../vertical.ts";
 type Face = "x+" | "x-" | "y+" | "y-";
 export const ART_REPORT_208: Array<{ apt: string; x: number; y: number; face: Face; w: number; ok: boolean; why?: string }> = [];
 
-/** P4 → N5: 508/509 se corren con la fachada; en 510 solo la sala (el resto coincide con P4). */
-function n5PlanY(x: number, y: number) {
-  if (x >= 21.5) {
-    if (y < 3.6) return y + 2.5;
-    if (y < 6.5) return y + 1.15;
-    return y;
-  }
-  if (y < 4.2) return y + 2.3;
-  if (y < 9.5) return y + 1.8;
-  if (y < 14.5) return y + 0.7;
-  if (y < 17.2) return y + 0.2;
-  return y;
-}
-
 export function buildShowroom208_210(put0: Put, id: TowerId = "P2") {
   if (id === "P5") {
     const raw = put0;
+    // Nada del interior puede quedar al sur de la fachada (y = 3,30): cortinas, tapetes y plantas
+    // que caigan enteros sobre la terraza se descartan; un borde que apenas asoma se mete adentro.
     put0 = (name, g) => {
       g.computeBoundingBox();
       const bb = g.boundingBox;
@@ -47,6 +35,14 @@ export function buildShowroom208_210(put0: Put, id: TowerId = "P2") {
         const y = (bb.min.z + bb.max.z) / 2;
         const ny = n5PlanY(x, y);
         if (Math.abs(ny - y) > 1e-3) g.translate(0, 0, ny - y);
+        g.computeBoundingBox();
+        const b2 = g.boundingBox;
+        if (b2 && x > 9.4 && x < 28 && b2.min.z < 3.3) {
+          const depth = b2.max.z - b2.min.z;
+          const over = 3.3 - b2.min.z;
+          if (b2.max.z <= 3.32 || over > Math.max(0.15, depth * 0.45)) return;
+          g.translate(0, 0, over + 0.02);
+        }
       }
       raw(name, g);
     };
@@ -346,27 +342,35 @@ export function buildShowroom208_210(put0: Put, id: TowerId = "P2") {
     apt = a;
     const is209 = a === "209";
     const S = SLIDERS_208_210.find((q) => q.apt === a)!;
-    // sala: sofá de bouclé del DWG + butaca + travertino + tapete tejido + muro de listones con TV
-    sofa(is209 ? 18.58 : 12.79, 1.07, is209 ? 19.2 : 13.41, 2.87, "x0", is209 ? "srSage" : "srTerracotta");
-    RB("srLinen", (is209 ? 18.62 : 12.83), 2.35, (is209 ? 19.0 : 13.21), 2.8, 0.43, 0.47, 0.02); // manta
-    rug(13.55 + dx, 0.75, 15.35 + dx, 3.15, "srBoucle");
-    coffee(13.75 + dx, 1.6, 14.45 + dx, 2.35);
+    const p5 = id === "P5";
+    // sala: en P5 el sofá y la mesa quedan al norte de la corrediza (y origen 2,00–3,70 → 4,30 tras n5PlanY)
+    sofa(is209 ? 18.58 : 12.79, p5 ? 2.0 : 1.07, is209 ? 19.2 : 13.41, p5 ? 3.7 : 2.87, "x0", is209 ? "srSage" : "srTerracotta");
+    RB("srLinen", (is209 ? 18.62 : 12.83), p5 ? 3.15 : 2.35, (is209 ? 19.0 : 13.21), p5 ? 3.6 : 2.8, 0.43, 0.47, 0.02); // manta
+    rug(13.55 + dx, p5 ? 1.85 : 0.75, 15.35 + dx, p5 ? 3.9 : 3.15, "srBoucle");
+    coffee(13.75 + dx, p5 ? 2.5 : 1.6, 14.45 + dx, p5 ? 3.2 : 2.35);
     tvWall(15.721 + dx, 2.0, "x-", 1.8);
     armchair(14.85 + dx, 3.2, 15.45 + dx, 3.75, "y1", is209 ? "srTerracotta" : "srSage");
     ART(is209 ? "srArt0" : "srArt2", 13.9 + dx, 3.89, "y-", 0.9, 1.15, 1.8);
-    drapes(S.x0, S.x1, SOUTH_WALL.y1, 1);
+    if (!p5) drapes(S.x0, S.x1, SOUTH_WALL.y1, 1);
     DOWN(14.1 + dx, 2.0, 1.0);
-    // comedor para 6 (mesa a lo largo de y, sobre el bloque del DWG)
-    const tx = is209 ? 16.37 : 10.7;
-    dining6(tx, 1.4, tx + 0.9, 3.2);
+    // comedor para 6. En P5 va al norte de la isla N5 (y 4,46–5,66) para no flotar encima del mesón.
+    const tx = p5 ? (is209 ? 16.8 : 11.15) : is209 ? 16.37 : 10.7;
+    dining6(tx, p5 ? 4.55 : 1.4, tx + 0.9, p5 ? 6.15 : 3.2);
     if (is209) ART("srArt1", 15.856, 2.3, "x+", 1.0, 1.2, 1.85);
-    PLANT("ficus", is209 ? 16.15 : 10.35, 0.5, 0.13, 0.4, 1.5, { x0: is209 ? 15.9 : 10.08, y0: 0.2, x1: is209 ? 16.45 : 10.62, y1: 0.8 });
-    // cocina: salpicadero de mármol, isla con taburetes y colgantes (la campana queda sobre el fogón, y ≥ 5,97)
-    backsplashY(is209 ? 15.856 : 10.045, 5.55, 8.5, 1);
-    const ix = is209 ? 15.86 : 9.99;
-    for (const x of [0.75, 1.4]) pendant(ix + x, 5.17, 0.8, 0.13);
-    for (const x of [0.43, 0.91, 1.37]) stool(ix + x, 4.66);
-    fruit(ix + 1.25, 5.2);
+    if (!p5) PLANT("ficus", is209 ? 16.15 : 10.35, 0.5, 0.13, 0.4, 1.5, { x0: is209 ? 15.9 : 10.08, y0: 0.2, x1: is209 ? 16.45 : 10.62, y1: 0.8 });
+    // cocina: en P5 el salpicadero de P4 cae dentro del muro de fachada; los taburetes se sientan en la isla del DWG
+    if (!p5) backsplashY(is209 ? 15.856 : 10.045, 5.55, 8.5, 1);
+    if (p5) {
+      const sx = is209 ? 17.39 : 11.72;
+      for (const y of [2.45, 2.75, 3.05]) stool(sx, y);
+      fruit(is209 ? 16.85 : 11.18, 2.76);
+      for (const x of is209 ? [16.67, 17.03] : [11.0, 11.36]) pendant(x, 2.76, 0.8, 0.13);
+    } else {
+      const ix = is209 ? 15.86 : 9.99;
+      for (const x of [0.75, 1.4]) pendant(ix + x, 5.17, 0.8, 0.13);
+      for (const x of [0.43, 0.91, 1.37]) stool(ix + x, 4.66);
+      fruit(ix + 1.25, 5.2);
+    }
     ART(is209 ? "srArt2" : "srArt1", is209 ? 18.376 : 12.721, 5.6, "x-", 0.8, 1.15, 1.75);
     // Balcón de 1,00 m: solo deck y apliques. Sin sofá ni butaca (no caben sin atravesar la baranda).
     // Las materas compactas van en la esquina muro–extremo (fachadas/balcones.ts).
@@ -403,12 +407,13 @@ export function buildShowroom208_210(put0: Put, id: TowerId = "P2") {
   apt = "210";
   {
     const S = SLIDERS_208_210.find((q) => q.apt === "210")!;
-    sofa(24.7, 1.07, 25.33, 2.87, "x1", "srSage");
-    rug(22.6, 0.75, 24.6, 3.1, "srBoucle");
-    coffee(23.3, 1.6, 24.0, 2.35);
+    const p5 = id === "P5";
+    sofa(24.7, p5 ? 2.0 : 1.07, 25.33, p5 ? 3.7 : 2.87, "x1", "srSage");
+    rug(22.6, p5 ? 1.85 : 0.75, 24.6, p5 ? 3.9 : 3.1, "srBoucle");
+    coffee(23.3, p5 ? 2.5 : 1.6, 24.0, p5 ? 3.2 : 2.35);
     tvWall(21.71, 1.9, "x+", 1.8);
     armchair(23.6, 2.85, 24.2, 3.35, "y1", "srTerracotta");
-    drapes(S.x0, S.x1, SOUTH_WALL.y1, 1);
+    if (!p5) drapes(S.x0, S.x1, SOUTH_WALL.y1, 1);
     DOWN(23.4, 1.9, 1.0);
     dining6(23.0, 4.5, 24.7, 5.4);
     ART("srArt0", 21.71, 5.0, "x+", 1.0, 1.2, 1.85);

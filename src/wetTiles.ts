@@ -59,3 +59,18 @@ export const WET_TILES: Record<string, Record<string, Pt[][]>> = {
 export function wetRings(aptId: string, r: { key: string; ring: Pt[] }): Pt[][] {
   return WET_TILES[aptId.slice(-2)]?.[r.key] ?? [r.ring];
 }
+
+/**
+ * Baños y ropas de 508–510 en las caras reales de N5 (el Piso 2 no coincide: la fachada está en y = 3,30).
+ * Cada rectángulo es la cara interior del muro, así la ducha queda cubierta y el hall sigue en madera.
+ */
+export const P5_BATHS: Record<string, Pt[][]> = {
+  "08": [R(13.412, 9.72, 15.711, 10.92), R(10.276, 11.139, 11.592, 13.439)],
+  "09": [R(19.261, 9.72, 21.561, 10.92), R(15.862, 11.139, 17.262, 13.439)],
+  "10": [R(22.931, 13.584, 24.231, 15.884), R(21.711, 19.914, 24.014, 21.309)],
+};
+export const P5_LAUNDRY: Record<string, Pt[][]> = {
+  "08": [R(10.276, 13.559, 11.592, 16.13)],
+  "09": [R(15.862, 13.559, 17.261, 16.13)],
+  "10": [R(23.431, 9.763, 25.331, 11.354)],
+};
