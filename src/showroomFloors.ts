@@ -27,9 +27,10 @@ import { BALCONY_201_DOOR } from "./balcony201.ts";
 import { BALCONY_202_DOOR } from "./balcony202.ts";
 import { BALCONY_203_205_DOORS } from "./balcony203_207.ts";
 import { BALCONY_208_210_DOORS, TERRACE_P5_DOORS } from "./balcony208_210.ts";
+import { n6BalconyDoors } from "./balconyN6.ts";
 import type { TowerId } from "./vertical.ts";
 
-export const SHOWROOM_FLOORS = ["P2", "P3", "P4", "P5"] as const;
+export const SHOWROOM_FLOORS = ["P2", "P3", "P4", "P5", "P6", "P7"] as const;
 export type ShowroomFloor = (typeof SHOWROOM_FLOORS)[number];
 export const isShowroomFloor = (id: string): id is ShowroomFloor => (SHOWROOM_FLOORS as readonly string[]).includes(id);
 /** Balcones del frente parque (208–210) y su showroom: solo Pisos 2–4. En el Piso 5 la fachada retrocede a y = 3,30. */
@@ -48,7 +49,7 @@ export function doorOnFloor(d: DoorDef, id: TowerId): DoorDef {
 }
 /** Hoja/puerta de cualquier piso showroom → su id en el Piso 2 (para buscar los datos de la corrediza). */
 export function toP2(part: string): string | null {
-  const m = part.match(/^P([2-5])-balcon(?:-([2-5])(\d\d))?(-slide)?$/);
+  const m = part.match(/^P([2-7])-balcon(?:-([2-7])(\d\d))?(-slide)?$/);
   if (!m) return null;
   if (m[1] === "2") return part;
   if (!m[2]) return null;
@@ -91,7 +92,9 @@ const P2_BALCONY_DOORS: DoorDef[] = [...P2_REAR_DOORS, ...BALCONY_208_210_DOORS]
 export const balconyDoorsOf = (id: TowerId): DoorDef[] => {
   if (!isShowroomFloor(id)) return [];
   const rear = (isParkShowroom(id) ? P2_BALCONY_DOORS : P2_REAR_DOORS).map((d) => doorOnFloor(d, id));
-  return id === "P5" ? [...rear, ...TERRACE_P5_DOORS] : rear;
+  if (id === "P5") return [...rear, ...TERRACE_P5_DOORS];
+  if (id === "P6" || id === "P7") return [...rear, ...n6BalconyDoors(id)];
+  return rear;
 };
 /** Todas las corredizas de los pisos showroom. */
 export const SHOWROOM_BALCONY_DOORS: DoorDef[] = SHOWROOM_FLOORS.flatMap((id) => balconyDoorsOf(id));

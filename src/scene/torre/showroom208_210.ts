@@ -23,6 +23,8 @@ type Face = "x+" | "x-" | "y+" | "y-";
 export const ART_REPORT_208: Array<{ apt: string; x: number; y: number; face: Face; w: number; ok: boolean; why?: string }> = [];
 
 export function buildShowroom208_210(put0: Put, id: TowerId = "P2") {
+  // P6/P7: el frente es el de N6 (showroomN6Front). Aquí solo vive la planta de P2–P5.
+  if (id === "P6" || id === "P7") return;
   if (id === "P5") {
     const raw = put0;
     // Nada del interior puede quedar al sur de la fachada (y = 3,30): cortinas, tapetes y plantas

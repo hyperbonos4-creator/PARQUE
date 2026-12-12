@@ -74,3 +74,16 @@ export const P5_LAUNDRY: Record<string, Pt[][]> = {
   "09": [R(15.862, 13.559, 17.261, 16.13)],
   "10": [R(23.431, 9.763, 25.331, 11.354)],
 };
+
+/**
+ * Baños de 608–610 / 708–710 en las caras de N6/N7.
+ * El baño principal de x08/x09 sube 0,40 m respecto a N5; el social y el de x10 no se mueven.
+ * El balcón (y 3,48–4,52) queda en baldosa, sin madera y sin cruzar la fachada (y = 4,56).
+ */
+export const N6_BATHS: Record<string, Pt[][]> = {
+  "08": [R(13.412, 10.12, 15.711, 11.32), R(10.276, 11.139, 11.592, 13.439)],
+  "09": [R(19.261, 10.12, 21.561, 11.32), R(15.862, 11.139, 17.262, 13.439)],
+  "10": [R(22.931, 13.584, 24.231, 15.884), R(21.711, 19.914, 24.014, 21.309)],
+};
+export const N6_LAUNDRY: Record<string, Pt[][]> = P5_LAUNDRY;
+export const N6_BALCONY: Pt[][] = [R(10.05, 3.48, 15.65, 4.52), R(15.95, 3.48, 21.48, 4.52), R(21.78, 3.48, 25.22, 4.52)];
