@@ -78,7 +78,8 @@ export const SHOWROOM_208_210_BLOCKERS: Rect[] = [
   { x0: 23.0, y0: 4.5, x1: 24.7, y1: 5.4 }, // comedor
   { x0: 21.75, y0: -0.9, x1: 22.95, y1: -0.35 }, // butacas de exterior
   { x0: 24.57, y0: -0.85, x1: 24.97, y1: -0.35 }, // ave del paraíso
-  { x0: 21.73, y0: 9.0, x1: 22.28, y1: 10.4 }, // escritorio
+  { x0: 22.9, y0: 10.0, x1: 23.3, y1: 11.4 }, // escritorio contra el muro oriente del estudio (paso libre ≥ 0,80 m)
+  { x0: 22.55, y0: 10.45, x1: 22.95, y1: 10.95 }, // silla del escritorio
   { x0: 24.45, y0: 18.05, x1: 24.85, y1: 18.43 }, // mesitas
   { x0: 26.65, y0: 18.05, x1: 27.05, y1: 18.43 },
   { x0: 24.5, y0: 14.83, x1: 24.9, y1: 15.2 },

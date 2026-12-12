@@ -204,21 +204,20 @@ export function buildShowroom203_207(put0: Put) {
     CY("srCeramic", ax ? cx + n * 0.2 : cx + len / 2 - 0.3, ax ? cy + len / 2 - 0.3 : cy + n * 0.2, 0.05, 0.07, 0.6, 0.86, 20);
   };
   /** Comedor de nogal con 4 sillas tapizadas y 2 colgantes (mesa a lo largo de x). */
-  const dining = (x0: number, y0: number, x1: number, y1: number) => {
+  /** Mesa de comedor para 2 contra el muro (lado largo en y), sillas a oriente y occidente, un colgante. */
+  const bistro = (x0: number, y0: number, x1: number, y1: number) => {
     RB("srWalnut", x0, y0, x1, y1, 0.72, 0.76, 0.02);
-    for (const [px, py] of [[x0 + 0.08, y0 + 0.08], [x1 - 0.12, y0 + 0.08], [x0 + 0.08, y1 - 0.12], [x1 - 0.12, y1 - 0.12]]) B("srBlack", px, py, px + 0.04, py + 0.04, 0, 0.72);
-    const cx = (x0 + x1) / 2;
-    for (const sx of [cx - 0.3, cx + 0.3]) for (const s of [-1, 1]) {
-      const yy = s < 0 ? y0 - 0.42 : y1 + 0.04;
-      RB("srBoucle", sx - 0.2, yy, sx + 0.2, yy + 0.38, 0.42, 0.48, 0.03);
-      const by = s < 0 ? yy : yy + 0.34;
-      RB("srBoucle", sx - 0.2, by, sx + 0.2, by + 0.04, 0.48, 0.86, 0.02);
-      for (const [dx, dy] of [[-0.17, 0.02], [0.15, 0.02], [-0.17, 0.33], [0.15, 0.33]]) B("srBlack", sx + dx, yy + dy, sx + dx + 0.02, yy + dy + 0.02, 0, 0.42);
+    for (const [px, py] of [[x0 + 0.06, y0 + 0.06], [x1 - 0.1, y0 + 0.06], [x0 + 0.06, y1 - 0.1], [x1 - 0.1, y1 - 0.1]]) B("srBlack", px, py, px + 0.04, py + 0.04, 0, 0.72);
+    const cy = (y0 + y1) / 2;
+    for (const s of [-1, 1]) {
+      const xx = s < 0 ? x0 - 0.42 : x1 + 0.04;
+      RB("srBoucle", xx, cy - 0.2, xx + 0.38, cy + 0.2, 0.42, 0.48, 0.03);
+      const bx = s < 0 ? xx : xx + 0.34;
+      RB("srBoucle", bx, cy - 0.2, bx + 0.04, cy + 0.2, 0.48, 0.86, 0.02);
+      for (const [dx, dy] of [[0.02, -0.17], [0.02, 0.15], [0.33, -0.17], [0.33, 0.15]]) B("srBlack", xx + dx, cy + dy, xx + dx + 0.02, cy + dy + 0.02, 0, 0.42);
     }
-    CY("srCeramic", cx, (y0 + y1) / 2, 0.08, 0.06, 0.76, 0.9, 20);
-    for (let i = 0; i < 3; i++) CY("srTravertine", cx - 0.06 + i * 0.06, (y0 + y1) / 2 + 0.1, 0.025, 0.025, 0.9, 0.95, 10);
-    pendant(cx - 0.3, (y0 + y1) / 2, 0.85, 0.14);
-    pendant(cx + 0.3, (y0 + y1) / 2, 0.85, 0.14);
+    CY("srCeramic", (x0 + x1) / 2, cy, 0.07, 0.05, 0.76, 0.9, 20);
+    pendant((x0 + x1) / 2, cy, 0.85, 0.14);
   };
   /** Cocina: salpicadero de mármol, tabla, frutero y botella sobre el mesón. */
   const kitchenAccents = (x0: number, x1: number, y: number, n: 1 | -1, items = true) => {
@@ -294,7 +293,8 @@ export function buildShowroom203_207(put0: Put) {
     tvWall(2.318, 43.25, "x+", 1.5);
     drapes(2.547, 4.948, 44.239, -1);
     // cocina abierta: colgantes sobre la isla, taburetes, salpicadero de mármol y accesorios
-    for (const x of [3.4, 4.15]) pendant(x, 41.49, 0.8, 0.13);
+    // colgantes sobre el tramo libre de la isla, lejos del fogón y su campana (x 3,83–4,41) (Luisa 11-dic-2026)
+    for (const x of [3.2, 3.58]) pendant(x, 41.49, 0.8, 0.13);
     for (const x0 of [3.13, 3.59, 4.05]) {
       CY("srBoucle", x0 + 0.17, 41.92, 0.17, 0.17, 0.66, 0.72, 20);
       CY("srBronze", x0 + 0.17, 41.92, 0.018, 0.018, 0.0, 0.66, 8);
@@ -314,10 +314,11 @@ export function buildShowroom203_207(put0: Put) {
     }
     PLANT("strelitzia", 5.12, 44.83, 0.13, 0.45, 1.35, { x0: 4.96, y0: 44.52, x1: 5.27, y1: 45.1 });
     // hab 2 · principal
-    bed(1.27, 33.7, 3.4, 35.7, "y0", true, "srArt0", "srTerracotta");
-    bedside(3.42, 33.74, 3.82, 34.12);
-    RB("srBoucle", 1.5, 35.78, 3.1, 36.1, 0.0, 0.45, 0.04);
-    PLANT("lirio", 3.85, 34.6, 0.12, 0.32, 0.65, { x0: 3.6, y0: 34.3, x1: 4.04, y1: 34.95 });
+    // cama corrida al oriente (antes x 1,27): paso de 0,67 m entre el clóset y la cama hacia el baño principal;
+    // sin banca al pie (cerraba la franja de la puerta)
+    bed(1.8, 33.7, 3.7, 35.7, "y0", true, "srArt0", "srTerracotta");
+    bedside(3.72, 33.74, 4.02, 34.12);
+    bedside(1.38, 33.74, 1.76, 34.12);
     // baño principal (sin rótulo en el DWG)
     shower(0.28, 30.9, 1.48, 31.77, "y1");
     wc(0.95, 31.9, 1.47, 32.34);
@@ -344,13 +345,15 @@ export function buildShowroom203_207(put0: Put) {
     apt = a;
     const Y = (y: number) => y + dy;
     const is207 = a === "207";
-    sofa(is207 ? 3.84 : 3.21, Y(30.09), is207 ? 5.64 : 5.01, Y(30.72), "y1", is207 ? "srSage" : "srTerracotta");
-    ART(is207 ? "srArt1" : "srArt0", is207 ? 4.74 : 4.11, Y(30.736), "y-", 0.9, 1.05, 1.7);
+    sofa(3.62, Y(30.09), 5.18, Y(30.72), "y1", is207 ? "srSage" : "srTerracotta");
+    ART(is207 ? "srArt1" : "srArt0", 4.4, Y(30.736), "y-", 0.9, 1.05, 1.7);
     rug(3.75, Y(28.75), 5.3, Y(29.95), "srBoucle");
-    coffee(3.95, Y(29.0), 4.75, Y(29.55));
+    // mesa de centro hacia el sofá: paso de 0,74 m frente a la consola de TV hacia el baño social y la zona de ropas
+    coffee(4.0, Y(29.3), 4.7, Y(29.72));
     tvWall(4.85, Y(28.176), "y+", 1.5);
     PLANT("ficus", 3.3, Y(30.35), 0.13, 0.4, 1.4, { x0: 3.05, y0: Y(29.95), x1: 3.6, y1: Y(30.7) });
-    dining(5.85, Y(28.9), 7.05, Y(29.7));
+    // comedor compacto contra la fachada, entre la sala y el mesón (antes 4 puestos atravesados en el paso)
+    bistro(5.65, Y(29.95), 6.35, Y(30.69));
     kitchenAccents(6.79, 8.95, Y(30.736), -1);
     if (is207) {
       bed(7.71, 18.01, 9.11, 19.96, "y0", true, "srArt2", "srTerracotta");

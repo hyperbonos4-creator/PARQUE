@@ -21,7 +21,7 @@ import { X03_BATH_WALL, X03_BEDS, X03_PARTY_WALL, X03_ROOMS } from "./apto203.ts
 import { X04_BATH_WALL, X04_BEDS, X04_PARTY_WALL, p2RoomsFor } from "./aptosP2.ts";
 import { BALCONY_201_DOOR, BALCONY_201_FIXED, SHOWROOM_201_BLOCKERS, X01_BEDS } from "./balcony201.ts";
 import { BALCONY_202_DOOR, BALCONY_202_FIXED, SHOWROOM_202_BLOCKERS, X02_BEDS } from "./balcony202.ts";
-import { BALCONY_203_205_DOORS, SHOWROOM_203_207_BLOCKERS, SLIDERS_203_205, X03_X04_BEDS, sliderFixed } from "./balcony203_207.ts";
+import { BALCONY_203_205_DOORS, SHOWROOM_203_207_BLOCKERS, SLIDERS_203_205, X03_X04_BEDS, X05_BEDS, SOFAS_206_207, sliderFixed } from "./balcony203_207.ts";
 import { BALCONY_208_210_DOORS, SHOWROOM_208_210_BLOCKERS, SLIDERS_208_210, X08_X10_BEDS, sliderFixed208 } from "./balcony208_210.ts";
 
 export interface TowerWall {
@@ -605,8 +605,12 @@ export function furnitureOf(id: TowerId): FurnitureItem[] {
 
 /** Apto x01: camas de hab 2 · principal y hab 3 contra la medianera, paso libre al baño y al closet. */
 function x01Bed(f: FurnitureItem): FurnitureItem {
+  if (f.kind === "sofa") {
+    const s = SOFAS_206_207.find((q) => Math.hypot((f.x0 + f.x1) / 2 - q.at[0], (f.y0 + f.y1) / 2 - q.at[1]) < 0.3);
+    return s ? { ...f, ...s.rect } : f;
+  }
   if (f.kind !== "bed") return f;
-  const b = [...X01_BEDS, ...X02_BEDS, ...X03_BEDS, ...X04_BEDS, ...X03_X04_BEDS, ...X08_X10_BEDS].find((q) => Math.hypot((f.x0 + f.x1) / 2 - q.at[0], (f.y0 + f.y1) / 2 - q.at[1]) < 0.5);
+  const b = [...X01_BEDS, ...X02_BEDS, ...X03_BEDS, ...X04_BEDS, ...X03_X04_BEDS, ...X05_BEDS, ...X08_X10_BEDS].find((q) => Math.hypot((f.x0 + f.x1) / 2 - q.at[0], (f.y0 + f.y1) / 2 - q.at[1]) < 0.5);
   return b ? { ...f, ...b.rect } : f;
 }
 

@@ -57,8 +57,8 @@ export const SHOWROOM_203_207_BLOCKERS: Rect[] = [
   { x0: 3.05, y0: 42.95, x1: 3.75, y1: 43.55 }, // mesa de centro
   { x0: 2.3, y0: 44.45, x1: 3.45, y1: 45.1 }, // bistró del balcón
   { x0: 4.98, y0: 44.55, x1: 5.26, y1: 45.1 }, // matera del balcón
-  { x0: 3.42, y0: 33.74, x1: 3.82, y1: 34.12 }, // mesita hab 2 · principal
-  { x0: 1.5, y0: 35.76, x1: 3.1, y1: 36.12 }, // banca al pie de la cama
+  { x0: 3.72, y0: 33.74, x1: 4.02, y1: 34.12 }, // mesitas hab 2 · principal (cama corrida al oriente, sin banca)
+  { x0: 1.38, y0: 33.74, x1: 1.76, y1: 34.12 },
   { x0: 3.27, y0: 30.95, x1: 3.67, y1: 31.35 }, // mesita hab 1
   { x0: 2.84, y0: 36.74, x1: 3.14, y1: 37.1 }, // mesita hab 3
   { x0: 0.28, y0: 30.9, x1: 1.48, y1: 31.77 }, // ducha baño principal
@@ -69,16 +69,25 @@ export const SHOWROOM_203_207_BLOCKERS: Rect[] = [
   { x0: 1.0, y0: 40.92, x1: 1.38, y1: 41.33 }, // vanidad baño
   // 206
   { x0: 4.1, y0: 28.18, x1: 5.6, y1: 28.56 }, // consola TV
-  { x0: 3.95, y0: 29.0, x1: 4.75, y1: 29.55 }, // mesa de centro
-  { x0: 5.85, y0: 28.9, x1: 7.05, y1: 29.7 }, // comedor
+  { x0: 4.0, y0: 29.3, x1: 4.7, y1: 29.72 }, // mesa de centro (paso de 0,74 m frente a la consola)
+  { x0: 5.23, y0: 29.95, x1: 6.77, y1: 30.69 }, // comedor para 2 contra la fachada (mesa + sillas)
   { x0: 7.1, y0: 25.9, x1: 7.5, y1: 26.28 }, // mesita hab 1
   { x0: 5.88, y0: 24.43, x1: 6.28, y1: 24.8 }, // mesita hab 2
   // 207
   { x0: 4.1, y0: 21.72, x1: 5.6, y1: 22.1 }, // consola TV
-  { x0: 4.35, y0: 22.55, x1: 5.15, y1: 23.1 }, // mesa de centro
-  { x0: 5.85, y0: 22.45, x1: 7.05, y1: 23.25 }, // comedor
+  { x0: 4.0, y0: 22.843, x1: 4.7, y1: 23.263 }, // mesa de centro (paso de 0,74 m frente a la consola)
+  { x0: 5.23, y0: 23.493, x1: 6.77, y1: 24.233 }, // comedor para 2 contra la fachada (mesa + sillas)
   { x0: 7.27, y0: 18.0, x1: 7.67, y1: 18.37 }, // mesita hab 1
   { x0: 4.07, y0: 19.32, x1: 4.45, y1: 19.7 }, // mesita hab 2
+];
+
+/** Cama de la hab 2 · principal del 205 corrida al oriente: paso al baño principal entre el clóset y la cama. */
+export const X05_BEDS: Array<{ room: string; at: [number, number]; rect: Rect }> = [{ room: "hab2ppl", at: [2.332, 34.699], rect: { x0: 1.8, y0: 33.7, x1: 3.7, y1: 35.7 } }];
+
+/** Sofás de 206/207 compactos (1,56 m, x 3,62–5,18): sin chocar con el ficus de la esquina ni con la silla del comedor. */
+export const SOFAS_206_207: Array<{ at: [number, number]; rect: Rect }> = [
+  { at: [4.11, 30.405], rect: { x0: 3.62, y0: 30.093, x1: 5.18, y1: 30.718 } },
+  { at: [4.743, 23.948], rect: { x0: 3.62, y0: 23.635, x1: 5.18, y1: 24.26 } },
 ];
 
 /** Cajas de los aptos 203–207 (P2) para que interiores.ts no repita camas, sofás, sillas ni mesas genéricas. */

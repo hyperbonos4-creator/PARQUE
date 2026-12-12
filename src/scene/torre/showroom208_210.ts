@@ -394,21 +394,23 @@ export function buildShowroom208_210(put0: Put) {
     for (const y of [7.36, 7.84, 8.3]) stool(23.72, y);
     fruit(24.24, 7.85);
     // estudio: escritorio de nogal, silla, repisas flotantes con libros y planta de mesa (paso libre al pasillo)
-    B("srWalnut", 21.73, 9.0, 22.28, 10.4, 0.72, 0.76);
-    B("srWalnut", 21.73, 9.0, 21.78, 10.4, 0.0, 0.72);
-    B("srWalnut", 22.23, 9.0, 22.28, 10.4, 0.0, 0.72);
-    B("srOak", 21.75, 9.05, 22.2, 9.5, 0.45, 0.72);
-    PANEL("srBlackGlass", 21.71, 9.75, "x+", 0.6, 0.95, 1.3, 0.03);
-    CY("srCeramic", 22.05, 10.2, 0.04, 0.05, 0.76, 0.95, 14);
-    CY("srSheer", 22.05, 10.2, 0.08, 0.1, 0.95, 1.1, 20);
-    put("srGlobe", new THREE.SphereGeometry(0.03, 10, 8).translate(22.05, Z + 1.0, 10.2));
-    armchair(22.3, 9.45, 22.72, 9.95, "x1", "srLinen");
+    // (Luisa 11-dic-2026: el escritorio contra la fachada cerraba el paso pasillo → cocina a 0,53 m; ahora va
+    // contra el muro oriente del estudio, x 23,311, y el paso queda de 0,80 m)
+    B("srWalnut", 22.9, 10.0, 23.3, 11.4, 0.72, 0.76);
+    B("srWalnut", 22.9, 10.0, 23.3, 10.05, 0.0, 0.72);
+    B("srWalnut", 22.9, 11.35, 23.3, 11.4, 0.0, 0.72);
+    B("srOak", 22.94, 10.05, 23.28, 10.5, 0.45, 0.72);
+    PANEL("srBlackGlass", 23.311, 10.75, "x-", 0.6, 0.95, 1.3, 0.03);
+    CY("srCeramic", 23.0, 11.2, 0.04, 0.05, 0.76, 0.95, 14);
+    CY("srSheer", 23.0, 11.2, 0.08, 0.1, 0.95, 1.1, 20);
+    put("srGlobe", new THREE.SphereGeometry(0.03, 10, 8).translate(23.0, Z + 1.0, 11.2));
+    armchair(22.55, 10.45, 22.95, 10.95, "x0", "srLinen");
     for (const h of [1.45, 1.8]) {
-      B("srWalnut", 21.71, 9.05, 21.97, 10.35, h, h + 0.03);
-      BOOKS(21.72, 9.3, h + 0.03, 4, false, 0.2);
-      BOOKS(21.72, 9.95, h + 0.03, 3, false, 0.2);
+      B("srWalnut", 23.05, 10.05, 23.311, 11.35, h, h + 0.03);
+      BOOKS(23.09, 10.3, h + 0.03, 4, false, 0.2);
+      BOOKS(23.09, 10.95, h + 0.03, 3, false, 0.2);
     }
-    PLANT("lirio", 21.86, 10.25, 0.05, 0.06, 0.22, { x0: 21.74, y0: 10.1, x1: 21.98, y1: 10.36 }, 1.48);
+    PLANT("lirio", 23.16, 11.2, 0.05, 0.06, 0.22, { x0: 23.04, y0: 11.07, x1: 23.29, y1: 11.33 }, 1.48);
     ART("srArt1", 21.71, 15.0, "x+", 1.0, 1.2, 1.85);
     // balcón: deck, 2 butacas de teca, ave del paraíso
     deck(21.64, 25.0);

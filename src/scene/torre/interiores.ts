@@ -14,6 +14,7 @@ import { X01_BOX, X01_ROOMS } from "../../apto201.ts";
 import { X02_BOX, X02_ROOMS } from "../../apto202.ts";
 import { X03_ROOMS } from "../../apto203.ts";
 import { p2RoomsFor } from "../../aptosP2.ts";
+import { wetRings } from "../../wetTiles.ts";
 import { BOX_203_204, BOX_205_207, isSliderWindow } from "../../balcony203_207.ts";
 import { BOX_208_210, isSliderWindow208 } from "../../balcony208_210.ts";
 
@@ -788,14 +789,14 @@ function roomFloors(put: Put, id: TowerId, z: number) {
   if (p.apartments.some((a) => a.id?.endsWith("01"))) {
     for (const r of X01_ROOMS) {
       const m = overlay(r.name);
-      if (m) put(m, prism(r.ring, z + 0.028, z + 0.04));
+      if (m) for (const t of wetRings("01", r)) put(m, prism(t, z + 0.028, z + 0.04));
     }
   }
   // Apto x02: igual, por los polígonos de apto202.ts
   if (p.apartments.some((a) => a.id?.endsWith("02"))) {
     for (const r of X02_ROOMS) {
       const m = overlay(r.name);
-      if (m) put(m, prism(r.ring, z + 0.028, z + 0.04));
+      if (m) for (const t of wetRings("02", r)) put(m, prism(t, z + 0.028, z + 0.04));
     }
   }
   // Aptos x04–x10: igual, por los polígonos de aptosP2.ts (donde la planta es la del Piso 2)
@@ -803,14 +804,14 @@ function roomFloors(put: Put, id: TowerId, z: number) {
     const rooms = a.id ? p2RoomsFor(a.id, a.sheetArea ?? a.area) : null;
     for (const r of rooms ?? []) {
       const m = overlay(r.name);
-      if (m) put(m, prism(r.ring, z + 0.028, z + 0.04));
+      if (m) for (const t of wetRings(a.id!, r)) put(m, prism(t, z + 0.028, z + 0.04));
     }
   }
   // Apto x03: igual, por los polígonos de apto203.ts
   if (p.apartments.some((a) => a.id?.endsWith("03"))) {
     for (const r of X03_ROOMS) {
       const m = overlay(r.name);
-      if (m) put(m, prism(r.ring, z + 0.028, z + 0.04));
+      if (m) for (const t of wetRings("03", r)) put(m, prism(t, z + 0.028, z + 0.04));
     }
   }
 }
