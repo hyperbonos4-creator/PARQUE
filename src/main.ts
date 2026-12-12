@@ -15,7 +15,7 @@ import { APT_DOORS } from "./apartmentDoors.ts";
 import { SHOWROOM_BALCONY_DOORS } from "./showroomFloors.ts";
 import { createScene } from "./scene/index.ts";
 import { texturesReady } from "./scene/textures.ts";
-import { D, W, sampleGround } from "./site";
+import { BASE_X0, BASE_X1, D, FRONT_STREET_Y0, REAR_STREET_DEPTH, W, sampleGround } from "./site";
 import { FRONT_BARRIERS, FRONT_SOLID_ZONE } from "./front.ts";
 import { LEVELS, LEVEL_BY_ID, PARKING_DOORS, levelCollision, levelGround, nextWalkLevel, type LevelId } from "./parking.ts";
 import { FLOORS, FLOOR_Z, LIFT_CARS, LIFT_DOOR_HALF, LIFT_FRONT_Y1, LiftSim, STAIR_CORES, TOWER_IDS, carInner, coreAt, eyeCeiling, groundOf, inLiftZone, isTower, walkFrame, type FloorId, type TowerId, type WalkerEnv } from "./vertical.ts";
@@ -443,7 +443,7 @@ function enterWalk() {
   // Start on the ground below the orbit camera if it is walkable, else at the park entrance.
   const x = persp.position.x;
   const y = -persp.position.z;
-  const inside = x > -18 && x < W + 14 && y > -22 && y < D + 16 && !geom.rooms.some((r) => pointInRing(x, y, r.polygon));
+  const inside = x > BASE_X0 && x < BASE_X1 && y > FRONT_STREET_Y0 && y < D + REAR_STREET_DEPTH && !geom.rooms.some((r) => pointInRing(x, y, r.polygon));
   if (inside && persp.position.y < 6 && !cut) {
     walk.level = "N1";
     walk.x = x;
@@ -800,8 +800,8 @@ function walkStep(dt: number, f: number, s: number, run = false) {
   const my = cos * f - sin * s;
   const st = { x: walk.x, y: walk.y, h: feetH(), level: walk.level as FloorId };
   walkFrame(walkEnv, st, walk, dt, mx, my, speed);
-  walk.x = Math.max(-20, Math.min(W + 16, st.x));
-  walk.y = Math.max(-24, Math.min(D + 18, st.y));
+  walk.x = Math.max(BASE_X0 + 0.2, Math.min(BASE_X1 - 0.2, st.x));
+  walk.y = Math.max(FRONT_STREET_Y0 + 0.2, Math.min(D + REAR_STREET_DEPTH - 0.2, st.y));
   walk.h = st.h;
   walk.level = st.level;
   // riding a lift: the feet follow the car

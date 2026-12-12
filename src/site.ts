@@ -11,10 +11,21 @@ export const D = geom.footprint.depth;
 export const GATES = geom.gates;
 const faceN = D;
 
+/**
+ * Rectangular model base. Sidewalks only on the long sides (no asphalt); the park street
+ * and the rear street are cut to those outer edges. Depth of each street is 9.40 m.
+ */
+export const SIDE_MARGIN = 2.6;
+export const BASE_X0 = -SIDE_MARGIN;
+export const BASE_X1 = W + SIDE_MARGIN;
+export const FRONT_STREET_Y0 = -9.4;
+export const REAR_STREET_DEPTH = 9.4;
+
 export function sampleGround(x: number, y: number): number {
   // Park front: sloped andén, its two steps, the street that follows it and the entrance ramp.
+  // Only inside the rectangular base (the street no longer runs out past the side walks).
   const front = frontGround(x, y);
-  if (front !== null) return front;
+  if (front !== null && x >= BASE_X0 - 0.02 && x <= BASE_X1 + 0.02 && y >= FRONT_STREET_Y0 - 0.02) return front;
 
   const st = sideStairZ(x, y);
   if (st !== null) return st;
@@ -22,30 +33,16 @@ export function sampleGround(x: number, y: number): number {
   const ap = apronZ(x, y);
   if (ap !== null) return ap;
 
-  if (y >= faceN - 0.02 && y < faceN + 26 && x > -14 && x < W + 14) {
-    let z = streetZ(Math.min(W, Math.max(0, x)));
-    if (x < 0) z = streetZ(0);
-    if (x > W) z = streetZ(W) + (x - W) * 0.02;
-    const bank = faceN + 11;
-    if (y > bank) {
-      const t = Math.min(1, (y - bank) / 10);
-      z += t * t * 3;
-    }
-    return z;
+  // Side walks: west at P-1 (N−1.00, flush with the park andén), east level with N+0.00.
+  // They stop where the rear street begins, so the corner reads as a step down to that street.
+  const onSide = (x < -0.02 || x > W + 0.02) && x >= BASE_X0 - 0.05 && x <= BASE_X1 + 0.05;
+  if (onSide && y >= -0.02 && y <= faceN + 0.25) return x < 0 ? P1.z : 0;
+
+  if (y >= faceN - 0.02 && y <= faceN + REAR_STREET_DEPTH + 0.02 && x >= BASE_X0 - 0.02 && x <= BASE_X1 + 0.02) {
+    return streetZ(x);
   }
 
   if (x >= -0.05 && x <= W + 0.05 && y >= -0.2 && y <= faceN) return 0;
 
-  // Low-end cross street: at the park corner it is level with P-1 (N-1.00, SketchUp 3-dic) and
-  // reaches the 0.86 m below the park of section AA toward the rear.
-  if (x < -0.15 && x > -16 && y > -8 && y < faceN + 2) {
-    const ramp = Math.min(1, Math.max(0, (y + 1.2) / 8));
-    return P1.z + (-0.86 - P1.z) * ramp;
-  }
-
-  // Park street (asphalt 0.35 m below the andén, renders) beyond the curb at y = -1.95.
-  if (y < 0.3 && y > -30 && x > -18 && x < W + 18) return y < -1.97 ? -0.35 : 0;
-  if (x > W && x < W + 16 && y > -8 && y < faceN + 6) return 0;
-
-  return streetZ(Math.min(W, Math.max(0, x))) * 0.15;
+  return 0;
 }

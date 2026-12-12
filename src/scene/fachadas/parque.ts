@@ -6,7 +6,7 @@ import audit from "../../data/nivel1.audit.json";
 import geom from "../../data/nivel1.geometry.json";
 import { ANDEN_X0, ANDEN_X1, ANDEN_Y, DOOR_SHIFT, ENTRY, FACADE_X1, RAMP, RAMP_MATERIAL, RECESS_WALL_INTO, RECESS_WALL_Y1, STEP_RISER, STREET_DROP, STREET_Y, rampVertices, rampVisualZ, rampZ, recessWallBottom, sidewalkZ } from "../../front.ts";
 import { SHOP_DOOR_HEAD, VITRINA_BOTTOM_RAIL, VITRINA_GLASS_BOTTOM, doorOnFront } from "../../shopDoors";
-import { W } from "../../site";
+import { BASE_X0, BASE_X1, FRONT_STREET_Y0 } from "../../site";
 import { type Put, archSurround, box, extrudeZ, lifted, pending, plinth, rng, slopedSlab, spandrel } from "../core/geometry.ts";
 import { EL, PARK, SLAB, SOFFIT } from "../core/levels.ts";
 import { numberPlate } from "../core/signs.ts";
@@ -345,15 +345,28 @@ export const RAMP_FILL_BOTTOM = -0.62;
 
 /** Andén, two steps, street, plinth, ramp and curbs of the park front. */
 function buildSidewalk(put: Put) {
-  // andén (paving) and the two risers (concrete) of the edge toward the street
+  // andén (paving) and the two risers (concrete) of the edge toward the street.
+  // The east return continues to the outer edge of the side walk so the base is one rectangle.
   slopedSlab(put, "andenTile", ANDEN_X0, ANDEN_X1, ANDEN_Y, 0, 0, 0.35);
+  slopedSlab(put, "andenTile", ANDEN_X1, BASE_X1, ANDEN_Y, 0, 0, 0.35);
   slopedSlab(put, "andenTile", ANDEN_X0, ANDEN_X1, STREET_Y, ANDEN_Y, STEP_RISER, 0.35);
+  slopedSlab(put, "andenTile", ANDEN_X1, BASE_X1, STREET_Y, ANDEN_Y, STEP_RISER, 0.35);
   slopedSlab(put, "concrete", ANDEN_X0, ANDEN_X1, ANDEN_Y - 0.03, ANDEN_Y, 0, STEP_RISER);
+  slopedSlab(put, "concrete", ANDEN_X1, BASE_X1, ANDEN_Y - 0.03, ANDEN_Y, 0, STEP_RISER);
   slopedSlab(put, "concrete", ANDEN_X0, ANDEN_X1, STREET_Y - 0.03, STREET_Y, STEP_RISER, STEP_RISER);
-  // street: asphalt following the slope with a brick gutter line and the white edge line
-  slopedSlab(put, "asphalt", -10, W + 10, -26, STREET_Y - 0.45, STREET_DROP, 0.4);
-  slopedSlab(put, "brick", -10, W + 10, STREET_Y - 0.45, STREET_Y - 0.03, STREET_DROP, 0.4, 0.004);
-  slopedSlab(put, "lineWhite", -10, W + 10, -9.3, -9.18, STREET_DROP, 0.02, 0.008);
+  slopedSlab(put, "concrete", ANDEN_X1, BASE_X1, STREET_Y - 0.03, STREET_Y, STEP_RISER, STEP_RISER);
+  // street: cut to the side walks, same depth as the rear street, with a concrete outer curb
+  const yAsphalt0 = FRONT_STREET_Y0 + 0.18;
+  const yAsphalt1 = STREET_Y - 0.45;
+  slopedSlab(put, "concrete", BASE_X0, BASE_X1, FRONT_STREET_Y0, FRONT_STREET_Y0 + 0.2, STREET_DROP, 0.64, 0.05);
+  slopedSlab(put, "asphalt", BASE_X0, BASE_X1, yAsphalt0, yAsphalt1, STREET_DROP, 0.55);
+  slopedSlab(put, "brick", BASE_X0, BASE_X1, STREET_Y - 0.45, STREET_Y - 0.03, STREET_DROP, 0.5, 0.004);
+  const yLane = (yAsphalt0 + yAsphalt1) / 2;
+  slopedSlab(put, "lineWhite", BASE_X0 + 0.45, BASE_X1 - 0.45, yAsphalt0 + 0.32, yAsphalt0 + 0.4, STREET_DROP, 0.012, 0.012);
+  slopedSlab(put, "lineWhite", BASE_X0 + 0.45, BASE_X1 - 0.45, yAsphalt1 - 0.4, yAsphalt1 - 0.32, STREET_DROP, 0.012, 0.012);
+  for (let x = BASE_X0 + 0.55; x < BASE_X1 - 1.7; x += 2.3) {
+    slopedSlab(put, "lineWhite", x, x + 1.15, yLane - 0.04, yLane + 0.04, STREET_DROP, 0.012, 0.014);
+  }
   // plinth (stucco) under the facade and as the retaining face west of it; open at the arch
   plinth(put, "stucco", 0, ENTRY.x0, -0.05, 0);
   plinth(put, "stucco", ENTRY.x1, FACADE_X1, -0.05, 0);
