@@ -52,9 +52,6 @@ const COMMON_208 = (dx: number, dxb: number): Rect[] => [
   mv({ x0: 15.34, y0: 1.15, x1: 15.69, y1: 2.85 }, dx), // consola de TV
   mv({ x0: 13.75, y0: 1.6, x1: 14.45, y1: 2.35 }, dx), // mesa de centro
   mv({ x0: 14.85, y0: 3.2, x1: 15.45, y1: 3.75 }, dx), // butaca
-  mv({ x0: 14.45, y0: -0.97, x1: 15.7, y1: -0.78 }, dx), // sofá de exterior (banda de la baranda; el paso queda junto al vidrio)
-  mv({ x0: 14.08, y0: -0.97, x1: 14.32, y1: -0.78 }, dx), // mesa auxiliar balcón
-  mv({ x0: 10.8, y0: -0.97, x1: 11.12, y1: -0.78 }, dx), // ave del paraíso
   mv({ x0: 15.3, y0: 4.85, x1: 15.68, y1: 5.2 }, dxb), // mesitas
   mv({ x0: 15.3, y0: 9.6, x1: 15.68, y1: 9.98 }, dxb),
   mv({ x0: 15.3, y0: 11.7, x1: 15.68, y1: 12.08 }, dxb),
@@ -76,8 +73,6 @@ export const SHOWROOM_208_210_BLOCKERS: Rect[] = [
   { x0: 21.74, y0: 1.05, x1: 22.09, y1: 2.75 }, // consola TV
   { x0: 23.3, y0: 1.6, x1: 24.0, y1: 2.35 }, // mesa de centro
   { x0: 23.0, y0: 4.5, x1: 24.7, y1: 5.4 }, // comedor
-  { x0: 21.75, y0: -0.97, x1: 22.95, y1: -0.78 }, // butacas de exterior
-  { x0: 24.61, y0: -0.97, x1: 24.93, y1: -0.78 }, // ave del paraíso
   { x0: 22.9, y0: 10.0, x1: 23.3, y1: 11.4 }, // escritorio contra el muro oriente del estudio (paso libre ≥ 0,80 m)
   { x0: 22.55, y0: 10.45, x1: 22.95, y1: 10.95 }, // silla del escritorio
   { x0: 24.45, y0: 18.05, x1: 24.85, y1: 18.43 }, // mesitas

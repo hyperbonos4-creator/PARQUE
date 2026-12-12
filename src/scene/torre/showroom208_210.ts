@@ -296,25 +296,6 @@ export function buildShowroom208_210(put0: Put, id: TowerId = "P2") {
     CY("srTravertine", x, y, 0.13, 0.09, h, h + 0.07, 24);
     for (const [dx, m] of [[-0.05, "srTerracotta"], [0.04, "srSage"], [0.0, "srCream"]] as Array<[number, string]>) put(m, new THREE.SphereGeometry(0.04, 12, 8).translate(x + dx, Z + h + 0.1, y + dx * 0.6));
   };
-  /** Sofá de exterior de teca con cojines de lino (respaldo contra la baranda, y0). */
-  const outdoorSofa = (x0: number, y0: number, x1: number, y1: number) => {
-    B("srOak", x0, y0, x1, y1, 0.3, 0.36);
-    for (const [px, py] of [[x0 + 0.03, y0 + 0.03], [x1 - 0.07, y0 + 0.03], [x0 + 0.03, y1 - 0.07], [x1 - 0.07, y1 - 0.07]]) B("srOak", px, py, px + 0.04, py + 0.04, 0.03, 0.3);
-    RB("srLinen", x0 + 0.04, y0 + 0.04, x1 - 0.04, y1 - 0.04, 0.36, 0.46, 0.04);
-    B("srOak", x0, y0, x1, y0 + 0.05, 0.36, 0.75);
-    const n = Math.max(2, Math.round((x1 - x0) / 0.45));
-    for (let i = 0; i < n; i++) {
-      const c = x0 + ((i + 0.5) * (x1 - x0)) / n;
-      RB(i % 2 ? "srSage" : "srCream", c - 0.18, y0 + 0.06, c + 0.18, y0 + 0.18, 0.46, 0.76, 0.05);
-    }
-  };
-  const loungeChair = (x0: number, y0: number, x1: number, y1: number) => {
-    B("srOak", x0, y0, x1, y1, 0.3, 0.34);
-    for (const [px, py] of [[x0 + 0.03, y0 + 0.03], [x1 - 0.07, y0 + 0.03], [x0 + 0.03, y1 - 0.07], [x1 - 0.07, y1 - 0.07]]) B("srOak", px, py, px + 0.04, py + 0.04, 0.03, 0.3);
-    RB("srLinen", x0 + 0.03, y0 + 0.03, x1 - 0.03, y1 - 0.03, 0.34, 0.44, 0.04);
-    B("srOak", x0, y0, x1, y0 + 0.05, 0.34, 0.72);
-    RB("srTerracotta", x0 + 0.12, y0 + 0.06, x1 - 0.12, y0 + 0.17, 0.44, 0.7, 0.05);
-  };
   const deck = (x0: number, x1: number) => {
     for (let x = x0; x < x1 - 0.01; x += 0.14) B("srDeck", x, -0.94, Math.min(x1, x + 0.13), SOUTH_WALL.y0, 0.03, 0.055);
   };
@@ -359,18 +340,10 @@ export function buildShowroom208_210(put0: Put, id: TowerId = "P2") {
     for (const x of [0.43, 0.91, 1.37]) stool(ix + x, 4.66);
     fruit(ix + 1.25, 5.2);
     ART(is209 ? "srArt2" : "srArt1", is209 ? 18.376 : 12.721, 5.6, "x-", 0.8, 1.15, 1.75);
-    // balcón: deck de teca, sofá de exterior + mesa auxiliar, ave del paraíso y lirios
-    // (Pisos 3/4: balcón propio de 1,00 m por apto; todo dentro de su baranda, showroomFloors.ts frontBalconies)
+    // Balcón de 1,00 m: solo deck y apliques. Sin sofá ni butaca (no caben sin atravesar la baranda).
+    // Las materas compactas van en la esquina muro–extremo (fachadas/balcones.ts).
     const FB = frontBalconies(id).find((q) => q.apt === a)!;
     deck(FB.deck[0], FB.deck[1]);
-    const so = FB.sofa!;
-    outdoorSofa(so.x0, so.y0, so.x1, so.y1);
-    if (FB.aux) {
-      const [ax, ay] = FB.aux;
-      CY("srTravertine", ax, ay, 0.1, 0.12, 0.05, 0.48, 24);
-      PLANT("lirio", ax, ay, 0.05, 0.03, 0.18, { x0: ax - 0.12, y0: ay - 0.12, x1: ax + 0.12, y1: ay + 0.12 }, 0.48);
-    }
-    PLANT("strelitzia", FB.bird[0], FB.bird[1], 0.12, 0.35, 1.15, { x0: FB.bird[0] - 0.14, y0: FB.bird[1] - 0.1, x1: FB.bird[0] + 0.14, y1: FB.bird[1] + 0.1 });
     for (const x of FB.sconces) sconce(x);
     // habitación principal (cabecero contra la medianera oriente)
     bed(13.75 + dxb, 5.25, 15.7 + dxb, 6.9, "x1", true, "srArt0", "srTerracotta");
@@ -431,11 +404,8 @@ export function buildShowroom208_210(put0: Put, id: TowerId = "P2") {
     }
     PLANT("lirio", 23.16, 11.2, 0.05, 0.06, 0.22, { x0: 23.04, y0: 11.07, x1: 23.29, y1: 11.33 }, 1.48);
     ART("srArt1", 21.71, 15.0, "x+", 1.0, 1.2, 1.85);
-    // balcón: deck, 2 butacas de teca, ave del paraíso
     const FB = frontBalconies(id).find((q) => q.apt === "210")!;
     deck(FB.deck[0], FB.deck[1]);
-    for (const c of FB.chairs ?? []) loungeChair(c.x0, c.y0, c.x1, c.y1);
-    PLANT("strelitzia", FB.bird[0], FB.bird[1], 0.12, 0.35, 1.15, { x0: FB.bird[0] - 0.14, y0: FB.bird[1] - 0.1, x1: FB.bird[0] + 0.14, y1: FB.bird[1] + 0.1 });
     for (const x of FB.sconces) sconce(x);
     // habitación principal (cabecero contra el muro sur)
     const P_ = B210.ppl, H1 = B210.hab1, H2 = B210.hab2;
