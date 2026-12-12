@@ -107,7 +107,6 @@ export function buildShowroom202(put0: Put) {
   // ======================= PASILLO (18.382–19.384 × 37.699–38.619)
   {
     ART("srArt0", 18.88, 38.619, "y-", 0.55, 1.15, 1.85);
-    ART("srArt2", 19.384, 38.12, "x-", 0.42, 1.2, 1.8);
     DOWN(18.88, 38.15, 0.8);
   }
 
@@ -191,8 +190,6 @@ export function buildShowroom202(put0: Put) {
     closet(16.246, 40.841, 18.246, 41.339, -1);
     // cortinas sobre el vidrio hacia la sala
     curtainsY(41.339, -1, 18.384, 19.384);
-    // arte junto a la puerta del baño principal
-    ART("srArt2", 17.85, 37.819, "y+", 0.5, 1.2, 1.85);
     B("srLinen", 17.1, 38.95, 18.9, 40.6, 0.028, 0.042);
     DOWN(16.7, 38.3, 0.9);
     DOWN(17.9, 38.3, 0.8);

@@ -17,6 +17,7 @@ import { aptLeavesOf } from "./apartmentDoors.ts";
 import { withDoorOpenings } from "./doorOpenings.ts";
 import { X01_BATH_WINDOW_WALL, X01_ROOMS } from "./apto201.ts";
 import { X02_BATH_WALL, X02_PARTY_WALL, X02_ROOMS } from "./apto202.ts";
+import { X03_BATH_WALL, X03_BEDS, X03_PARTY_WALL, X03_ROOMS } from "./apto203.ts";
 import { BALCONY_201_DOOR, BALCONY_201_FIXED, SHOWROOM_201_BLOCKERS, X01_BEDS } from "./balcony201.ts";
 import { BALCONY_202_DOOR, BALCONY_202_FIXED, SHOWROOM_202_BLOCKERS, X02_BEDS } from "./balcony202.ts";
 
@@ -178,13 +179,16 @@ function x01BathWindow(p: TowerPlan): TowerPlan {
  * la medianera con el 203 abierta 0,80 m junto al baño principal (se veía la cocina del 203) y el
  * muro del baño social recortado 0,82 m donde el DWG dibuja la hoja abierta. Se completan.
  */
+/** Apto x03 (P2–P7): mismos dos huecos de A-MUROS (medianera con el 204 y muro del baño social). */
 function x02Walls(p: TowerPlan): TowerPlan {
+  return unitWalls(unitWalls(p, X02_PARTY_WALL, X02_BATH_WALL), X03_PARTY_WALL, X03_BATH_WALL);
+}
+function unitWalls(p: TowerPlan, pw: typeof X02_PARTY_WALL, bw: typeof X02_BATH_WALL): TowerPlan {
   const bb = (w: TowerWall) => {
     const xs = w.ring.map((q) => q[0]);
     const ys = w.ring.map((q) => q[1]);
     return { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) };
   };
-  const pw = X02_PARTY_WALL;
   const party = p.walls.filter((w) => {
     if (w.railing) return false;
     const b = bb(w);
@@ -199,7 +203,6 @@ function x02Walls(p: TowerPlan): TowerPlan {
     const y1 = Math.max(...bs.map((b) => b.y1));
     walls = [...walls.filter((w) => !party.includes(w)), { ...party[0], ring: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], holes: undefined }];
   }
-  const bw = X02_BATH_WALL;
   walls = walls.map((w) => {
     if (w.railing) return w;
     const b = bb(w);
@@ -480,6 +483,10 @@ export function roomAt(id: TowerId, x: number, y: number): string | null {
     const r = x01RoomAt(x, y, X02_ROOMS);
     if (r) return r.name;
   }
+  if (apt && apt.id.endsWith("03")) {
+    const r = x01RoomAt(x, y, X03_ROOMS);
+    if (r) return r.name;
+  }
   let best: string | null = null;
   let bd = 3.2;
   for (const r of plan(id).rooms) {
@@ -590,7 +597,7 @@ export function furnitureOf(id: TowerId): FurnitureItem[] {
 /** Apto x01: camas de hab 2 · principal y hab 3 contra la medianera, paso libre al baño y al closet. */
 function x01Bed(f: FurnitureItem): FurnitureItem {
   if (f.kind !== "bed") return f;
-  const b = [...X01_BEDS, ...X02_BEDS].find((q) => Math.hypot((f.x0 + f.x1) / 2 - q.at[0], (f.y0 + f.y1) / 2 - q.at[1]) < 0.5);
+  const b = [...X01_BEDS, ...X02_BEDS, ...X03_BEDS].find((q) => Math.hypot((f.x0 + f.x1) / 2 - q.at[0], (f.y0 + f.y1) / 2 - q.at[1]) < 0.5);
   return b ? { ...f, ...b.rect } : f;
 }
 

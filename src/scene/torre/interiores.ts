@@ -12,6 +12,7 @@ import { aptBuiltOf, aptSwingHits } from "../../apartmentDoors.ts";
 import { aptPaintPieces, inGap, isIndoorPoint } from "./aptPaint.ts";
 import { X01_BOX, X01_ROOMS } from "../../apto201.ts";
 import { X02_BOX, X02_ROOMS } from "../../apto202.ts";
+import { X03_ROOMS } from "../../apto203.ts";
 
 /** Apto 201 (P2, columna x01): el showroom (showroom201.ts) amuebla y viste todo el apartamento. */
 /** Apto 202 (P2, columna x02): ídem con showroom202.ts. */
@@ -755,7 +756,7 @@ function roomFloors(put: Put, id: TowerId, z: number) {
     const apt = apartmentAt(id, x, y);
     if (!apt) continue;
     // Apto x01: ceramic follows the wall faces of each space exactly (below), not the 0.35 m grid
-    if (apt.id.endsWith("01") || apt.id.endsWith("02")) continue;
+    if (apt.id.endsWith("01") || apt.id.endsWith("02") || apt.id.endsWith("03")) continue;
     const m = overlay(roomAt(id, x, y));
     if (m) grid[j * nx + i] = m;
   }
@@ -785,6 +786,13 @@ function roomFloors(put: Put, id: TowerId, z: number) {
   // Apto x02: igual, por los polígonos de apto202.ts
   if (p.apartments.some((a) => a.id?.endsWith("02"))) {
     for (const r of X02_ROOMS) {
+      const m = overlay(r.name);
+      if (m) put(m, prism(r.ring, z + 0.028, z + 0.04));
+    }
+  }
+  // Apto x03: igual, por los polígonos de apto203.ts
+  if (p.apartments.some((a) => a.id?.endsWith("03"))) {
+    for (const r of X03_ROOMS) {
       const m = overlay(r.name);
       if (m) put(m, prism(r.ring, z + 0.028, z + 0.04));
     }

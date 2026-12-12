@@ -9,6 +9,7 @@
 import * as THREE from "three";
 import { X01_ROOMS, type X01Room } from "../../apto201.ts";
 import { X02_ROOMS } from "../../apto202.ts";
+import { X03_ROOMS } from "../../apto203.ts";
 import { floorZ } from "../../torre.ts";
 import type { TowerId } from "../../vertical.ts";
 import { canvasTex } from "../core/signs.ts";
@@ -140,4 +141,25 @@ const FLOOR_SPOT_202: Record<string, [number, number, number]> = {
 /** Rótulos temporales de verificación del Apto 202 (solo Piso 2). */
 export function x02RoomSigns(): Array<[TowerId, THREE.Object3D]> {
   return unitSigns("202", X02_ROOMS, FLOOR_SPOT_202);
+}
+
+/** Rótulo de piso del 203 donde queda piso libre (fuera de camas, sanitarios, mesones y lavadora): x, y, ancho. */
+const FLOOR_SPOT_203: Record<string, [number, number, number]> = {
+  hall: [13.42, 33.75, 0.9],
+  estudio: [13.56, 36.55, 0.68],
+  pasillo: [13.42, 38.18, 0.9],
+  hab1: [11.79, 34.75, 1.6],
+  hab2: [15.07, 34.4, 1.6],
+  banoS: [15.16, 36.6, 0.9],
+  banoP: [11.49, 36.75, 1.0],
+  hab3: [11.36, 38.45, 1.0],
+  cocina: [14.96, 38.05, 0.8],
+  sala: [14.2, 42.75, 1.7],
+  ropas: [11.39, 43.02, 0.95],
+  balcon: [14.11, 44.76, 1.6],
+};
+
+/** Rótulos temporales de verificación del Apto 203 (solo Piso 2). */
+export function x03RoomSigns(): Array<[TowerId, THREE.Object3D]> {
+  return unitSigns("203", X03_ROOMS, FLOOR_SPOT_203);
 }

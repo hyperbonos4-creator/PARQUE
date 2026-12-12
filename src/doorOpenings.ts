@@ -13,6 +13,7 @@ import type { TowerDoor, TowerPlan, TowerWall } from "./torre.ts";
 import { STAIR_CORES } from "./vertical.ts";
 import { X01_DOORS, nearPt } from "./apto201.ts";
 import { ENTRY_X02, X02_DOORS } from "./apto202.ts";
+import { ENTRY_X03, X03_DOORS } from "./apto203.ts";
 
 const R = (v: number) => Math.round(v * 1000) / 1000;
 
@@ -199,8 +200,7 @@ function entryX01(d: TowerDoor): Oriented | null {
  * del muro del corredor y `orient` dejaba una hoja de 0,42 m pegada al muro. Aquí la hoja (0,98 m)
  * cubre el vano libre x 18,382–19,384, bisagra al oriente, abre hacia el hall (+y).
  */
-function entryX02(d: TowerDoor): Oriented | null {
-  const e = ENTRY_X02;
+function entryX02(d: TowerDoor, e: typeof ENTRY_X02 = ENTRY_X02): Oriented | null {
   if (!nearPt(e.dwgHinge, d.hinge)) return null;
   const ym = R((e.y0 + e.y1) / 2);
   const hinge: [number, number] = [e.x1, ym];
@@ -210,9 +210,9 @@ function entryX02(d: TowerDoor): Oriented | null {
   return { hinge, closed, open, gap, cut: null };
 }
 
-/** Puertas interiores de los aptos x01 y x02 en sus vanos del DWG (apto201.ts / apto202.ts). */
+/** Puertas interiores de los aptos x01, x02 y x03 en sus vanos del DWG (apto201.ts / apto202.ts). */
 function interiorX01(d: TowerDoor): (Oriented & { room: string }) | null {
-  const x = [...X01_DOORS, ...X02_DOORS].find((q) => nearPt(q.dwgHinge, d.hinge));
+  const x = [...X01_DOORS, ...X02_DOORS, ...X03_DOORS].find((q) => nearPt(q.dwgHinge, d.hinge));
   if (!x) return null;
   const cm = R((x.c0 + x.c1) / 2);
   const P = (s: number, c: number): [number, number] => (x.axis === "x" ? [R(s), R(c)] : [R(c), R(s)]);
@@ -228,7 +228,8 @@ function interiorX01(d: TowerDoor): (Oriented & { room: string }) | null {
 
 function orient(d: TowerDoor, walls: TowerWall[]): Oriented | null {
   if (isStairDoor(d)) return null;
-  const fixed = entryX01(d) ?? entryX02(d);
+  // x03: mismo defecto (*U813, hoja de 0,42 m): hoja de 0,98 m en el vano x 12,922–13,921
+  const fixed = entryX01(d) ?? entryX02(d) ?? entryX02(d, ENTRY_X03);
   if (fixed) return fixed;
   const inner = interiorX01(d);
   if (inner) {
