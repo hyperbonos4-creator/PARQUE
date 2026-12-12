@@ -153,8 +153,6 @@ export const P5_SHOWROOM_BLOCKERS: Rect[] = [
     { x0: 19.6, y0: 10.05, x1: 21.55, y1: 11.65 },
     { x0: 19.6, y0: 14.25, x1: 21.55, y1: 15.85 },
     B210.ppl, B210.hab1, B210.hab2,
-    stoolAt(11.72, 2.45), stoolAt(11.72, 2.75), stoolAt(11.72, 3.05),
-    stoolAt(17.39, 2.45), stoolAt(17.39, 2.75), stoolAt(17.39, 3.05),
     stoolAt(23.72, 7.36), stoolAt(23.72, 7.84), stoolAt(23.72, 8.3),
   ].map(movedN5),
 ].filter((r) => r.y0 >= 3.3);

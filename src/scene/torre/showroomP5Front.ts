@@ -20,7 +20,7 @@ const BOXES = [
 export function buildShowroomP5Front(put0: Put) {
   const K = showroomKit(put0, "P5");
   const BK = bathKit(K);
-  const { B, PLANT } = K;
+  const { B, CY, PLANT } = K;
   const Z = floorZ("P5");
   for (const S of TERRACE_SLIDERS_P5) facadeSlider(put0, S, { y0: 3.3, y1: 3.45 }, "parque", "x1", Z, "P5");
   const deck = (x0: number, x1: number) => {
@@ -39,4 +39,42 @@ export function buildShowroomP5Front(put0: Put) {
     void s;
   }
   dwgBathFixtures(BK, BOXES, "P5");
+  // Ducha con mampara, regadera y mezclador. La mampara queda en «screen».
+  const shower = (x0: number, y0: number, x1: number, y1: number, screen: "x0" | "y0") => {
+    B("srMarble", x0, y0, x1, y1, 0.0, 0.035);
+    const south = screen === "y0";
+    const g0 = south ? y0 : x0;
+    const g1 = g0 + 0.012;
+    if (south) {
+      B("srGlass", x0, g0, x1, g1, 0.06, 2.0);
+      B("srBrass", x0, g0, x1, g1, 2.0, 2.02);
+      B("srBrass", x0, g0, x1, g1, 0.06, 0.075);
+    } else {
+      B("srGlass", g0, y0, g1, y1, 0.06, 2.0);
+      B("srBrass", g0, y0, g1, y1, 2.0, 2.02);
+      B("srBrass", g0, y0, g1, y1, 0.06, 0.075);
+    }
+    const cx = (x0 + x1) / 2;
+    const cy = (y0 + y1) / 2;
+    const hx = south ? cx : x1 - 0.18;
+    const hy = south ? y1 - 0.16 : cy;
+    CY("srBrass", hx, hy, 0.012, 0.012, 1.1, 2.04, 8);
+    CY("srBrass", hx, hy, 0.11, 0.11, 2.02, 2.045, 24);
+    B("srBrass", hx - 0.06, hy - 0.02, hx + 0.06, hy + 0.02, 1.0, 1.14);
+  };
+  // 508 y 509: el N5 no dibuja sanitarios en el baño social, y el kit de P4 se saltaba en P5. El cuarto quedaba vacío.
+  // Puerta en el muro oriente (y 12,64–13,44): ducha al sur, sanitario y vanidad contra el muro occidente, fuera del giro.
+  const social = (x0: number, x1: number) => {
+    const y0 = 11.139;
+    const y1 = 13.439;
+    shower(x0 + 0.1, y0 + 0.04, x1 - 0.16, y0 + 0.9, "y0");
+    BK.toilet({ x0: x0 + 0.02, y0: y0 + 1.02, x1: x0 + 0.46, y1: y0 + 1.46 }, "x0");
+    BK.vanity({ x0: x0 + 0.02, y0: y1 - 0.7, x1: x0 + 0.48, y1: y1 - 0.14 }, "x0");
+    BK.mirror(x0, y1 - 0.42, "x+", 0.4);
+  };
+  social(10.276, 11.592);
+  social(15.862, 17.262);
+  // Espejo del baño principal sobre el lavamanos N5 (el de P4, en y 9,33, caía fuera del cuarto al correrse).
+  BK.mirror(15.41, 10.92, "y-", 0.46);
+  BK.mirror(21.26, 10.92, "y-", 0.46);
 }
