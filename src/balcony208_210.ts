@@ -99,3 +99,62 @@ export const SHOWROOM_208_210_BLOCKERS: Rect[] = [
   { x0: 24.15, y0: 11.5, x1: 24.55, y1: 11.88 },
   { x0: 26.25, y0: 11.5, x1: 26.6, y1: 11.85 },
 ];
+
+/**
+ * P4 → N5 para 508/509 (la fachada retrocede a y = 3,30). El corte en 3,85 deja el sofá, la mesa de
+ * centro y la butaca en la misma banda; el comedor queda entero por encima. En 510 (x ≥ 21,5) solo
+ * la sala se corre; de y 6,5 hacia el norte la planta coincide con P4.
+ */
+export function n5PlanY(x: number, y: number) {
+  if (x >= 21.5) {
+    if (y < 3.85) return y + 2.5;
+    if (y < 6.5) return y + 1.15;
+    return y;
+  }
+  if (y < 3.85) return y + 2.3;
+  if (y < 9.5) return y + 1.8;
+  if (y < 14.5) return y + 0.7;
+  if (y < 17.2) return y + 0.2;
+  return y;
+}
+const movedN5 = (r: Rect): Rect => {
+  const cy = (r.y0 + r.y1) / 2;
+  const dy = n5PlanY((r.x0 + r.x1) / 2, cy) - cy;
+  return { x0: r.x0, x1: r.x1, y0: r.y0 + dy, y1: r.y1 + dy };
+};
+const near = (a: number, b: number) => Math.abs(a - b) < 1e-6;
+/** Piezas de P4 que en P5 no se dibujan (baño social) o se reubican (sala, comedor). */
+const skipN5 = (r: Rect) =>
+  (near(r.y0, 1.6) && near(r.y1, 2.35) && r.x1 - r.x0 < 0.8) ||
+  (near(r.y0, 1.4) && near(r.y1, 3.2) && r.x1 - r.x0 < 1.1) ||
+  (near(r.x0, 10.22) && r.y0 >= 10.5 && r.y0 <= 12.1) ||
+  (near(r.x0, 15.9) && near(r.y0, 10.56)) ||
+  (near(r.x0, 15.89) && r.y0 >= 11.5 && r.y0 <= 12.1);
+const stoolAt = (x: number, y: number): Rect => ({ x0: x - 0.17, y0: y - 0.17, x1: x + 0.17, y1: y + 0.17 });
+/**
+ * Muebles del showroom 508–510 en su sitio final (después de n5PlanY). El sofá y la mesa de centro
+ * quedan al norte de la corrediza (y ≥ 4,30); las camas, mesas y taburetes coinciden con lo dibujado.
+ */
+export const P5_SHOWROOM_BLOCKERS: Rect[] = [
+  ...SHOWROOM_208_210_BLOCKERS.filter((r) => !skipN5(r)).map(movedN5),
+  ...[
+    { x0: 12.79, y0: 2.0, x1: 13.41, y1: 3.7 },
+    { x0: 18.58, y0: 2.0, x1: 19.2, y1: 3.7 },
+    { x0: 24.7, y0: 2.0, x1: 25.33, y1: 3.7 },
+    { x0: 13.75, y0: 2.5, x1: 14.45, y1: 3.2 },
+    { x0: 19.585, y0: 2.5, x1: 20.285, y1: 3.2 },
+    { x0: 23.3, y0: 2.5, x1: 24.0, y1: 3.2 },
+    { x0: 11.15, y0: 4.55, x1: 12.05, y1: 6.15 },
+    { x0: 16.8, y0: 4.55, x1: 17.7, y1: 6.15 },
+    { x0: 13.75, y0: 5.25, x1: 15.7, y1: 6.9 },
+    { x0: 13.75, y0: 10.05, x1: 15.7, y1: 11.65 },
+    { x0: 13.75, y0: 14.25, x1: 15.7, y1: 15.85 },
+    { x0: 19.6, y0: 5.25, x1: 21.55, y1: 6.9 },
+    { x0: 19.6, y0: 10.05, x1: 21.55, y1: 11.65 },
+    { x0: 19.6, y0: 14.25, x1: 21.55, y1: 15.85 },
+    B210.ppl, B210.hab1, B210.hab2,
+    stoolAt(11.72, 2.45), stoolAt(11.72, 2.75), stoolAt(11.72, 3.05),
+    stoolAt(17.39, 2.45), stoolAt(17.39, 2.75), stoolAt(17.39, 3.05),
+    stoolAt(23.72, 7.36), stoolAt(23.72, 7.84), stoolAt(23.72, 8.3),
+  ].map(movedN5),
+].filter((r) => r.y0 >= 3.3);
