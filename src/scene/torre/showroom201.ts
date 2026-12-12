@@ -12,6 +12,7 @@ import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { ceilingZ, floorZ, WINDOW_HEAD } from "../../torre.ts";
 import { BALCONY_201, BALCONY_201_LEAF } from "../../balcony201.ts";
+import { facadeSlider } from "./balconySliderFacade.ts";
 import { type Put, box } from "../core/geometry.ts";
 import { canvasTex } from "../core/signs.ts";
 import { bathKit, mirrorGlassTex } from "./bathKit.ts";
@@ -860,31 +861,8 @@ export function buildShowroom201(put0: Put) {
 
   // ======================= PUERTA CORREDIZA DEL BALCÓN (aluminio bronce + vidrio templado)
   {
-    const S = BALCONY_201;
-    const yw0 = 44.245, yw1 = 44.389, H = WINDOW_HEAD;
-    // marco perimetral, riel inferior doble y riel superior
-    B("srBronze", S.x0 - 0.03, yw0, S.x0 + 0.005, yw1, 0, H);
-    B("srBronze", S.x1 - 0.005, yw0, S.x1 + 0.03, yw1, 0, H);
-    B("srBronze", S.x0 - 0.03, yw0, S.x1 + 0.03, yw1, H - 0.06, H);
-    B("srBronze", S.x0, yw0, S.x1, yw1, 0, 0.012);
-    for (const y of [S.yIn, S.yOut]) B("srSteel", S.x0, y - 0.004, S.x1, y + 0.004, 0.012, 0.026);
-    const panel = (pm: Put, a: number, b: number, y: number, pull: number) => {
-      const P = (m: string, x0: number, x1: number, h0: number, h1: number, t = 0.025) => pm(m, box(x0, Z + h0, y - t, x1, Z + h1, y + t));
-      P("srBronze", a, a + 0.06, 0.03, H - 0.07);
-      P("srBronze", b - 0.06, b, 0.03, H - 0.07);
-      P("srBronze", a, b, 0.03, 0.12);
-      P("srBronze", a, b, H - 0.13, H - 0.07);
-      P("srGlass", a + 0.06, b - 0.06, 0.12, H - 0.13, 0.005);
-      if (pull) {
-        const hx = pull > 0 ? a + 0.03 : b - 0.03;
-        for (const s of [-1, 1]) pm("srBlack", box(hx - 0.012, Z + 0.85, y + s * 0.045 - 0.012, hx + 0.012, Z + 1.45, y + s * 0.045 + 0.012));
-      }
-    };
-    // hoja fija (riel exterior, oriente)
-    panel(put, S.split - 0.04, S.x1, S.yOut, 0);
-    // hoja corrediza (riel interior, occidente): malla propia animada en +x (scene/index.ts)
-    const leaf: Put = (m, g) => put0(`P2i@${BALCONY_201_LEAF}:${m}`, g);
-    panel(leaf, S.x0, S.split + 0.03, S.yIn, 1);
+    // fix5: carpinteria calle posterior en el grupo P2 (visible desde afuera); hoja movil al occidente
+    facadeSlider(put0, { ...BALCONY_201, leaf: BALCONY_201_LEAF }, { y0: 44.245, y1: 44.389 }, "posterior", "x0", Z);
   }
 
   // ---------------------------------------------------------------- piezas reutilizables

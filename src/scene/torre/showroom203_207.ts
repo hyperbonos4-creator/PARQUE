@@ -12,7 +12,8 @@
 import * as THREE from "three";
 import { WINDOW_HEAD, furnitureOf, plan, pointInRingT, roomAt } from "../../torre.ts";
 import { BOX_205_207, DX_203, DX_204, SLIDERS_203_205, type Slider } from "../../balcony203_207.ts";
-import { type Put, box } from "../core/geometry.ts";
+import type { Put } from "../core/geometry.ts";
+import { facadeSlider } from "./balconySliderFacade.ts";
 import { LAUNDRY_P2, type Side, bathKit, dwgBathFixtures, laundryRoom } from "./bathKit.ts";
 import { showroomKit } from "./showroom201.ts";
 import { buildShowroom202 } from "./showroom202.ts";
@@ -268,29 +269,8 @@ export function buildShowroom203_207(put0: Put) {
   };
 
   // ---- corredizas de balcón (203, 204, 205): bronce + vidrio templado, hoja móvil animada en −x
-  const slider = (S: Slider) => {
-    const yw0 = 44.245, yw1 = 44.389, H = WINDOW_HEAD;
-    B("srBronze", S.x0 - 0.03, yw0, S.x0 + 0.005, yw1, 0, H);
-    B("srBronze", S.x1 - 0.005, yw0, S.x1 + 0.03, yw1, 0, H);
-    B("srBronze", S.x0 - 0.03, yw0, S.x1 + 0.03, yw1, H - 0.06, H);
-    B("srBronze", S.x0, yw0, S.x1, yw1, 0, 0.012);
-    for (const y of [S.yIn, S.yOut]) B("srSteel", S.x0, y - 0.004, S.x1, y + 0.004, 0.012, 0.026);
-    const panel = (pm: Put, a: number, b: number, y: number, pull: number) => {
-      const P = (m: string, xa: number, xb: number, h0: number, h1: number, t = 0.025) => pm(m, box(xa, Z + h0, y - t, xb, Z + h1, y + t));
-      P("srBronze", a, a + 0.06, 0.03, H - 0.07);
-      P("srBronze", b - 0.06, b, 0.03, H - 0.07);
-      P("srBronze", a, b, 0.03, 0.12);
-      P("srBronze", a, b, H - 0.13, H - 0.07);
-      P("srGlass", a + 0.06, b - 0.06, 0.12, H - 0.13, 0.005);
-      if (pull) {
-        const hx = pull > 0 ? a + 0.03 : b - 0.03;
-        for (const s of [-1, 1]) pm("srBlack", box(hx - 0.012, Z + 0.85, y + s * 0.045 - 0.012, hx + 0.012, Z + 1.45, y + s * 0.045 + 0.012));
-      }
-    };
-    panel(put, S.x0, S.split + 0.04, S.yOut, 0);
-    const leaf: Put = (m, g) => put0("P2i@" + S.leaf + ":" + m, g);
-    panel(leaf, S.split - 0.03, S.x1, S.yIn, -1);
-  };
+  // fix5: carpintería de la calle posterior (marco oscuro con montante central como los pisos de arriba) en el grupo P2, visible desde afuera
+  const slider = (S: Slider) => facadeSlider(put0, S, { y0: 44.245, y1: 44.389 }, "posterior", "x1", Z);
   for (const S of SLIDERS_203_205) slider(S);
 
   // ---- 203 / 204: ficus, cortinas y balcón de 4,17 × 0,75 (x 12,031–16,196 en el 203)

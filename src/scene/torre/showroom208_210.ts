@@ -10,7 +10,8 @@ import * as THREE from "three";
 import { WINDOW_HEAD, plan, pointInRingT, roomAt } from "../../torre.ts";
 import { B210, BOX_208_210, SLIDERS_208_210, SOUTH_WALL } from "../../balcony208_210.ts";
 import type { Slider } from "../../balcony203_207.ts";
-import { type Put, box } from "../core/geometry.ts";
+import type { Put } from "../core/geometry.ts";
+import { facadeSlider } from "./balconySliderFacade.ts";
 import { LAUNDRY_P2, type Side, bathKit, dwgBathFixtures, laundryRoom } from "./bathKit.ts";
 import { showroomKit } from "./showroom201.ts";
 import { solidWallFor } from "./showroom203_207.ts";
@@ -323,29 +324,8 @@ export function buildShowroom208_210(put0: Put) {
   // ---- corredizas de balcón (208, 209, 210): bronce + vidrio templado, hoja móvil animada en −x
   void dining; // ayudantes del 203–207 que aquí no se usan
   void kitchenAccents;
-  const slider = (S: Slider) => {
-    const yw0 = SOUTH_WALL.y0, yw1 = SOUTH_WALL.y1, H = WINDOW_HEAD;
-    B("srBronze", S.x0 - 0.03, yw0, S.x0 + 0.005, yw1, 0, H);
-    B("srBronze", S.x1 - 0.005, yw0, S.x1 + 0.03, yw1, 0, H);
-    B("srBronze", S.x0 - 0.03, yw0, S.x1 + 0.03, yw1, H - 0.06, H);
-    B("srBronze", S.x0, yw0, S.x1, yw1, 0, 0.012);
-    for (const y of [S.yIn, S.yOut]) B("srSteel", S.x0, y - 0.004, S.x1, y + 0.004, 0.012, 0.026);
-    const panel = (pm: Put, a: number, b: number, y: number, pull: number) => {
-      const Pn = (m: string, xa: number, xb: number, h0: number, h1: number, t = 0.025) => pm(m, box(xa, Z + h0, y - t, xb, Z + h1, y + t));
-      Pn("srBronze", a, a + 0.06, 0.03, H - 0.07);
-      Pn("srBronze", b - 0.06, b, 0.03, H - 0.07);
-      Pn("srBronze", a, b, 0.03, 0.12);
-      Pn("srBronze", a, b, H - 0.13, H - 0.07);
-      Pn("srGlass", a + 0.06, b - 0.06, 0.12, H - 0.13, 0.005);
-      if (pull) {
-        const hx = pull > 0 ? a + 0.03 : b - 0.03;
-        for (const s of [-1, 1]) pm("srBlack", box(hx - 0.012, Z + 0.85, y + s * 0.045 - 0.012, hx + 0.012, Z + 1.45, y + s * 0.045 + 0.012));
-      }
-    };
-    panel(put, S.x0, S.split + 0.04, S.yOut, 0);
-    const leaf: Put = (m, g) => put0("P2i@" + S.leaf + ":" + m, g);
-    panel(leaf, S.split - 0.03, S.x1, S.yIn, -1);
-  };
+  // fix5: carpintería de la fachada parque (madera oscura cuadriculada 3 × 4 como el Piso 4) en el grupo P2, visible desde afuera
+  const slider = (S: Slider) => facadeSlider(put0, S, SOUTH_WALL, "parque", "x1", Z);
   for (const S of SLIDERS_208_210) slider(S);
 
   // ======================= APTOS 208 y 209 (planta hermana; 209 = 208 corrido +5,835 m en la sala y +5,85 m en las habitaciones)
