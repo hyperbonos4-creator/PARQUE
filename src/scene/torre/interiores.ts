@@ -14,9 +14,10 @@ import { X01_BOX, X01_ROOMS } from "../../apto201.ts";
 import { X02_BOX, X02_ROOMS } from "../../apto202.ts";
 import { X03_ROOMS } from "../../apto203.ts";
 import { p2RoomsFor } from "../../aptosP2.ts";
-import { P5_BATHS, P5_LAUNDRY, wetRings } from "../../wetTiles.ts";
+import { N6_BALCONY, N6_BATHS, N6_LAUNDRY, P5_BATHS, P5_LAUNDRY, wetRings } from "../../wetTiles.ts";
 import { BOX_203_204, BOX_205_207, isSliderWindow } from "../../balcony203_207.ts";
 import { BOX_208_210, isSliderWindow208, isTerraceSlider } from "../../balcony208_210.ts";
+import { isN6Slider } from "../../balconyN6.ts";
 import { isParkShowroom, isShowroomFloor } from "../../showroomFloors.ts";
 
 /** Apto 201 (P2, columna x01): el showroom (showroom201.ts) amuebla y viste todo el apartamento. */
@@ -33,6 +34,7 @@ const skip201 = (id: TowerId, f: { kind?: string; x0: number; y0: number; x1: nu
   if (isParkShowroom(id) && !!f.kind && KIT_KINDS.has(f.kind) && BOX_208_210.some((b) => inBox(b, x, y))) return true;
   // Piso 5, 508–510: los sanitarios y la lavadora los viste bathKit en la planta N5 (el genérico se salta).
   if (id === "P5" && !!f.kind && (KIT_KINDS.has(f.kind) || LUX_KINDS.has(f.kind) || f.kind === "armchair") && x > 9.4 && x < 28 && y < 22) return true;
+  if ((id === "P6" || id === "P7") && !!f.kind && (KIT_KINDS.has(f.kind) || LUX_KINDS.has(f.kind) || f.kind === "armchair" || f.kind === "shower" || f.kind === "showerScreen") && x > 9.4 && x < 28 && y < 22) return true;
   return in201(id, x, y) || (isShowroomFloor(id) && !!f.kind && LUX_KINDS.has(f.kind) && BOX_205_207.some((b) => inBox(b, x, y))) || (isParkShowroom(id) && !!f.kind && (LUX_KINDS.has(f.kind) || f.kind === "armchair") && BOX_208_210.some((b) => inBox(b, x, y)));
 };
 import { aptLeaf } from "../core/doorLeaves.ts";
@@ -782,7 +784,7 @@ function roomFloors(put: Put, id: TowerId, z: number) {
     if (!apt) continue;
     // Apto x01: ceramic follows the wall faces of each space exactly (below), not the 0.35 m grid
     // Piso 5: nunca la grilla de 0,35 m (sangra el baño al hall y deja madera en la ducha)
-    if (id === "P5" || apt.id.endsWith("01") || apt.id.endsWith("02") || apt.id.endsWith("03") || p2RoomsFor(apt.id, apt.sheetArea ?? apt.area)) continue;
+    if (id === "P5" || id === "P6" || id === "P7" || apt.id.endsWith("01") || apt.id.endsWith("02") || apt.id.endsWith("03") || p2RoomsFor(apt.id, apt.sheetArea ?? apt.area)) continue;
     const m = overlay(roomAt(id, x, y));
     if (m) grid[j * nx + i] = m;
   }
@@ -806,7 +808,7 @@ function roomFloors(put: Put, id: TowerId, z: number) {
   const floorMat = (name: string | null): "bathTile" | "tile" | null => {
     const m = overlay(name);
     if (m) return m;
-    if (id === "P5" && /ropas/.test((name ?? "").toLowerCase())) return "bathTile";
+    if ((id === "P5" || id === "P6" || id === "P7") && /ropas/.test((name ?? "").toLowerCase())) return "bathTile";
     return null;
   };
   // Apto x01 (si la planta lo tiene): cerámica de piso exacta por espacio (baños, cocina, ropas, balcón)
@@ -841,6 +843,10 @@ function roomFloors(put: Put, id: TowerId, z: number) {
   // 508–510: polígonos de N5 (los del Piso 2 están en la y vieja y la grilla sangra)
   if (id === "P5") {
     for (const rings of [...Object.values(P5_BATHS), ...Object.values(P5_LAUNDRY)]) for (const t of rings) put("bathTile", prism(t, z + 0.028, z + 0.04));
+  }
+  if (id === "P6" || id === "P7") {
+    for (const rings of [...Object.values(N6_BATHS), ...Object.values(N6_LAUNDRY)]) for (const t of rings) put("bathTile", prism(t, z + 0.028, z + 0.04));
+    for (const t of N6_BALCONY) put("tile", prism(t, z + 0.028, z + 0.04));
   }
 }
 
@@ -892,7 +898,8 @@ function lights(putD: Put, id: TowerId, z: number) {
 function isBathInterior(id: TowerId, x: number, y: number) {
   const apt = apartmentAt(id, x, y);
   if (!apt) return false;
-  const baths = id === "P5" ? P5_BATHS[apt.id?.slice(-2) ?? ""] : undefined;
+  const bathTable = id === "P5" ? P5_BATHS : id === "P6" || id === "P7" ? N6_BATHS : undefined;
+  const baths = bathTable?.[apt.id?.slice(-2) ?? ""];
   if (baths) return baths.some((r) => pointInRingT(x, y, r));
   // el enchape solo dentro del polígono del baño (antes un rótulo cercano enchapaba alcobas, comedor y entrada)
   const rn = (roomAt(id, x, y) ?? "").toLowerCase();
@@ -966,6 +973,7 @@ function aptCeilings(put: Put, id: TowerId, z: number) {
       if (!pointInRingT(x, y, a.ring)) return false;
       // 508–510: el cielo raso no cruza la fachada (y = 3,30) hacia la terraza
       if (id === "P5" && x > 9.5 && x < 28 && y < 3.32) return false;
+      if ((id === "P6" || id === "P7") && x > 9.5 && x < 28 && y < 4.9) return false;
       const n = (roomAt(id, x, y) ?? "").toLowerCase();
       return !/balc[oó]n|terraza|patio|vacio|vacío/.test(n);
     };
@@ -1000,8 +1008,9 @@ function curtains(put: Put, id: TowerId, z: number) {
     const alongX = w.axis === "x";
     const midX = (w.x0 + w.x1) / 2;
     const midY = (w.y0 + w.y1) / 2;
-    if (in201(id, midX, midY) || (isShowroomFloor(id) && (isSliderWindow(midX, midY) || isSliderWindow208(midX, midY) || isTerraceSlider(midX, midY)))) continue;
+    if (in201(id, midX, midY) || (isShowroomFloor(id) && (isSliderWindow(midX, midY) || isSliderWindow208(midX, midY) || isTerraceSlider(midX, midY) || isN6Slider(midX, midY)))) continue;
     if (id === "P5" && midX > 9.5 && midX < 28 && midY < 3.5) continue;
+    if ((id === "P6" || id === "P7") && midX > 9.5 && midX < 28 && midY < 4.85) continue;
     for (const s of [-1, 1] as const) {
       const qx = midX + (alongX ? 0 : s * 0.5);
       const qy = midY + (alongX ? s * 0.5 : 0);
@@ -1077,6 +1086,7 @@ export function buildInteriors(put0: Put, id: TowerId) {
   aptCeilings(put, id, z);
   for (const b of aptPaintPieces(id)) {
     if (id === "P5" && b.cx > 9.5 && b.cx < 28 && b.cy < 3.15) continue;
+    if ((id === "P6" || id === "P7") && b.cx > 9.5 && b.cx < 28 && b.cy < 3.34) continue;
     const g = new THREE.BoxGeometry(b.len, b.z1 - b.z0, b.T);
     g.rotateY(-Math.atan2(b.uy, b.ux));
     g.translate(b.cx, (b.z0 + b.z1) / 2, b.cy);

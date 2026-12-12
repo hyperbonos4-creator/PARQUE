@@ -24,6 +24,7 @@ import { BALCONY_201_FIXED, SHOWROOM_201_BLOCKERS, X01_BEDS } from "./balcony201
 import { BALCONY_202_FIXED, SHOWROOM_202_BLOCKERS, X02_BEDS } from "./balcony202.ts";
 import { SHOWROOM_203_207_BLOCKERS, SLIDERS_203_205, X03_X04_BEDS, X05_BEDS, SOFAS_206_207, sliderFixed } from "./balcony203_207.ts";
 import { P5_SHOWROOM_BLOCKERS, SHOWROOM_208_210_BLOCKERS, SLIDERS_208_210, TERRACE_SLIDERS_P5, X08_X10_BEDS, sliderFixed208, terraceFixedP5 } from "./balcony208_210.ts";
+import { N6_SHOWROOM_BLOCKERS, N6_SLIDERS, n6Fixed } from "./balconyN6.ts";
 
 export interface TowerWall {
   ring: Ring;
@@ -862,13 +863,27 @@ export function towerCollision(id: TowerId): CollisionGeom {
   // windows in wall gaps (glazing, assumed windows) and the furniture that stands on the floor
   for (const g of p.glazing ?? []) obstacles.push(rectRing(g));
   for (const o of p.openings) if (o.kind === "window?") obstacles.push(o.ring);
-  for (const f of furnitureOf(id)) if (BLOCKING.has(f.kind)) obstacles.push(rectRing(f));
+  for (const f of furnitureOf(id)) {
+    if (!BLOCKING.has(f.kind)) continue;
+    // 608–610 / 708–710: la cama del DWG cierra el baño. La colisión es la cama del showroom.
+    if ((id === "P6" || id === "P7") && (f.kind === "bed" || f.kind === "sofa" || f.kind === "table" || f.kind === "showerScreen" || f.kind === "wc" || f.kind === "basin")) {
+      const apt = apartmentAt(id, (f.x0 + f.x1) / 2, (f.y0 + f.y1) / 2);
+      const s = apt?.id.slice(-2);
+      if (s === "08" || s === "09" || s === "10") {
+        if (f.kind !== "wc" && f.kind !== "basin") continue;
+        if (s !== "10") continue;
+      }
+    }
+    obstacles.push(rectRing(f));
+  }
   for (const q of terraceParapet(id)) obstacles.push(q);
   // Apto 201 (showroom): hoja fija de la corrediza del balcón y muebles sueltos
   if (isShowroomFloor(id)) {
     const park = isParkShowroom(id)
       ? [...SLIDERS_208_210.map(sliderFixed208), ...(id === "P2" ? SHOWROOM_208_210_BLOCKERS : [...SHOWROOM_208_210_BLOCKERS.filter((q) => q.y0 > 0), ...frontBalconyBlockers(id)])]
-      : [...P5_SOCIAL_BATH_BLOCKERS, ...P5_FRONT_BLOCKERS, ...P5_SHOWROOM_BLOCKERS, ...TERRACE_SLIDERS_P5.map(terraceFixedP5)];
+      : id === "P5"
+        ? [...P5_SOCIAL_BATH_BLOCKERS, ...P5_FRONT_BLOCKERS, ...P5_SHOWROOM_BLOCKERS, ...TERRACE_SLIDERS_P5.map(terraceFixedP5)]
+        : [...P5_SOCIAL_BATH_BLOCKERS, ...P5_FRONT_BLOCKERS, ...N6_SHOWROOM_BLOCKERS, ...N6_SLIDERS.map(n6Fixed)];
     for (const r of [BALCONY_201_FIXED, ...SHOWROOM_201_BLOCKERS, BALCONY_202_FIXED, ...SHOWROOM_202_BLOCKERS, ...SLIDERS_203_205.map(sliderFixed), ...SHOWROOM_203_207_BLOCKERS, ...park]) obstacles.push(rectRing(r));
   }
   if (id === "P5") for (const d of TERRACE_DIVIDERS) obstacles.push(rectRing(d));
