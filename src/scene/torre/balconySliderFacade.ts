@@ -12,6 +12,8 @@
  */
 import { WINDOW_HEAD } from "../../torre.ts";
 import { type Put, box } from "../core/geometry.ts";
+import { onFloor } from "../../showroomFloors.ts";
+import type { TowerId } from "../../vertical.ts";
 
 export interface FacadeSlider {
   x0: number;
@@ -28,11 +30,11 @@ export interface FacadeSlider {
  * @param style "parque" (cuadriculada café) o "posterior" (marco oscuro con montante central)
  * @param moving lado de la hoja móvil: "x1" (oriente, corre −x) o "x0" (occidente, corre +x, 201)
  */
-export function facadeSlider(put0: Put, S: FacadeSlider, wall: { y0: number; y1: number }, style: "parque" | "posterior", moving: "x0" | "x1", Z: number) {
-  const put: Put = (m, g) => put0("P2@" + m, g);
-  const leaf: Put = (m, g) => put0("P2@" + S.leaf + ":" + m, g);
+export function facadeSlider(put0: Put, S: FacadeSlider, wall: { y0: number; y1: number }, style: "parque" | "posterior", moving: "x0" | "x1", Z: number, id: TowerId = "P2", head = WINDOW_HEAD) {
+  const put: Put = (m, g) => put0(id + "@" + m, g);
+  const leaf: Put = (m, g) => put0(id + "@" + onFloor(S.leaf, id) + ":" + m, g);
   const c = (wall.y0 + wall.y1) / 2;
-  const H = WINDOW_HEAD;
+  const H = head; // Piso 3 fachada parque: hasta el arranque del arco (el arco queda fijo encima)
   const park = style === "parque";
   const M = park ? "woodDark" : "frame";
   const F = park ? 0.07 : 0.06;

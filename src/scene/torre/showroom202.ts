@@ -14,9 +14,10 @@ import { facadeSlider } from "./balconySliderFacade.ts";
 import type { Put } from "../core/geometry.ts";
 import { bathKit } from "./bathKit.ts";
 import { showroomKit } from "./showroom201.ts";
+import type { TowerId } from "../../vertical.ts";
 
 /** Opciones (aptos 203/204): dx traslada todo en x, skipBalcony omite balcón/corrediza/cortinas/ficus del vano, remap cambia materiales (paleta y arte). Sin opciones: el 202 tal cual. */
-export function buildShowroom202(put0: Put, o: { dx?: number; skipBalcony?: boolean; remap?: Record<string, string> } = {}) {
+export function buildShowroom202(put0: Put, id: TowerId = "P2", o: { dx?: number; skipBalcony?: boolean; remap?: Record<string, string> } = {}) {
   if (o.dx || o.remap) {
     const orig = put0, dx = o.dx ?? 0, rm = o.remap ?? {};
     put0 = (n, g) => {
@@ -25,7 +26,7 @@ export function buildShowroom202(put0: Put, o: { dx?: number; skipBalcony?: bool
       orig(n.slice(0, i + 1) + (rm[m] ?? m), dx ? g.translate(dx, 0, 0) : g);
     };
   }
-  const K0 = showroomKit(put0);
+  const K0 = showroomKit(put0, id);
   const BK = bathKit(K0);
   const { Z, CEIL, put, B, RB, CY, SP, PANEL, ART, DOWN, PLANT, BOOKS, nightstand, closet } = K0;
   const bedRect = (room: "hab1" | "hab2" | "hab3") => X02_BEDS.find((b) => b.room === room)!.rect;
@@ -495,7 +496,7 @@ export function buildShowroom202(put0: Put, o: { dx?: number; skipBalcony?: bool
   // ======================= PUERTA CORREDIZA DEL BALCÓN (aluminio bronce + vidrio templado)
   {
     // fix5: carpinteria calle posterior en el grupo P2 (visible desde afuera); hoja movil al oriente
-    facadeSlider(put0, { ...BALCONY_202, leaf: BALCONY_202_LEAF }, { y0: 44.245, y1: 44.389 }, "posterior", "x1", Z);
+    facadeSlider(put0, { ...BALCONY_202, leaf: BALCONY_202_LEAF }, { y0: 44.245, y1: 44.389 }, "posterior", "x1", Z, id);
   }
   }
 }

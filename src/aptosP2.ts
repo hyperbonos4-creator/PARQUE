@@ -190,6 +190,29 @@ APTS_P2.unshift({ id: "204", box: { x0: 5.13, y0: 31.85, x1: 10.64, y1: 45.2 }, 
 export function p2RoomsFor(aptId: string, area: number): X01Room[] | null {
   const a = APTS_P2.find((q) => q.id.slice(1) === aptId.slice(1));
   if (!a) return null;
-  return Math.abs(area - P2_AREAS[a.id]) < 0.05 ? a.rooms : null;
+  if (Math.abs(area - P2_AREAS[a.id]) < 0.05) return a.rooms;
+  // Pisos 3 y 4 (DWG N3/N4: misma planta del Piso 2 salvo el frente parque): 308–310 / 408–410 llevan balcón
+  // propio de 1,00 m (hueco de baranda) en vez del balcón corrido del Piso 2 → mismos polígonos, balcón recortado
+  const s = aptId.slice(-2);
+  const fl = aptId[0];
+  if ((fl === "3" || fl === "4") && P34_AREAS[s] !== undefined && Math.abs(area - P34_AREAS[s]) < 0.05) return p34Rooms(a);
+  return null;
+}
+/** Áreas (hoja DWG) de x08–x10 en los Pisos 3 y 4. */
+export const P34_AREAS: Record<string, number> = { "08": 105.6, "09": 105.58, "10": 108.26 };
+/** Hueco de baranda de los balcones separados de los Pisos 3/4 (x0, x1; y −0,95 a la cara del muro). */
+export const P34_BALCONY_X: Record<string, [number, number]> = { "08": [10.881, 15.096], "09": [16.411, 20.511], "10": [21.61, 25.061] };
+const p34Cache = new Map<string, X01Room[]>();
+function p34Rooms(a: AptP2): X01Room[] {
+  const hit = p34Cache.get(a.id);
+  if (hit) return hit;
+  const [x0, x1] = P34_BALCONY_X[a.id.slice(-2)];
+  const rooms = a.rooms.map((r) => {
+    if (r.key !== "balcon") return r;
+    const w = Math.round((x1 - x0) * 100) / 100;
+    return { ...r, ring: [[x0, 0.01], [x1, 0.01], [x1, -0.95], [x0, -0.95]] as typeof r.ring, w, area: Math.round(w * 0.96 * 100) / 100, sign: { ...r.sign, x: (x0 + x1) / 2 }, label: [(x0 + x1) / 2, -0.47] as typeof r.label };
+  });
+  p34Cache.set(a.id, rooms);
+  return rooms;
 }
 export const P2_AREAS: Record<string, number> = { "204": 70.24, "205": 66.55, "206": 47.35, "207": 48.68, "208": 106.45, "209": 107.23, "210": 108.15 };

@@ -15,17 +15,20 @@ import { facadeSlider } from "./balconySliderFacade.ts";
 import { LAUNDRY_P2, type Side, bathKit, dwgBathFixtures, laundryRoom } from "./bathKit.ts";
 import { showroomKit } from "./showroom201.ts";
 import { solidWallFor } from "./showroom203_207.ts";
+import { N3_ARCH } from "../fachadas/balcones.ts";
+import { frontBalconies } from "../../showroomFloors.ts";
+import type { TowerId } from "../../vertical.ts";
 
 type Face = "x+" | "x-" | "y+" | "y-";
 export const ART_REPORT_208: Array<{ apt: string; x: number; y: number; face: Face; w: number; ok: boolean; why?: string }> = [];
 
-export function buildShowroom208_210(put0: Put) {
-  const K = showroomKit(put0);
+export function buildShowroom208_210(put0: Put, id: TowerId = "P2") {
+  const K = showroomKit(put0, id);
   const BK = bathKit(K);
   const { Z, CEIL, put, B, RB, CY, PANEL, DOWN, PLANT, BOOKS, nightstand } = K;
   let apt = "";
   const ART = (m: string, cx: number, cy: number, face: Face, w: number, h0: number, h1: number) => {
-    const why = solidWallFor(cx, cy, face, w);
+    const why = solidWallFor(cx, cy, face, w, id);
     ART_REPORT_208.push({ apt, x: cx, y: cy, face, w, ok: !why, why: why ?? undefined });
     if (why) {
       console.warn("[showroom " + apt + "] cuadro no colgado:", cx, cy, face, why);
@@ -67,7 +70,7 @@ export function buildShowroom208_210(put0: Put) {
     if (artOk) {
       const face: Face = ax ? (sg > 0 ? "x+" : "x-") : sg > 0 ? "y+" : "y-";
       // cara real del muro detrás del cabecero (la cama del DWG queda a unos cm)
-      const walls = plan("P2").walls.filter((q) => !q.railing).map((q) => q.ring);
+      const walls = plan(id).walls.filter((q) => !q.railing).map((q) => q.ring);
       let wf = h;
       for (let d = 0; d <= 0.2; d += 0.005) {
         const p = h - sg * (d + 0.004);
@@ -98,7 +101,7 @@ export function buildShowroom208_210(put0: Put) {
     // fix3: bisel de latón de 1,5 cm, vidrio brillante y halo LED cálido detrás del marco
     BK.mirror(cx, cy, face, w);
     // toallero de aro: solo donde el punto queda dentro del mismo baño (antes atravesaba el tabique al pasillo del 210)
-    const inBath = (x: number, y: number) => /baño|bano/i.test(roomAt("P2", x, y) ?? "");
+    const inBath = (x: number, y: number) => /baño|bano/i.test(roomAt(id, x, y) ?? "");
     for (const sd of [1, -1]) {
       const along = sd * (w / 2 + 0.17);
       const rx = cx + (ax ? n * 0.02 : along), ry = cy + (ax ? along : n * 0.02);
@@ -325,7 +328,8 @@ export function buildShowroom208_210(put0: Put) {
   void dining; // ayudantes del 203–207 que aquí no se usan
   void kitchenAccents;
   // fix5: carpintería de la fachada parque (madera oscura cuadriculada 3 × 4 como el Piso 4) en el grupo P2, visible desde afuera
-  const slider = (S: Slider) => facadeSlider(put0, S, SOUTH_WALL, "parque", "x1", Z);
+  // Piso 3: la hoja corrediza llega al arranque del arco; arco, montantes curvos y vidrio del arco fijos (balcones.ts archTransom)
+  const slider = (S: Slider) => facadeSlider(put0, S, SOUTH_WALL, "parque", "x1", Z, id, id === "P3" ? WINDOW_HEAD - N3_ARCH.rise : WINDOW_HEAD);
   for (const S of SLIDERS_208_210) slider(S);
 
   // ======================= APTOS 208 y 209 (planta hermana; 209 = 208 corrido +5,835 m en la sala y +5,85 m en las habitaciones)
@@ -356,13 +360,18 @@ export function buildShowroom208_210(put0: Put) {
     fruit(ix + 1.25, 5.2);
     ART(is209 ? "srArt2" : "srArt1", is209 ? 18.376 : 12.721, 5.6, "x-", 0.8, 1.15, 1.75);
     // balcón: deck de teca, sofá de exterior + mesa auxiliar, ave del paraíso y lirios
-    deck(is209 ? 15.8 : 10.685, is209 ? 21.632 : 15.777);
-    outdoorSofa(14.45 + dx, -0.9, 15.7 + dx, -0.35);
-    CY("srTravertine", 14.2 + dx, -0.6, 0.1, 0.12, 0.05, 0.48, 24);
-    PLANT("lirio", 14.2 + dx, -0.6, 0.05, 0.03, 0.18, { x0: 14.08 + dx, y0: -0.72, x1: 14.32 + dx, y1: -0.48 }, 0.48);
-    PLANT("strelitzia", 10.96 + dx, -0.6, 0.16, 0.5, 1.45, { x0: 10.75 + dx, y0: -0.9, x1: 11.17 + dx, y1: -0.3 });
-    sconce(15.2 + dx);
-    sconce(11.05 + dx);
+    // (Pisos 3/4: balcón propio de 1,00 m por apto; todo dentro de su baranda, showroomFloors.ts frontBalconies)
+    const FB = frontBalconies(id).find((q) => q.apt === a)!;
+    deck(FB.deck[0], FB.deck[1]);
+    const so = FB.sofa!;
+    outdoorSofa(so.x0, so.y0, so.x1, so.y1);
+    if (FB.aux) {
+      const [ax, ay] = FB.aux;
+      CY("srTravertine", ax, ay, 0.1, 0.12, 0.05, 0.48, 24);
+      PLANT("lirio", ax, ay, 0.05, 0.03, 0.18, { x0: ax - 0.12, y0: ay - 0.12, x1: ax + 0.12, y1: ay + 0.12 }, 0.48);
+    }
+    PLANT("strelitzia", FB.bird[0], FB.bird[1], 0.16, 0.5, 1.45, { x0: FB.bird[0] - 0.21, y0: FB.bird[1] - 0.3, x1: FB.bird[0] + 0.21, y1: FB.bird[1] + 0.3 });
+    for (const x of FB.sconces) sconce(x);
     // habitación principal (cabecero contra la medianera oriente)
     bed(13.75 + dxb, 5.25, 15.7 + dxb, 6.9, "x1", true, "srArt0", "srTerracotta");
     bedside(15.3 + dxb, 4.85, 15.68 + dxb, 5.2);
@@ -423,11 +432,11 @@ export function buildShowroom208_210(put0: Put) {
     PLANT("lirio", 23.16, 11.2, 0.05, 0.06, 0.22, { x0: 23.04, y0: 11.07, x1: 23.29, y1: 11.33 }, 1.48);
     ART("srArt1", 21.71, 15.0, "x+", 1.0, 1.2, 1.85);
     // balcón: deck, 2 butacas de teca, ave del paraíso
-    deck(21.64, 25.0);
-    loungeChair(21.75, -0.9, 22.3, -0.35);
-    loungeChair(22.4, -0.9, 22.95, -0.35);
-    PLANT("strelitzia", 24.77, -0.6, 0.15, 0.5, 1.4, { x0: 24.57, y0: -0.85, x1: 24.97, y1: -0.35 });
-    sconce(24.8);
+    const FB = frontBalconies(id).find((q) => q.apt === "210")!;
+    deck(FB.deck[0], FB.deck[1]);
+    for (const c of FB.chairs ?? []) loungeChair(c.x0, c.y0, c.x1, c.y1);
+    PLANT("strelitzia", FB.bird[0], FB.bird[1], 0.15, 0.5, 1.4, { x0: FB.bird[0] - 0.2, y0: FB.bird[1] - 0.25, x1: FB.bird[0] + 0.2, y1: FB.bird[1] + 0.25 });
+    for (const x of FB.sconces) sconce(x);
     // habitación principal (cabecero contra el muro sur)
     const P_ = B210.ppl, H1 = B210.hab1, H2 = B210.hab2;
     bed(P_.x0, P_.y0, P_.x1, P_.y1, "y0", true, "srArt2", "srTerracotta");
@@ -443,6 +452,6 @@ export function buildShowroom208_210(put0: Put) {
     mirror(23.715, 19.91, "y+", 0.4);
   }
   // fix3: sanitarios y lavamanos del DWG (208–210) con el kit de alto detalle; zonas de ropas amobladas
-  dwgBathFixtures(BK, BOX_208_210);
+  dwgBathFixtures(BK, BOX_208_210, id);
   for (const L of LAUNDRY_P2.filter((q) => ["208", "209", "210"].includes(q.apt))) laundryRoom(BK, L);
 }

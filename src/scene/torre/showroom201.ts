@@ -11,6 +11,7 @@
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { ceilingZ, floorZ, WINDOW_HEAD } from "../../torre.ts";
+import type { TowerId } from "../../vertical.ts";
 import { BALCONY_201, BALCONY_201_LEAF } from "../../balcony201.ts";
 import { facadeSlider } from "./balconySliderFacade.ts";
 import { type Put, box } from "../core/geometry.ts";
@@ -291,11 +292,10 @@ export function showroomMaterials(): Record<string, THREE.Material> {
 
 // ---------------------------------------------------------------- builder
 /** Kit compartido del showroom (201, 202): cajas, cilindros, arte, downlights, plantas botánicas, libros, mesitas y clósets. */
-export function showroomKit(put0: Put) {
-  const id = "P2";
+export function showroomKit(put0: Put, id: TowerId = "P2") {
   const Z = floorZ(id);
   const CEIL = ceilingZ(id) - Z;
-  const put: Put = (n, g) => put0(`P2i@${n}`, g);
+  const put: Put = (n, g) => put0(`${id}i@${n}`, g);
   /** Caja en planta: x0,y0,x1,y1 y alturas sobre el piso terminado. */
   const B = (m: string, x0: number, y0: number, x1: number, y1: number, h0: number, h1: number) => put(m, box(x0, Z + h0, y0, x1, Z + h1, y1));
   const RB = (m: string, x0: number, y0: number, x1: number, y1: number, h0: number, h1: number, r = 0.04) => {
@@ -336,7 +336,7 @@ export function showroomKit(put0: Put) {
     pool.rotateX(-Math.PI / 2);
     pool.translate(x, Z + 0.056, y);
     pool.userData.uvDone = true;
-    put0("P2d@aptHalo", pool);
+    put0(`${id}d@aptHalo`, pool);
   };
   // ---- plantas botánicas (Luisa: «ese árbol hazlo bien, que sea una mata bien hecha»): matera
   // estriada de travertino con tierra y piedras, tallos curvos (tubos) y hojas esculpidas una a una
@@ -533,12 +533,12 @@ export function showroomKit(put0: Put) {
     [a, b] = Y(0.036, 0.4);
     B("srLed", x0 + 0.04, a, x1 - 0.04, b, CEIL - 0.016, CEIL - 0.006);
   }
-  return { Z, CEIL, put, B, RB, CY, SP, PANEL, ART, DOWN, PLANT, BOOKS, nightstand, closet };
+  return { id, Z, CEIL, put, B, RB, CY, SP, PANEL, ART, DOWN, PLANT, BOOKS, nightstand, closet };
 }
 export type ShowroomKit = ReturnType<typeof showroomKit>;
 
-export function buildShowroom201(put0: Put) {
-  const K0 = showroomKit(put0);
+export function buildShowroom201(put0: Put, id: TowerId = "P2") {
+  const K0 = showroomKit(put0, id);
   const BK = bathKit(K0);
   const { Z, CEIL, put, B, RB, CY, SP, PANEL, ART, DOWN, PLANT, BOOKS, nightstand, closet } = K0;
 
@@ -862,7 +862,7 @@ export function buildShowroom201(put0: Put) {
   // ======================= PUERTA CORREDIZA DEL BALCÓN (aluminio bronce + vidrio templado)
   {
     // fix5: carpinteria calle posterior en el grupo P2 (visible desde afuera); hoja movil al occidente
-    facadeSlider(put0, { ...BALCONY_201, leaf: BALCONY_201_LEAF }, { y0: 44.245, y1: 44.389 }, "posterior", "x0", Z);
+    facadeSlider(put0, { ...BALCONY_201, leaf: BALCONY_201_LEAF }, { y0: 44.245, y1: 44.389 }, "posterior", "x0", Z, id);
   }
 
   // ---------------------------------------------------------------- piezas reutilizables

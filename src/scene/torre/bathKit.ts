@@ -16,6 +16,7 @@ import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { furnitureOf, plan, pointInRingT } from "../../torre.ts";
 import { showroomKit } from "./showroom201.ts";
+import type { TowerId } from "../../vertical.ts";
 
 type Kit = ReturnType<typeof showroomKit>;
 export type Side = "x0" | "x1" | "y0" | "y1";
@@ -23,8 +24,8 @@ type Face = "x+" | "x-" | "y+" | "y-";
 type R4 = { x0: number; y0: number; x1: number; y1: number };
 
 /** Lado del rectángulo pegado a un muro de A-MUROS (prefer: "short" para sanitarios, "long" para vanidades). */
-export function wallSide(r: R4, prefer: "short" | "long" | "any" = "any"): Side {
-  const walls = plan("P2").walls.filter((q) => !q.railing).map((q) => q.ring);
+export function wallSide(r: R4, prefer: "short" | "long" | "any" = "any", id: TowerId = "P2"): Side {
+  const walls = plan(id).walls.filter((q) => !q.railing).map((q) => q.ring);
   const mx = (r.x0 + r.x1) / 2, my = (r.y0 + r.y1) / 2;
   const longX = r.x1 - r.x0 >= r.y1 - r.y0;
   const sides: Side[] = ["x0", "x1", "y0", "y1"];
@@ -107,7 +108,7 @@ export function bathKit(K: Kit) {
   };
 
   /** Vanidad flotante de nogal + cubierta de mármol + lavamanos hueco + grifería de latón + jabón. */
-  const vanity = (r: R4, s: Side = wallSide(r, "long"), opts: { cabinet?: boolean; top?: number; mat?: string } = {}) => {
+  const vanity = (r: R4, s: Side = wallSide(r, "long", K.id), opts: { cabinet?: boolean; top?: number; mat?: string } = {}) => {
     const { nx, ny, bx, by, w, d } = frame(r, s);
     const P = (m: string, g: THREE.BufferGeometry) => place(m, g, bx, by, nx, ny);
     const top = opts.top ?? 0.84;
@@ -127,7 +128,7 @@ export function bathKit(K: Kit) {
   };
 
   /** Sanitario de piso: pedestal, taza ovalada esculpida, aro + tapa cerrada, tanque esbelto y pulsador doble. */
-  const toilet = (r: R4, s: Side = wallSide(r, "short")) => {
+  const toilet = (r: R4, s: Side = wallSide(r, "short", K.id)) => {
     const { nx, ny, bx, by, w, d } = frame(r, s);
     const P = (m: string, g: THREE.BufferGeometry) => place(m, g, bx, by, nx, ny);
     const D = Math.min(Math.max(d, 0.5), 0.68); // fondo total
@@ -328,13 +329,13 @@ export function mirrorGlassTex(canvasTex: (draw: (g: CanvasRenderingContext2D, w
 }
 
 /** Sanitarios y lavamanos del DWG dentro de las cajas (205–210): interiores.ts ya no los dibuja (cajas planas). */
-export function dwgBathFixtures(BK: ReturnType<typeof bathKit>, boxes: R4[]) {
+export function dwgBathFixtures(BK: ReturnType<typeof bathKit>, boxes: R4[], id: TowerId = "P2") {
   const inB = (x: number, y: number) => boxes.some((b) => x > b.x0 && x < b.x1 && y > b.y0 && y < b.y1);
-  for (const f of furnitureOf("P2")) {
+  for (const f of furnitureOf(id)) {
     if (f.kind !== "wc" && f.kind !== "basin") continue;
     if (!inB((f.x0 + f.x1) / 2, (f.y0 + f.y1) / 2)) continue;
-    if (f.kind === "wc") BK.toilet(f, wallSide(f, "short"));
-    else BK.vanity(f, wallSide(f, "any"));
+    if (f.kind === "wc") BK.toilet(f, wallSide(f, "short", id));
+    else BK.vanity(f, wallSide(f, "any", id));
   }
 }
 

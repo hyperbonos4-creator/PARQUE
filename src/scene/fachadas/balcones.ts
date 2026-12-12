@@ -17,6 +17,7 @@ import type { TowerId } from "../../vertical.ts";
 import { type Put, box, extrudeZ } from "../core/geometry.ts";
 import { lightCard, shrub } from "./detalles.ts";
 import { isSliderWindow208 } from "../../balcony208_210.ts";
+import { isShowroomFloor } from "../../showroomFloors.ts";
 
 /** Railing line: from the wall (inset `w` from the slab side) to the front (inset `f`), eased. */
 function railPath(b: Rect): number[][] {
@@ -217,6 +218,59 @@ function archedWindow(put: Put, putD: Put, x0: number, x1: number, y0: number, y
   put("glazing", extrudeZ(gl, c - 0.008, c + 0.008, 1));
 }
 
+/**
+ * Piso 3 con corrediza: solo la parte en arco de la ventana (sobre el arranque): relleno de muro sobre el arco,
+ * marco curvo de madera oscura, anillo y jambas de ladrillo, montantes de la cuadrícula y vidrio del arco.
+ * La hoja fija + la móvil (balconySliderFacade.ts) ocupan el rectángulo hasta el arranque.
+ */
+function archTransom(put: Put, putD: Put, x0: number, x1: number, y0: number, y1: number, head: number) {
+  const { spring, at } = archFn(x0, x1, head);
+  const N = 24;
+  const xsAt = (i: number) => x0 + ((x1 - x0) * i) / N;
+  const inf = new THREE.Shape();
+  inf.moveTo(x0, spring);
+  inf.lineTo(x0, head + 0.001);
+  inf.lineTo(x1, head + 0.001);
+  inf.lineTo(x1, spring);
+  for (let i = N - 1; i >= 1; i--) inf.lineTo(xsAt(i), at(xsAt(i)));
+  inf.lineTo(x0, spring);
+  put("stucco", extrudeZ(inf, y0 - 0.001, y1 + 0.001, 1));
+  const c = (y0 + y1) / 2;
+  const F = 0.07;
+  const t = 0.08;
+  for (let i = 0; i < N; i++) {
+    const a = [xsAt(i), at(xsAt(i))];
+    const b = [xsAt(i + 1), at(xsAt(i + 1))];
+    const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const ang = Math.atan2(b[1] - a[1], b[0] - a[0]);
+    const piece = (w: number, d0: number, d1: number, off: number, mat: string) => {
+      const g = new THREE.BoxGeometry(L + 0.01, w, d1 - d0);
+      g.translate(0, -w / 2 + off, 0);
+      g.rotateZ(ang);
+      g.translate((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (d0 + d1) / 2);
+      put(mat, g);
+    };
+    piece(F, c - t / 2, c + t / 2, 0, "woodDark");
+    piece(0.12, y0 - 0.025, y0 + 0.01, 0.12, "brick");
+  }
+  put("brick", box(x0 - 0.12, spring - 0.3, y0 - 0.025, x0, spring + 0.02, y0 + 0.01));
+  put("brick", box(x1, spring - 0.3, y0 - 0.025, x1 + 0.12, spring + 0.02, y0 + 0.01));
+  for (let i = 1; i < 3; i++) {
+    const x = x0 + ((x1 - x0) * i) / 3;
+    put("woodDark", box(x - 0.035, spring, c - t / 2, x + 0.035, at(x) - 0.02, c + t / 2));
+  }
+  const gl = new THREE.Shape();
+  gl.moveTo(x0 + F, spring);
+  gl.lineTo(x1 - F, spring);
+  for (let i = N; i >= 0; i--) {
+    const x = x0 + F + ((x1 - x0 - 2 * F) * i) / N;
+    gl.lineTo(x, Math.max(spring, at(x) - F));
+  }
+  gl.lineTo(x0 + F, spring);
+  put("glazing", extrudeZ(gl, c - 0.008, c + 0.008, 1));
+  void putD;
+}
+
 /** Park front of one floor: grid windows, per-window balconies, sconces. `put` is the floor group. */
 export function parkFront(put: Put, id: TowerId, putD: Put = put) {
   const bs = parkBalconies(id);
@@ -225,7 +279,12 @@ export function parkFront(put: Put, id: TowerId, putD: Put = put) {
   for (const w of parkWindows(id)) {
     // Piso 2 (208/209/210): el vano lleva la corrediza negra de 2 hojas del showroom; sin la ventana café
     // cuadriculada detrás (Luisa 11-dic-2026: «abre y sigue ese marco café, deja solo una»)
-    if (id === "P2" && isSliderWindow208((w.x0 + w.x1) / 2, (w.y0 + w.y1) / 2)) continue;
+    // Pisos 3/4 igual (Luisa 12-dic-2026: las 3 plantas iguales). Piso 3: el arco, su marco curvo, el anillo de
+    // ladrillo y el vidrio del arco quedan fijos aquí; la corrediza (showroom208_210) llega al arranque del arco
+    if (isShowroomFloor(id) && isSliderWindow208((w.x0 + w.x1) / 2, (w.y0 + w.y1) / 2)) {
+      if (id === "P3") archTransom(put, putD, w.x0, w.x1, w.y0, w.y1, z + WINDOW_HEAD);
+      continue;
+    }
     if (id === "P3") archedWindow(put, putD, w.x0, w.x1, w.y0, w.y1, z, z + WINDOW_HEAD);
     else gridWindow(put, putD, w.x0, w.x1, w.y0, w.y1, z, z + WINDOW_HEAD);
   }

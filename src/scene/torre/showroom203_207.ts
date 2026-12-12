@@ -17,14 +17,15 @@ import { facadeSlider } from "./balconySliderFacade.ts";
 import { LAUNDRY_P2, type Side, bathKit, dwgBathFixtures, laundryRoom } from "./bathKit.ts";
 import { showroomKit } from "./showroom201.ts";
 import { buildShowroom202 } from "./showroom202.ts";
+import type { TowerId } from "../../vertical.ts";
 
 type Face = "x+" | "x-" | "y+" | "y-";
 /** Registro de los cuadros pedidos: colgado o rechazado (verificación). */
 export const ART_REPORT: Array<{ apt: string; x: number; y: number; face: Face; w: number; ok: boolean; why?: string }> = [];
 
 /** ¿Hay muro macizo de A-MUROS detrás de un cuadro centrado en (cx, cy), cara «face», ancho w (+0,25 m por lado)? */
-export function solidWallFor(cx: number, cy: number, face: Face, w: number): string | null {
-  const p = plan("P2");
+export function solidWallFor(cx: number, cy: number, face: Face, w: number, id: TowerId = "P2"): string | null {
+  const p = plan(id);
   const walls = p.walls.filter((q) => !q.railing).map((q) => q.ring);
   const ax = face[0] === "x";
   const n = face[1] === "+" ? 1 : -1; // normal hacia el cuarto
@@ -44,21 +45,21 @@ export function solidWallFor(cx: number, cy: number, face: Face, w: number): str
   }
   // frente libre de clósets (0,6 m delante del cuadro)
   const fr = ax ? { x0: Math.min(cx, cx + n * 0.6), x1: Math.max(cx, cx + n * 0.6), y0: cy - half, y1: cy + half } : { x0: cx - half, x1: cx + half, y0: Math.min(cy, cy + n * 0.6), y1: Math.max(cy, cy + n * 0.6) };
-  if (furnitureOf("P2").some((f) => f.kind === "closet" && f.x0 < fr.x1 && f.x1 > fr.x0 && f.y0 < fr.y1 && f.y1 > fr.y0)) return "clóset";
+  if (furnitureOf(id).some((f) => f.kind === "closet" && f.x0 < fr.x1 && f.x1 > fr.x0 && f.y0 < fr.y1 && f.y1 > fr.y0)) return "clóset";
   return null;
 }
 
-export function buildShowroom203_207(put0: Put) {
+export function buildShowroom203_207(put0: Put, id: TowerId = "P2") {
   // ---- 203 / 204: interiorismo del 202 trasladado, paletas propias
-  buildShowroom202(put0, { dx: DX_203, skipBalcony: true, remap: { srTerracotta: "srSage", srSage: "srTerracotta", srArt0: "srArt2", srArt1: "srArt0", srArt2: "srArt1" } });
-  buildShowroom202(put0, { dx: DX_204, skipBalcony: true, remap: { srArt0: "srArt1", srArt1: "srArt2", srArt2: "srArt0", srTerracotta: "srInk", srCream: "srLinen" } });
+  buildShowroom202(put0, id, { dx: DX_203, skipBalcony: true, remap: { srTerracotta: "srSage", srSage: "srTerracotta", srArt0: "srArt2", srArt1: "srArt0", srArt2: "srArt1" } });
+  buildShowroom202(put0, id, { dx: DX_204, skipBalcony: true, remap: { srArt0: "srArt1", srArt1: "srArt2", srArt2: "srArt0", srTerracotta: "srInk", srCream: "srLinen" } });
 
-  const K = showroomKit(put0);
+  const K = showroomKit(put0, id);
   const BK = bathKit(K);
   const { Z, CEIL, put, B, RB, CY, PANEL, DOWN, PLANT, BOOKS, nightstand } = K;
   let apt = "";
   const ART = (m: string, cx: number, cy: number, face: Face, w: number, h0: number, h1: number) => {
-    const why = solidWallFor(cx, cy, face, w);
+    const why = solidWallFor(cx, cy, face, w, id);
     ART_REPORT.push({ apt, x: cx, y: cy, face, w, ok: !why, why: why ?? undefined });
     if (why) {
       console.warn("[showroom " + apt + "] cuadro no colgado:", cx, cy, face, why);
@@ -100,7 +101,7 @@ export function buildShowroom203_207(put0: Put) {
     if (artOk) {
       const face: Face = ax ? (sg > 0 ? "x+" : "x-") : sg > 0 ? "y+" : "y-";
       // cara real del muro detrás del cabecero (la cama del DWG queda a unos cm)
-      const walls = plan("P2").walls.filter((q) => !q.railing).map((q) => q.ring);
+      const walls = plan(id).walls.filter((q) => !q.railing).map((q) => q.ring);
       let wf = h;
       for (let d = 0; d <= 0.2; d += 0.005) {
         const p = h - sg * (d + 0.004);
@@ -131,7 +132,7 @@ export function buildShowroom203_207(put0: Put) {
     // fix3: bisel de latón de 1,5 cm, vidrio brillante y halo LED cálido detrás del marco
     BK.mirror(cx, cy, face, w);
     // toallero de aro: solo donde el punto queda dentro del mismo baño (antes atravesaba el tabique al pasillo del 210)
-    const inBath = (x: number, y: number) => /baño|bano/i.test(roomAt("P2", x, y) ?? "");
+    const inBath = (x: number, y: number) => /baño|bano/i.test(roomAt(id, x, y) ?? "");
     for (const sd of [1, -1]) {
       const along = sd * (w / 2 + 0.17);
       const rx = cx + (ax ? n * 0.02 : along), ry = cy + (ax ? along : n * 0.02);
@@ -270,7 +271,7 @@ export function buildShowroom203_207(put0: Put) {
 
   // ---- corredizas de balcón (203, 204, 205): bronce + vidrio templado, hoja móvil animada en −x
   // fix5: carpintería de la calle posterior (marco oscuro con montante central como los pisos de arriba) en el grupo P2, visible desde afuera
-  const slider = (S: Slider) => facadeSlider(put0, S, { y0: 44.245, y1: 44.389 }, "posterior", "x1", Z);
+  const slider = (S: Slider) => facadeSlider(put0, S, { y0: 44.245, y1: 44.389 }, "posterior", "x1", Z, id);
   for (const S of SLIDERS_203_205) slider(S);
 
   // ---- 203 / 204: ficus, cortinas y balcón de 4,17 × 0,75 (x 12,031–16,196 en el 203)
@@ -385,6 +386,6 @@ export function buildShowroom203_207(put0: Put) {
     DOWN(4.4, Y(29.3), 1.0);
   }
   // fix3: sanitarios y lavamanos del DWG (206/207) con el kit de alto detalle; zonas de ropas amobladas (205–207)
-  dwgBathFixtures(BK, BOX_205_207);
+  dwgBathFixtures(BK, BOX_205_207, id);
   for (const L of LAUNDRY_P2.filter((q) => ["205", "206", "207"].includes(q.apt))) laundryRoom(BK, L);
 }

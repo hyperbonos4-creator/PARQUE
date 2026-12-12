@@ -59,6 +59,7 @@ import { buildShowroom208_210 } from "./showroom208_210.ts";
 import { isSliderWindow208 } from "../../balcony208_210.ts";
 import { isSliderWindow } from "../../balcony203_207.ts";
 import { buildTowerFireDoor } from "./fireDoor.ts";
+import { isShowroomFloor } from "../../showroomFloors.ts";
 import { buildServiceBay, isTowerChuteHatch } from "./servicio.ts";
 
 const put0Roof = (put: Put): Put => (name, geo) => put(`CUB@${name}`, geo);
@@ -251,13 +252,13 @@ function buildFloor(put0: Put, id: TowerId) {
     if (sill > 0) put("stucco", prism(ring, z, z + sill));
     put("stucco", prism(ring, z + WINDOW_HEAD, ceil));
     // Apto 201: el vano del balcón lleva la corrediza del showroom (showroom201.ts)
-    const slider201 = id === "P2" && (wd as { block?: string }).block === "*U176" && Math.abs(mx - 23.37) < 0.3 && Math.abs(my - 44.317) < 0.2;
-    const slider202 = id === "P2" && (wd as { block?: string }).block === "*U177" && Math.abs(mx - 19.237) < 0.3 && Math.abs(my - 44.317) < 0.2;
-    const slider203 = id === "P2" && (isSliderWindow(mx, my) || isSliderWindow208(mx, my));
+    const slider201 = isShowroomFloor(id) && (wd as { block?: string }).block === "*U176" && Math.abs(mx - 23.37) < 0.3 && Math.abs(my - 44.317) < 0.2;
+    const slider202 = isShowroomFloor(id) && (wd as { block?: string }).block === "*U177" && Math.abs(mx - 19.237) < 0.3 && Math.abs(my - 44.317) < 0.2;
+    const slider203 = isShowroomFloor(id) && (isSliderWindow(mx, my) || isSliderWindow208(mx, my));
     if (!isParkWindow(id, wd) && !slider201 && !slider202 && !slider203) windowFrame(put, wd, z + sill, z + WINDOW_HEAD);
   }
-  // rendijas entre el muro de fachada y el vidrio de la zona de ropas (201–205): muro lleno + pintura interior
-  if (id === "P2") {
+  // rendijas entre el muro de fachada y el vidrio de la zona de ropas (x01–x05, Pisos 2–4): muro lleno + pintura interior
+  if (isShowroomFloor(id)) {
     for (const r of WALL_PATCHES_P2) {
       put("stucco", box(r.x0, z, r.y0, r.x1, ceil, r.y1));
       put("aptPaint", box(r.x0 - 0.01, z, r.y0 - 0.012, r.x1 + 0.01, ceil - 0.01, r.y0 - 0.002));
@@ -453,11 +454,12 @@ export function buildTower(put: Put) {
   for (const id of TOWER_IDS) {
     buildFloor(put, id);
     buildInteriors(put, id);
-    if (id === "P2") {
-      buildShowroom201(put);
-      buildShowroom202(put);
-      buildShowroom203_207(put);
-      buildShowroom208_210(put);
+    // Pisos 2, 3 y 4: misma planta interior (DWG) → el mismo showroom, una sola fuente por piso
+    if (isShowroomFloor(id)) {
+      buildShowroom201(put, id);
+      buildShowroom202(put, id);
+      buildShowroom203_207(put, id);
+      buildShowroom208_210(put, id);
     }
   }
   buildRoofTiles(put);
