@@ -15,6 +15,7 @@ import { X02_BOX, X02_ROOMS } from "../../apto202.ts";
 import { X03_ROOMS } from "../../apto203.ts";
 import { p2RoomsFor } from "../../aptosP2.ts";
 import { BOX_203_204, BOX_205_207, isSliderWindow } from "../../balcony203_207.ts";
+import { BOX_208_210, isSliderWindow208 } from "../../balcony208_210.ts";
 
 /** Apto 201 (P2, columna x01): el showroom (showroom201.ts) amuebla y viste todo el apartamento. */
 /** Apto 202 (P2, columna x02): ídem con showroom202.ts. */
@@ -24,7 +25,7 @@ const in201 = (id: TowerId, x: number, y: number) => id === "P2" && (inBox(X01_B
 const LUX_KINDS = new Set(["bed", "sofa", "chair", "table"]);
 const skip201 = (id: TowerId, f: { kind?: string; x0: number; y0: number; x1: number; y1: number }) => {
   const x = (f.x0 + f.x1) / 2, y = (f.y0 + f.y1) / 2;
-  return in201(id, x, y) || (id === "P2" && !!f.kind && LUX_KINDS.has(f.kind) && BOX_205_207.some((b) => inBox(b, x, y)));
+  return in201(id, x, y) || (id === "P2" && !!f.kind && LUX_KINDS.has(f.kind) && BOX_205_207.some((b) => inBox(b, x, y))) || (id === "P2" && !!f.kind && (LUX_KINDS.has(f.kind) || f.kind === "armchair") && BOX_208_210.some((b) => inBox(b, x, y)));
 };
 import { aptLeaf } from "../core/doorLeaves.ts";
 import { type Put, box, prism } from "../core/geometry.ts";
@@ -962,7 +963,7 @@ function curtains(put: Put, id: TowerId, z: number) {
     const alongX = w.axis === "x";
     const midX = (w.x0 + w.x1) / 2;
     const midY = (w.y0 + w.y1) / 2;
-    if (in201(id, midX, midY) || (id === "P2" && isSliderWindow(midX, midY))) continue;
+    if (in201(id, midX, midY) || (id === "P2" && (isSliderWindow(midX, midY) || isSliderWindow208(midX, midY)))) continue;
     for (const s of [-1, 1] as const) {
       const qx = midX + (alongX ? 0 : s * 0.5);
       const qy = midY + (alongX ? s * 0.5 : 0);

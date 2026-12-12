@@ -12,6 +12,7 @@ import { LEAF_TO_DOOR } from "../doors.ts";
 import { BALCONY_201, BALCONY_201_ID, BALCONY_201_LEAF } from "../balcony201.ts";
 import { BALCONY_202, BALCONY_202_ID, BALCONY_202_LEAF } from "../balcony202.ts";
 import { SLIDERS_203_205 } from "../balcony203_207.ts";
+import { SLIDERS_208_210 } from "../balcony208_210.ts";
 import { SHOWROOM_SHADOWLESS, SHOWROOM_TILE, showroomMaterials } from "./torre/showroom201.ts";
 import { APT_LEAF_TO_DOOR, aptDoorHinges } from "../apartmentDoors.ts";
 import { TOWER_LEAF_TO_DOOR, towerFireHinges } from "../towerDoors.ts";
@@ -147,7 +148,7 @@ export function createScene(): ParqueScene {
       mesh.userData.slide = BALCONY_201.slide;
       sliders.push(mesh);
     }
-    const s203 = SLIDERS_203_205.find((q) => q.leaf === part);
+    const s203 = SLIDERS_203_205.find((q) => q.leaf === part) ?? SLIDERS_208_210.find((q) => q.leaf === part);
     if (s203) {
       // corredizas de los balcones 203–205: la hoja corre −x detrás de la fija
       mesh.userData.doorId = s203.id;

@@ -22,6 +22,7 @@ import { X04_BATH_WALL, X04_BEDS, X04_PARTY_WALL, p2RoomsFor } from "./aptosP2.t
 import { BALCONY_201_DOOR, BALCONY_201_FIXED, SHOWROOM_201_BLOCKERS, X01_BEDS } from "./balcony201.ts";
 import { BALCONY_202_DOOR, BALCONY_202_FIXED, SHOWROOM_202_BLOCKERS, X02_BEDS } from "./balcony202.ts";
 import { BALCONY_203_205_DOORS, SHOWROOM_203_207_BLOCKERS, SLIDERS_203_205, X03_X04_BEDS, sliderFixed } from "./balcony203_207.ts";
+import { BALCONY_208_210_DOORS, SHOWROOM_208_210_BLOCKERS, SLIDERS_208_210, X08_X10_BEDS, sliderFixed208 } from "./balcony208_210.ts";
 
 export interface TowerWall {
   ring: Ring;
@@ -605,7 +606,7 @@ export function furnitureOf(id: TowerId): FurnitureItem[] {
 /** Apto x01: camas de hab 2 · principal y hab 3 contra la medianera, paso libre al baño y al closet. */
 function x01Bed(f: FurnitureItem): FurnitureItem {
   if (f.kind !== "bed") return f;
-  const b = [...X01_BEDS, ...X02_BEDS, ...X03_BEDS, ...X04_BEDS, ...X03_X04_BEDS].find((q) => Math.hypot((f.x0 + f.x1) / 2 - q.at[0], (f.y0 + f.y1) / 2 - q.at[1]) < 0.5);
+  const b = [...X01_BEDS, ...X02_BEDS, ...X03_BEDS, ...X04_BEDS, ...X03_X04_BEDS, ...X08_X10_BEDS].find((q) => Math.hypot((f.x0 + f.x1) / 2 - q.at[0], (f.y0 + f.y1) / 2 - q.at[1]) < 0.5);
   return b ? { ...f, ...b.rect } : f;
 }
 
@@ -824,7 +825,7 @@ export function towerCollision(id: TowerId): CollisionGeom {
   for (const f of furnitureOf(id)) if (BLOCKING.has(f.kind)) obstacles.push(rectRing(f));
   for (const q of terraceParapet(id)) obstacles.push(q);
   // Apto 201 (showroom): hoja fija de la corrediza del balcón y muebles sueltos
-  if (id === "P2") for (const r of [BALCONY_201_FIXED, ...SHOWROOM_201_BLOCKERS, BALCONY_202_FIXED, ...SHOWROOM_202_BLOCKERS, ...SLIDERS_203_205.map(sliderFixed), ...SHOWROOM_203_207_BLOCKERS]) obstacles.push(rectRing(r));
+  if (id === "P2") for (const r of [BALCONY_201_FIXED, ...SHOWROOM_201_BLOCKERS, BALCONY_202_FIXED, ...SHOWROOM_202_BLOCKERS, ...SLIDERS_203_205.map(sliderFixed), ...SHOWROOM_203_207_BLOCKERS, ...SLIDERS_208_210.map(sliderFixed208), ...SHOWROOM_208_210_BLOCKERS]) obstacles.push(rectRing(r));
   if (id === "P5") for (const d of TERRACE_DIVIDERS) obstacles.push(rectRing(d));
   for (const v of VENTILADEROS) walls.push(rectRing(ventWallRect(v)));
   // frente técnico (a ambos lados de la puerta) y equipos de los cuartos técnicos del corredor oriental (servicio.ts)
@@ -832,7 +833,7 @@ export function towerCollision(id: TowerId): CollisionGeom {
   const fire = TOWER_FIRE_BY_FLOOR[id];
   // puerta doble de los cuartos técnicos: barrera mientras está cerrada (id de la puerta, no de la hoja)
   const tech = TOWER_TECH_BY_FLOOR[id];
-  const doorLeaves = [...fire.leaves.map((l) => ({ ...l.rect, id: fire.id })), ...tech.leaves.map((l) => ({ ...l.rect, id: tech.id })), ...aptLeavesOf(id), ...(id === "P2" ? [BALCONY_201_DOOR, BALCONY_202_DOOR, ...BALCONY_203_205_DOORS].flatMap((d) => d.leaves.map((l) => ({ ...l.rect, id: d.id }))) : [])];
+  const doorLeaves = [...fire.leaves.map((l) => ({ ...l.rect, id: fire.id })), ...tech.leaves.map((l) => ({ ...l.rect, id: tech.id })), ...aptLeavesOf(id), ...(id === "P2" ? [BALCONY_201_DOOR, BALCONY_202_DOOR, ...BALCONY_203_205_DOORS, ...BALCONY_208_210_DOORS].flatMap((d) => d.leaves.map((l) => ({ ...l.rect, id: d.id }))) : [])];
   return {
     footprint: { width: W, depth: D },
     walls,
