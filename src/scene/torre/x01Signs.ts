@@ -10,6 +10,7 @@ import * as THREE from "three";
 import { X01_ROOMS, type X01Room } from "../../apto201.ts";
 import { X02_ROOMS } from "../../apto202.ts";
 import { X03_ROOMS } from "../../apto203.ts";
+import { APTS_P2 } from "../../aptosP2.ts";
 import { floorZ } from "../../torre.ts";
 import type { TowerId } from "../../vertical.ts";
 import { canvasTex } from "../core/signs.ts";
@@ -163,3 +164,9 @@ const FLOOR_SPOT_203: Record<string, [number, number, number]> = {
 export function x03RoomSigns(): Array<[TowerId, THREE.Object3D]> {
   return unitSigns("203", X03_ROOMS, FLOOR_SPOT_203);
 }
+
+/** Rótulos temporales de verificación de los aptos 204–210 (solo Piso 2; rótulo en el punto interior del espacio). */
+export function p2RoomSigns(): Array<[TowerId, THREE.Object3D]> {
+  return APTS_P2.flatMap((a) => unitSigns(a.id, a.rooms, a.id === "204" ? FLOOR_SPOT_204 : {}));
+}
+const FLOOR_SPOT_204: Record<string, [number, number, number]> = Object.fromEntries(Object.entries(FLOOR_SPOT_203).map(([k, v]) => [k, [Math.round((v[0] - 5.456) * 1000) / 1000, v[1], v[2]]]));

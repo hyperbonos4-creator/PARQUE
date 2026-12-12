@@ -14,6 +14,7 @@ import { STAIR_CORES } from "./vertical.ts";
 import { X01_DOORS, nearPt } from "./apto201.ts";
 import { ENTRY_X02, X02_DOORS } from "./apto202.ts";
 import { ENTRY_X03, X03_DOORS } from "./apto203.ts";
+import { P2_DOORS, P2_ENTRIES } from "./aptosP2.ts";
 
 const R = (v: number) => Math.round(v * 1000) / 1000;
 
@@ -212,7 +213,7 @@ function entryX02(d: TowerDoor, e: typeof ENTRY_X02 = ENTRY_X02): Oriented | nul
 
 /** Puertas interiores de los aptos x01, x02 y x03 en sus vanos del DWG (apto201.ts / apto202.ts). */
 function interiorX01(d: TowerDoor): (Oriented & { room: string }) | null {
-  const x = [...X01_DOORS, ...X02_DOORS, ...X03_DOORS].find((q) => nearPt(q.dwgHinge, d.hinge));
+  const x = [...X01_DOORS, ...X02_DOORS, ...X03_DOORS, ...P2_DOORS].find((q) => nearPt(q.dwgHinge, d.hinge));
   if (!x) return null;
   const cm = R((x.c0 + x.c1) / 2);
   const P = (s: number, c: number): [number, number] => (x.axis === "x" ? [R(s), R(c)] : [R(c), R(s)]);
@@ -226,10 +227,28 @@ function interiorX01(d: TowerDoor): (Oriented & { room: string }) | null {
   return { hinge, closed, open, gap, cut: null, room: x.room };
 }
 
+/**
+ * Accesos de los aptos x04–x10 (aptosP2.ts): mismo defecto del x01–x03 (la bisagra del DWG cae en el
+ * muro y orient dejaba una hoja de 0,42 m). La hoja cubre el vano libre completo y abre hacia el apto.
+ */
+function entryP2(d: TowerDoor): Oriented | null {
+  const x = P2_ENTRIES.find((q) => nearPt(q.dwgHinge, d.hinge));
+  if (!x) return null;
+  const cm = R((x.c0 + x.c1) / 2);
+  const P = (s: number, c: number): [number, number] => (x.axis === "x" ? [R(s), R(c)] : [R(c), R(s)]);
+  const sh = x.hingeAt === "s0" ? x.s0 : x.s1;
+  const dir = x.hingeAt === "s0" ? 1 : -1;
+  const hinge = P(sh, cm);
+  const closed = P(sh + dir * (x.s1 - x.s0 - 0.02), cm);
+  const open = P(sh, cm + x.swing * 0.9);
+  const gap: Ring = [P(x.s0, x.c0), P(x.s1, x.c0), P(x.s1, x.c1), P(x.s0, x.c1)];
+  return { hinge, closed, open, gap, cut: null };
+}
+
 function orient(d: TowerDoor, walls: TowerWall[]): Oriented | null {
   if (isStairDoor(d)) return null;
   // x03: mismo defecto (*U813, hoja de 0,42 m): hoja de 0,98 m en el vano x 12,922–13,921
-  const fixed = entryX01(d) ?? entryX02(d) ?? entryX02(d, ENTRY_X03);
+  const fixed = entryX01(d) ?? entryX02(d) ?? entryX02(d, ENTRY_X03) ?? entryP2(d);
   if (fixed) return fixed;
   const inner = interiorX01(d);
   if (inner) {

@@ -18,6 +18,7 @@ import { withDoorOpenings } from "./doorOpenings.ts";
 import { X01_BATH_WINDOW_WALL, X01_ROOMS } from "./apto201.ts";
 import { X02_BATH_WALL, X02_PARTY_WALL, X02_ROOMS } from "./apto202.ts";
 import { X03_BATH_WALL, X03_BEDS, X03_PARTY_WALL, X03_ROOMS } from "./apto203.ts";
+import { X04_BATH_WALL, X04_BEDS, X04_PARTY_WALL, p2RoomsFor } from "./aptosP2.ts";
 import { BALCONY_201_DOOR, BALCONY_201_FIXED, SHOWROOM_201_BLOCKERS, X01_BEDS } from "./balcony201.ts";
 import { BALCONY_202_DOOR, BALCONY_202_FIXED, SHOWROOM_202_BLOCKERS, X02_BEDS } from "./balcony202.ts";
 
@@ -181,7 +182,7 @@ function x01BathWindow(p: TowerPlan): TowerPlan {
  */
 /** Apto x03 (P2–P7): mismos dos huecos de A-MUROS (medianera con el 204 y muro del baño social). */
 function x02Walls(p: TowerPlan): TowerPlan {
-  return unitWalls(unitWalls(p, X02_PARTY_WALL, X02_BATH_WALL), X03_PARTY_WALL, X03_BATH_WALL);
+  return unitWalls(unitWalls(unitWalls(p, X02_PARTY_WALL, X02_BATH_WALL), X03_PARTY_WALL, X03_BATH_WALL), X04_PARTY_WALL, X04_BATH_WALL);
 }
 function unitWalls(p: TowerPlan, pw: typeof X02_PARTY_WALL, bw: typeof X02_BATH_WALL): TowerPlan {
   const bb = (w: TowerWall) => {
@@ -487,6 +488,12 @@ export function roomAt(id: TowerId, x: number, y: number): string | null {
     const r = x01RoomAt(x, y, X03_ROOMS);
     if (r) return r.name;
   }
+  // Aptos x04–x10 (aptosP2.ts): polígonos del DWG cuando la planta es la del Piso 2
+  const pr = apt ? p2RoomsFor(apt.id, apt.sheetArea ?? apt.area) : null;
+  if (pr) {
+    const r = x01RoomAt(x, y, pr);
+    if (r) return r.name;
+  }
   let best: string | null = null;
   let bd = 3.2;
   for (const r of plan(id).rooms) {
@@ -597,7 +604,7 @@ export function furnitureOf(id: TowerId): FurnitureItem[] {
 /** Apto x01: camas de hab 2 · principal y hab 3 contra la medianera, paso libre al baño y al closet. */
 function x01Bed(f: FurnitureItem): FurnitureItem {
   if (f.kind !== "bed") return f;
-  const b = [...X01_BEDS, ...X02_BEDS, ...X03_BEDS].find((q) => Math.hypot((f.x0 + f.x1) / 2 - q.at[0], (f.y0 + f.y1) / 2 - q.at[1]) < 0.5);
+  const b = [...X01_BEDS, ...X02_BEDS, ...X03_BEDS, ...X04_BEDS].find((q) => Math.hypot((f.x0 + f.x1) / 2 - q.at[0], (f.y0 + f.y1) / 2 - q.at[1]) < 0.5);
   return b ? { ...f, ...b.rect } : f;
 }
 

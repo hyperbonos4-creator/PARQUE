@@ -1,5 +1,5 @@
 import { serviceSigns } from "./torre/servicio.ts";
-import { x01RoomSigns, x02RoomSigns, x03RoomSigns } from "./torre/x01Signs.ts";
+import { p2RoomSigns, x01RoomSigns, x02RoomSigns, x03RoomSigns } from "./torre/x01Signs.ts";
 /**
  * Escena del Edificio Parque: arma todas las piezas (Nivel 1, fachadas, plazuela, terreno,
  * sótanos S1–S3), las agrupa por material en mallas fusionadas y devuelve la escena con sus
@@ -109,6 +109,8 @@ export function createScene(): ParqueScene {
   void x02RoomSigns;
   // rótulos temporales de verificación del 203 (Luisa 11-dic-2026: medir el 203 contra el DWG)
   for (const [id, obj] of x03RoomSigns()) levels[id].add(obj);
+  // rótulos temporales de verificación de los aptos 204–210 (Luisa 11-dic-2026: todo el Piso 2 contra el DWG)
+  for (const [id, obj] of p2RoomSigns()) levels[id].add(obj);
 
   const roofs: THREE.Mesh[] = [];
   const leaves: THREE.Mesh[] = [];
