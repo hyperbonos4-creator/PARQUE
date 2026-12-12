@@ -51,7 +51,10 @@ function buildRearFront(put: Put) {
     veneer.holes.push(hole);
   }
   put("brick", extrudeZ(veneer, face, face + 0.07, 24));
-  put("brick", box(xa - 0.02, SLAB - 0.3, face, xb + 0.02, SLAB + 0.06, face + 0.12));
+  // (Luisa 12-dic-2026, Apto 205 sala) la torre desde el Piso 2 vuela sobre la fachada posterior del N1:
+  // esta cornisa (y 43.389–43.509) queda BAJO el piso de madera de las salas posteriores y su remate
+  // SLAB+0.06 asomaba 3 cm sobre la madera (franja de ladrillo). Remate a SLAB+0.012, bajo la madera (z+0.016).
+  put("brick", box(xa - 0.02, SLAB - 0.3, face, xb + 0.02, SLAB + 0.012, face + 0.12));
 
   for (const bay of geom.rearBays) {
     const y = bay.y;
