@@ -495,6 +495,13 @@ export function showroomKit(put0: Put, id: TowerId = "P2") {
     }
   };
   function nightstand(x0: number, y0: number, x1: number, y1: number, small = false) {
+    // Cuatro patas de nogal hasta el piso (antes el cajón arrancaba en 0,30 y la mesita flotaba).
+    const ix = Math.min(0.028, (x1 - x0) * 0.22);
+    const iy = Math.min(0.028, (y1 - y0) * 0.22);
+    const t = 0.018;
+    for (const [x, y] of [[x0 + ix, y0 + iy], [x1 - ix, y0 + iy], [x0 + ix, y1 - iy], [x1 - ix, y1 - iy]]) {
+      B("srWalnut", x - t, y - t, x + t, y + t, 0, 0.3);
+    }
     B("srWalnut", x0, y0, x1, y1, 0.3, 0.55);
     B("srBrass", x0 + 0.05, (y0 + y1) / 2 - 0.004, x0 + 0.06, (y0 + y1) / 2 + 0.004, 0.36, 0.5);
     B("srLed", x0 + 0.02, y0 + 0.02, x1 - 0.02, y1 - 0.02, 0.29, 0.3);
@@ -601,7 +608,7 @@ export function buildShowroom201(put0: Put, id: TowerId = "P2") {
     RB("srBoucle", 22.42, 28.38, 22.88, 28.84, 0.42, 0.52, 0.06);
     RB("srBoucle", 22.82, 28.36, 22.9, 28.86, 0.5, 0.95, 0.04);
     CY("srBlack", 22.65, 28.61, 0.025, 0.025, 0.08, 0.42, 10);
-    for (let i = 0; i < 5; i++) B("srBlack", 22.65 + Math.cos(i * 1.256) * 0.0, 28.61, 22.65 + Math.cos(i * 1.256) * 0.27, 28.61 + Math.sin(i * 1.256) * 0.27 + 0.02, 0.05, 0.08);
+    for (let i = 0; i < 5; i++) B("srBlack", 22.65 + Math.cos(i * 1.256) * 0.0, 28.61, 22.65 + Math.cos(i * 1.256) * 0.27, 28.61 + Math.sin(i * 1.256) * 0.27 + 0.02, 0, 0.08);
     // repisas flotantes con libros y planta (muro norte)
     for (const h of [1.35, 1.72]) {
       B("srWalnut", 22.4, 27.629, 23.25, 27.85, h, h + 0.035);
@@ -931,9 +938,11 @@ export function buildShowroom201(put0: Put, id: TowerId = "P2") {
     B("srBlack", 25.1, yN + 0.22, 25.4, yN + 0.52, 2.1, 2.115);
     CY("srBlack", 25.45, yN + 0.03, 0.012, 0.012, 0.9, 1.5, 8);
     B("srBlack", 25.43, yN + 0.012, 25.47, yN + 0.05, 1.0, 1.04);
-    B("srLed", 25.62, yN + 0.3, 25.65, yN + 0.7, 1.2, 1.5);
-    B("srWalnut", 25.6, yN + 0.3, 25.65, yN + 0.7, 1.19, 1.2);
-    for (const [y, c] of [[yN + 0.38, "srCream"], [yN + 0.5, "srBlack"], [yN + 0.6, "srSage"]] as Array<[number, string]>) CY(c, 25.61, y, 0.025, 0.025, 1.2, 1.38, 12);
+    // nicho contra el muro oriente real (la cara se corre con y; antes quedaba ~8 cm separado)
+    const wallX = 25.57 + ((yN + 0.5 - 26.59) / (39.31 - 26.59)) * (25.91 - 25.57);
+    B("srLed", wallX - 0.03, yN + 0.3, wallX - 0.005, yN + 0.7, 1.2, 1.5);
+    B("srWalnut", wallX - 0.05, yN + 0.3, wallX, yN + 0.7, 1.19, 1.2);
+    for (const [y, c] of [[yN + 0.38, "srCream"], [yN + 0.5, "srBlack"], [yN + 0.6, "srSage"]] as Array<[number, string]>) CY(c, wallX - 0.035, y, 0.025, 0.025, 1.2, 1.38, 12);
     B("srBlack", 24.85, yN + 0.62, 25.6, yN + 0.66, 0.0, 0.004);
     B("srSteel", 24.86, yN + 0.625, 25.59, yN + 0.655, 0.004, 0.006);
     // toallero con toallas dobladas (muro sur, junto a la ducha)

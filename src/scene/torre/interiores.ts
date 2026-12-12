@@ -297,7 +297,8 @@ function furniture(put: Put, putD: Put, id: TowerId, z: number) {
         // extractor hood over the burners, against the wall
         B("stainless", w / 2 - 0.32, 0.0, w / 2 + 0.32, 0.42, 1.5, 1.58);
         B("steelBrush", w / 2 - 0.24, 0.02, w / 2 + 0.24, 0.36, 1.5, 1.54);
-        B("stainless", w / 2 - 0.12, 0.0, w / 2 + 0.12, 0.2, 1.58, 2.2);
+        // ducto hasta el cielo: la campana no queda suspendida a media altura
+        B("stainless", w / 2 - 0.12, 0.0, w / 2 + 0.12, 0.2, 1.58, ceilingZ(id) - z);
         // Salpicadero claro de 60 cm sobre el muro más cercano, con un remate.
         const host = items.find((q) => q.kind === "counter" && f.x0 < q.x1 && f.x1 > q.x0 && f.y0 < q.y1 && f.y1 > q.y0) ?? f;
         let bestD = 99;

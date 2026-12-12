@@ -18,7 +18,7 @@ export function buildShowroomN6Front(put0: Put, id: TowerId) {
   for (const S of N6_SLIDERS) facadeSlider(put0, S, N6_FACADE, "parque", "x1", K.Z, id);
 
   const deck = (x0: number, x1: number) => {
-    for (let x = x0; x < x1 - 0.02; x += 0.12) B("srDeck", x, 3.5, Math.min(x1, x + 0.11), 4.5, 0.02, 0.05);
+    for (let x = x0; x < x1 - 0.02; x += 0.12) B("srDeck", x, 3.5, Math.min(x1, x + 0.11), 4.5, 0, 0.05);
   };
   deck(10.08, 15.62);
   deck(15.98, 21.46);
@@ -37,6 +37,7 @@ export function buildShowroomN6Front(put0: Put, id: TowerId) {
   for (const S of N6_SLIDERS) drape(S.x0 + 0.04, S.x1 - 0.04);
 
   const sofa = (x0: number, y0: number, x1: number, y1: number, back: "x0" | "y1", pillow: string) => {
+    B("srWalnut", x0 + 0.06, y0 + 0.04, x1 - 0.06, y1 - 0.04, 0, 0.08);
     RB("srBoucle", x0, y0, x1, y1, 0.08, 0.42, 0.05);
     const t = 0.16;
     const bk = back === "x0" ? [x0, y0, x0 + t, y1] : [x0, y1 - t, x1, y1];
@@ -45,14 +46,14 @@ export function buildShowroomN6Front(put0: Put, id: TowerId) {
   };
   const coffee = (x0: number, y0: number, x1: number, y1: number) => {
     B("srWalnut", x0, y0, x1, y1, 0.32, 0.36);
-    B("srBlack", x0 + 0.04, y0 + 0.04, x0 + 0.08, y0 + 0.08, 0.02, 0.32);
-    B("srBlack", x1 - 0.08, y0 + 0.04, x1 - 0.04, y0 + 0.08, 0.02, 0.32);
-    B("srBlack", x0 + 0.04, y1 - 0.08, x0 + 0.08, y1 - 0.04, 0.02, 0.32);
-    B("srBlack", x1 - 0.08, y1 - 0.08, x1 - 0.04, y1 - 0.04, 0.02, 0.32);
+    B("srBlack", x0 + 0.04, y0 + 0.04, x0 + 0.08, y0 + 0.08, 0, 0.32);
+    B("srBlack", x1 - 0.08, y0 + 0.04, x1 - 0.04, y0 + 0.08, 0, 0.32);
+    B("srBlack", x0 + 0.04, y1 - 0.08, x0 + 0.08, y1 - 0.04, 0, 0.32);
+    B("srBlack", x1 - 0.08, y1 - 0.08, x1 - 0.04, y1 - 0.04, 0, 0.32);
   };
   const chair = (x0: number, y0: number, x1: number, y1: number) => {
     const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
-    CY("srWalnut", cx, cy, 0.015, 0.015, 0.02, 0.42, 8);
+    CY("srWalnut", cx, cy, 0.015, 0.015, 0, 0.42, 8);
     CY("srBoucle", cx, cy, 0.16, 0.16, 0.42, 0.48, 16);
   };
   const shower = (x0: number, y0: number, x1: number, y1: number, screen: "x1" | "y0" | "y1") => {
@@ -97,6 +98,7 @@ export function buildShowroomN6Front(put0: Put, id: TowerId) {
 
   const beds = (dx: number) => {
     const bed = (x0: number, y0: number, x1: number, y1: number, master: boolean) => {
+      for (const [x, y] of [[x0 + 0.08, y0 + 0.08], [x1 - 0.08, y0 + 0.08], [x0 + 0.08, y1 - 0.08], [x1 - 0.08, y1 - 0.08]]) B("srWalnut", x - 0.02, y - 0.02, x + 0.02, y + 0.02, 0, 0.12);
       RB("srWalnut", x0, y0, x1, y1, 0.12, 0.32, 0.03);
       RB("bedFabric", x0 + 0.04, y0 + 0.04, x1 - 0.04, y1 - 0.04, 0.32, 0.5, 0.04);
       RB("srBoucle", x1 - 0.14, y0, x1, y1, 0.32, master ? 1.15 : 1.0, 0.04);
@@ -122,15 +124,16 @@ export function buildShowroomN6Front(put0: Put, id: TowerId) {
   master(19.26, 21.56);
 
   // Baño social (mismo vano que N5): grifería en el muro sur, mampara al norte.
-  const social = (x0: number) => {
+  const social = (x0: number, wallX = x0) => {
     const y0 = 11.139;
     const y1 = 13.439;
     shower(x0 + 0.06, y0, x0 + 1.02, y0 + 0.86, "y1");
     BK.toilet({ x0, y0: y0 + 1.05, x1: x0 + 0.46, y1: y0 + 1.48 }, "x0");
-    BK.vanity({ x0, y0: y1 - 0.68, x1: x0 + 0.48, y1: y1 - 0.14 }, "x0");
-    BK.mirror(x0, y1 - 0.41, "x+", 0.4);
+    // En 608 el muro oeste es inclinado: a la altura de la vanidad la cara está en x = 10,06, no en 10,276.
+    BK.vanity({ x0: wallX, y0: y1 - 0.68, x1: wallX + 0.48, y1: y1 - 0.14 }, "x0");
+    BK.mirror(wallX, y1 - 0.41, "x+", 0.4);
   };
-  social(10.276);
+  social(10.276, 10.06);
   social(15.862);
 
   // ---- 610: la sala no da para comedor. Sofá al occidente de la corrediza.
@@ -138,9 +141,11 @@ export function buildShowroomN6Front(put0: Put, id: TowerId) {
   coffee(23.0, 5.5, 23.58, 6.02);
   PANEL("srTV", 21.72, 5.7, "x+", 0.7, 1.15, 1.65, 0.02);
   B("srWalnut", 22.92, 10.0, 23.3, 11.4, 0.72, 0.76);
+  CY("srWalnut", 22.66, 10.74, 0.02, 0.02, 0, 0.42, 8);
   CY("srBoucle", 22.66, 10.74, 0.16, 0.16, 0.42, 0.48, 16);
   PANEL("srBlackGlass", 23.311, 10.7, "x-", 0.55, 0.95, 1.28, 0.02);
   const bed10 = (x0: number, y0: number, x1: number, y1: number, head: "y0" | "x1") => {
+    for (const [x, y] of [[x0 + 0.08, y0 + 0.08], [x1 - 0.08, y0 + 0.08], [x0 + 0.08, y1 - 0.08], [x1 - 0.08, y1 - 0.08]]) B("srWalnut", x - 0.02, y - 0.02, x + 0.02, y + 0.02, 0, 0.12);
     RB("srWalnut", x0, y0, x1, y1, 0.12, 0.32, 0.03);
     RB("bedFabric", x0 + 0.04, y0 + 0.04, x1 - 0.04, y1 - 0.04, 0.32, 0.5, 0.04);
     if (head === "y0") RB("srBoucle", x0, y0, x1, y0 + 0.14, 0.32, 1.05, 0.04);
