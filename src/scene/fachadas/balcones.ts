@@ -75,15 +75,31 @@ function woodRailing(put: Put, b: Rect, z: number, putD: Put) {
   }
 }
 
-/** Small terracotta pot with a leafy plant, tight to the outer rail so the inner lane stays clear. */
+/**
+ * Matera compacta (radio de tiesto 0,10 m). El follaje del arbusto cabe en 0,12 m:
+ * las tarjetas miden como máximo 2,1·r de ancho y se desplazan 0,3·r, así que el
+ * alcance es ≈ 1,05·r + 0,3·r = 0,11 m con r = 0,08.
+ */
 function pot(put: Put, x: number, y: number, z: number, seed: number) {
-  const s = 0.72;
-  const prof = [[0, 0], [0.1, 0], [0.13, 0.04], [0.15, 0.26], [0.165, 0.28], [0.14, 0.28]].map(([a, b]) => new THREE.Vector2(a * s, b * s));
+  const prof = [[0, 0], [0.06, 0], [0.08, 0.03], [0.1, 0.16], [0.105, 0.18], [0.09, 0.18]].map(([a, b]) => new THREE.Vector2(a, b));
   const g = new THREE.LatheGeometry(prof, 14);
   g.translate(x, z, y);
   put("pot", g);
-  put("soil", new THREE.CylinderGeometry(0.14 * s, 0.14 * s, 0.02, 12).translate(x, z + 0.25 * s, y));
-  shrub(put, x, y, z + 0.26 * s, 0.14, 0.32, seed % 2 === 0, seed);
+  put("soil", new THREE.CylinderGeometry(0.09, 0.09, 0.015, 12).translate(x, z + 0.16, y));
+  shrub(put, x, y, z + 0.17, 0.08, 0.22, seed % 2 === 0, seed);
+}
+
+/**
+ * Esquina muro–extremo, lejos de los balaustres.
+ * Eje de la baranda frontal: y = y0+0,05; radio del balaustre 0,024 → cara interna y0+0,074.
+ * Eje lateral en el muro: x0+0,14 (entra 0,14 m); cara interna x0+0,164.
+ * Holgura 8 cm y envolvente 0,15 m (tiesto 0,105 + follaje ≤ 0,12): el centro queda en
+ * x0+0,394 / y1−0,18, a 0,60 m de la baranda frontal y pegado al muro.
+ */
+function cornerPots(putD: Put, b: Rect, z: number, seed: number) {
+  const y = b.y1 - 0.18;
+  pot(putD, b.x0 + 0.394, y, z, seed);
+  pot(putD, b.x1 - 0.394, y, z, seed + 1);
 }
 
 /** Thin cantilever slab (Piso 2 only: the N3/N4 balconies are part of the floor slab) and the moulded terracotta edge. */
@@ -292,14 +308,11 @@ export function parkFront(put: Put, id: TowerId, putD: Put = put) {
   bs.forEach((b, i) => {
     balconySlab(put, b, z, id === "P2");
     woodRailing(put, b, z, putD);
-    pot(putD, b.x0 + 0.22, b.y0 + 0.16, z, i * 2 + 1);
-    pot(putD, b.x1 - 0.22, b.y0 + 0.16, z, i * 2 + 2);
+    cornerPots(putD, b, z, i * 2 + 1);
   });
   // sconces: between neighbouring windows and just outside the two end balconies
   const ws = parkWindows(id);
   const xs = [bs[0].x0 - 0.45, ...ws.slice(1).map((w, i) => (ws[i].x1 + w.x0) / 2), bs[bs.length - 1].x1 + 0.45];
-  // shared balcony (Piso 2): pots also in front of the piers between the windows
-  if (bs.length === 1) ws.slice(1).forEach((w, i) => pot(putD, (ws[i].x1 + w.x0) / 2, bs[0].y0 + 0.16, z, 11 + i));
   for (const x of xs) sconce(put, x, z + 1.75, putD);
 }
 

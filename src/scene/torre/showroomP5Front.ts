@@ -27,8 +27,12 @@ export function buildShowroomP5Front(put0: Put) {
   deck(10.05, 15.55);
   deck(16.05, 21.4);
   deck(21.85, 25.2);
-  for (const [x, y, s] of [[10.35, 0.42, 1], [15.35, 0.42, 2], [16.2, 0.42, 3], [21.25, 0.42, 4], [22.05, 0.42, 5], [24.95, 0.42, 6]] as Array<[number, number, number]>) {
-    PLANT("lirio", x, y, 0.1, 0.25, 0.7, { x0: x - 0.12, y0: y - 0.1, x1: x + 0.12, y1: y + 0.1 }, 0.02);
+  // Antepecho: 0,15 m hacia adentro del borde (y = 0). Cara interna y = 0,15.
+  // Lirio con caja ±0,12 m y altura 0,28 m: la hoja llega como máximo a ~0,14 m del centro
+  // (tallo ≤ 0,05 m + lámina ≤ 0,9·0,12). Centro en y = 0,50 → borde sur ≈ 0,36, a 0,21 m del antepecho.
+  for (const [x, s] of [[10.55, 1], [15.25, 2], [16.35, 3], [21.15, 4], [22.15, 5], [24.75, 6]] as Array<[number, number]>) {
+    const y = 0.5;
+    PLANT("lirio", x, y, 0.1, 0.22, 0.28, { x0: x - 0.12, y0: y - 0.12, x1: x + 0.12, y1: y + 0.12 }, 0.02);
     void s;
   }
   dwgBathFixtures(BK, BOXES, "P5");
