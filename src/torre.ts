@@ -604,6 +604,15 @@ const furnCache = new Map<TowerId, FurnitureItem[]>();
  * a counter in a bedroom or study is a closet (2.10), in a bath a vanity, in a living/dining room
  * a table, otherwise a kitchen / laundry counter (0.90).
  */
+/** 508/509 hab. principal: la cama del DWG llega hasta y ≈ 9,34 y cierra los 0,70 m frente a la puerta del baño (muro y = 9,60). */
+function p5MasterGap(id: TowerId, f: FurnitureItem): FurnitureItem {
+  if (id !== "P5" || f.kind !== "bed") return f;
+  const cx = (f.x0 + f.x1) / 2;
+  const cy = (f.y0 + f.y1) / 2;
+  if (cx < 13 || cx > 22 || cy < 6.8 || cy > 9.6 || f.y1 <= 8.72) return f;
+  return { ...f, y0: Math.min(f.y0, 7.05), y1: 8.7 };
+}
+
 export function furnitureOf(id: TowerId): FurnitureItem[] {
   const hit = furnCache.get(id);
   if (hit) return hit;
@@ -620,10 +629,12 @@ export function furnitureOf(id: TowerId): FurnitureItem[] {
     const room = roomAt(id, (x0 + x1) / 2, (y0 + y1) / 2);
     const n = (room ?? "").toLowerCase();
     const kind: FurnitureKind = /hab|estudio/.test(n) ? "closet" : /baño/.test(n) ? "vanity" : /comedor|sala/.test(n) ? "table" : "counter";
-    out.push({ kind, x0, y0, x1, y1, room });
+    // x07 hab 1: el clóset del DWG se queda corto de la esquina (muro y = 20,337). Igual en 207–507.
+    const yCloset = kind === "closet" && x0 > 9.4 && x1 < 10.25 && y0 > 17.8 && y0 < 19.2 && y1 > 19.4 && y1 < 20.34 ? 20.337 : y1;
+    out.push({ kind, x0, y0, x1, y1: yCloset, room });
   }
   const withBeds = [...out, ...bedsForEmptyRooms(id, out)];
-  const cleared = withBeds.map((f) => x01Bed(clearOfWalls(id, clearOfDoorSwing(id, f))));
+  const cleared = withBeds.map((f) => p5MasterGap(id, x01Bed(clearOfWalls(id, clearOfDoorSwing(id, f)))));
   furnCache.set(id, cleared);
   return cleared;
 }

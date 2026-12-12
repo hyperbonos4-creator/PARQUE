@@ -39,38 +39,45 @@ export function buildShowroomP5Front(put0: Put) {
     void s;
   }
   dwgBathFixtures(BK, BOXES, "P5");
-  // Ducha con mampara, regadera y mezclador. La mampara queda en «screen».
-  const shower = (x0: number, y0: number, x1: number, y1: number, screen: "x0" | "y0") => {
+  // Misma ducha que 201–410: mampara en el lado abierto, columna y regadera saliendo del muro opuesto.
+  const shower = (x0: number, y0: number, x1: number, y1: number, screen: "y1") => {
     B("srMarble", x0, y0, x1, y1, 0.0, 0.035);
-    const south = screen === "y0";
-    const g0 = south ? y0 : x0;
-    const g1 = g0 + 0.012;
-    if (south) {
-      B("srGlass", x0, g0, x1, g1, 0.06, 2.0);
-      B("srBrass", x0, g0, x1, g1, 2.0, 2.02);
-      B("srBrass", x0, g0, x1, g1, 0.06, 0.075);
-    } else {
-      B("srGlass", g0, y0, g1, y1, 0.06, 2.0);
-      B("srBrass", g0, y0, g1, y1, 2.0, 2.02);
-      B("srBrass", g0, y0, g1, y1, 0.06, 0.075);
-    }
+    const s: [number, number, number, number] = [x0, y1 - 0.012, x1, y1];
+    B("srMarble", s[0] - 0.02, s[1] - 0.02, s[2] + 0.02, s[3] + 0.02, 0.0, 0.06);
+    B("srGlass", s[0], s[1], s[2], s[3], 0.06, 2.0);
+    B("srBrass", s[0], s[1], s[2], s[3], 2.0, 2.02);
+    B("srBrass", s[0], s[1], s[2], s[3], 0.06, 0.075);
     const cx = (x0 + x1) / 2;
-    const cy = (y0 + y1) / 2;
-    const hx = south ? cx : x1 - 0.18;
-    const hy = south ? y1 - 0.16 : cy;
-    CY("srBrass", hx, hy, 0.012, 0.012, 1.1, 2.04, 8);
-    CY("srBrass", hx, hy, 0.11, 0.11, 2.02, 2.045, 24);
-    B("srBrass", hx - 0.06, hy - 0.02, hx + 0.06, hy + 0.02, 1.0, 1.14);
+    const wv = y0;
+    const n = 1;
+    const at = (d: number, u: number, h0: number, h1: number, du = 0.02, dd = 0.02, m = "srBrass") => {
+      const p0 = wv + n * d;
+      const p1 = wv + n * (d + dd);
+      B(m, cx + u - du / 2, Math.min(p0, p1), cx + u + du / 2, Math.max(p0, p1), h0, h1);
+    };
+    at(0, 0, 0.98, 1.16, 0.16, 0.012);
+    at(0.012, 0, 1.06, 1.08, 0.025, 0.07);
+    at(0.075, 0.03, 1.06, 1.08, 0.07, 0.015);
+    at(0.005, 0, 1.16, 2.06, 0.022, 0.022);
+    const reach = Math.max(0.18, Math.abs(y1 - y0) / 2 - 0.02);
+    at(0.005, 0, 2.04, 2.065, 0.022, reach);
+    CY("srBrass", cx, wv + n * reach, 0.12, 0.12, 2.025, 2.045, 28);
+    CY("srSteel", cx, wv + n * reach, 0.11, 0.11, 2.02, 2.026, 28);
+    at(0.005, 0.22, 0.9, 1.5, 0.018, 0.02);
+    at(0.02, 0.22, 1.32, 1.5, 0.04, 0.04);
+    at(0, -0.25, 1.2, 1.5, 0.3, 0.006, "srLed");
+    at(0.006, -0.25, 1.2, 1.205, 0.3, 0.09, "srWalnut");
+    at(0.08, 0, 0.035, 0.04, Math.min(0.6, x1 - x0 - 0.1), 0.05, "srSteel");
+    void screen;
   };
-  // 508 y 509: el N5 no dibuja sanitarios en el baño social, y el kit de P4 se saltaba en P5. El cuarto quedaba vacío.
-  // Puerta en el muro oriente (y 12,64–13,44): ducha al sur, sanitario y vanidad contra el muro occidente, fuera del giro.
-  const social = (x0: number, x1: number) => {
+  // Puerta en el muro oriente. La ducha apoya la grifería en el muro sur; vanidad y sanitario, en el oeste.
+  const social = (x0: number, _x1: number) => {
     const y0 = 11.139;
     const y1 = 13.439;
-    shower(x0 + 0.1, y0 + 0.04, x1 - 0.16, y0 + 0.9, "y0");
-    BK.toilet({ x0: x0 + 0.02, y0: y0 + 1.02, x1: x0 + 0.46, y1: y0 + 1.46 }, "x0");
-    BK.vanity({ x0: x0 + 0.02, y0: y1 - 0.7, x1: x0 + 0.48, y1: y1 - 0.14 }, "x0");
-    BK.mirror(x0, y1 - 0.42, "x+", 0.4);
+    shower(x0 + 0.06, y0, x0 + 1.02, y0 + 0.86, "y1");
+    BK.toilet({ x0, y0: y0 + 1.05, x1: x0 + 0.46, y1: y0 + 1.48 }, "x0");
+    BK.vanity({ x0, y0: y1 - 0.68, x1: x0 + 0.48, y1: y1 - 0.14 }, "x0");
+    BK.mirror(x0, y1 - 0.41, "x+", 0.4);
   };
   social(10.276, 11.592);
   social(15.862, 17.262);

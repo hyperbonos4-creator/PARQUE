@@ -353,9 +353,10 @@ export function buildShowroom208_210(put0: Put, id: TowerId = "P2") {
     ART(is209 ? "srArt0" : "srArt2", 13.9 + dx, 3.89, "y-", 0.9, 1.15, 1.8);
     if (!p5) drapes(S.x0, S.x1, SOUTH_WALL.y1, 1);
     DOWN(14.1 + dx, 2.0, 1.0);
-    // comedor para 6. En P5 va al norte de la isla N5 (y 4,46–5,66) para no flotar encima del mesón.
-    const tx = p5 ? (is209 ? 16.8 : 11.15) : is209 ? 16.37 : 10.7;
-    dining6(tx, p5 ? 4.55 : 1.4, tx + 0.9, p5 ? 6.15 : 3.2);
+    // P5: el comedor va al sur del mesón, contra el muro del cuadro, con ≥ 0,45 m al sofá y al mesón.
+    // Origen y 1,85–3,45 (banda +2,30) → y 4,15–5,75. Las sillas no tocan el muro ni el sofá.
+    const tx = p5 ? (is209 ? 16.506 : 10.92) : is209 ? 16.37 : 10.7;
+    dining6(tx, p5 ? 1.85 : 1.4, tx + 0.9, p5 ? 3.45 : 3.2);
     if (is209) ART("srArt1", 15.856, 2.3, "x+", 1.0, 1.2, 1.85);
     if (!p5) PLANT("ficus", is209 ? 16.15 : 10.35, 0.5, 0.13, 0.4, 1.5, { x0: is209 ? 15.9 : 10.08, y0: 0.2, x1: is209 ? 16.45 : 10.62, y1: 0.8 });
     // P5: el N5 no tiene isla (solo el mesón lineal contra el muro). Sin taburetes, frutero ni colgantes sueltos.
@@ -377,7 +378,8 @@ export function buildShowroom208_210(put0: Put, id: TowerId = "P2") {
     // habitación principal (cabecero contra la medianera oriente)
     bed(13.75 + dxb, 5.25, 15.7 + dxb, 6.9, "x1", true, "srArt0", "srTerracotta");
     bedside(15.3 + dxb, 4.85, 15.68 + dxb, 5.2);
-    nightstand(15.45 + dxb, 6.95, 15.7 + dxb, 7.18, true);
+    // En P5 la mesita norte no puede entrar en los 0,70 m libres frente a la puerta del baño (muro y = 9,60).
+    nightstand(15.45 + dxb, p5 ? 6.72 : 6.95, 15.7 + dxb, p5 ? 6.95 : 7.18, true);
     RB("srBoucle", 13.3 + dxb, 5.4, 13.68 + dxb, 6.75, 0.0, 0.45, 0.04); // banca al pie de la cama
     // habitación 2 y 1
     bed(13.75 + dxb, 10.05, 15.7 + dxb, 11.65, "x1", false, "srArt1", "srSage");
@@ -407,10 +409,12 @@ export function buildShowroom208_210(put0: Put, id: TowerId = "P2") {
     rug(22.6, p5 ? 1.85 : 0.75, 24.6, p5 ? 3.9 : 3.1, "srBoucle");
     coffee(23.3, p5 ? 2.5 : 1.6, 24.0, p5 ? 3.2 : 2.35);
     tvWall(21.71, 1.9, "x+", 1.8);
-    armchair(23.6, 2.85, 24.2, 3.35, "y1", "srTerracotta");
+    // En P5 la mesa de centro se corrió al norte y montaba esta butaca. La butaca queda al occidente, con paso.
+    armchair(p5 ? 22.35 : 23.6, 2.85, p5 ? 22.95 : 24.2, 3.35, "y1", "srTerracotta");
     if (!p5) drapes(S.x0, S.x1, SOUTH_WALL.y1, 1);
     DOWN(23.4, 1.9, 1.0);
-    dining6(23.0, 4.5, 24.7, 5.4);
+    // P5: la sala acortada no cabe comedor; la mesa montaba el sofá, la butaca y la isla.
+    if (!p5) dining6(23.0, 4.5, 24.7, 5.4);
     ART("srArt0", 21.71, 5.0, "x+", 1.0, 1.2, 1.85);
     // cocina: salpicadero en el muro oriente, isla con taburetes y colgantes (fogón y campana en y 8,84–9,42)
     backsplashY(26.088, 6.9, 8.75, -1);
