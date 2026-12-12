@@ -358,14 +358,9 @@ export function buildShowroom208_210(put0: Put, id: TowerId = "P2") {
     dining6(tx, p5 ? 4.55 : 1.4, tx + 0.9, p5 ? 6.15 : 3.2);
     if (is209) ART("srArt1", 15.856, 2.3, "x+", 1.0, 1.2, 1.85);
     if (!p5) PLANT("ficus", is209 ? 16.15 : 10.35, 0.5, 0.13, 0.4, 1.5, { x0: is209 ? 15.9 : 10.08, y0: 0.2, x1: is209 ? 16.45 : 10.62, y1: 0.8 });
-    // cocina: en P5 el salpicadero de P4 cae dentro del muro de fachada; los taburetes se sientan en la isla del DWG
-    if (!p5) backsplashY(is209 ? 15.856 : 10.045, 5.55, 8.5, 1);
-    if (p5) {
-      const sx = is209 ? 17.39 : 11.72;
-      for (const y of [2.45, 2.75, 3.05]) stool(sx, y);
-      fruit(is209 ? 16.85 : 11.18, 2.76);
-      for (const x of is209 ? [16.67, 17.03] : [11.0, 11.36]) pendant(x, 2.76, 0.8, 0.13);
-    } else {
+    // P5: el N5 no tiene isla (solo el mesón lineal contra el muro). Sin taburetes, frutero ni colgantes sueltos.
+    if (!p5) {
+      backsplashY(is209 ? 15.856 : 10.045, 5.55, 8.5, 1);
       const ix = is209 ? 15.86 : 9.99;
       for (const x of [0.75, 1.4]) pendant(ix + x, 5.17, 0.8, 0.13);
       for (const x of [0.43, 0.91, 1.37]) stool(ix + x, 4.66);
@@ -391,8 +386,8 @@ export function buildShowroom208_210(put0: Put, id: TowerId = "P2") {
     bed(13.75 + dxb, 14.25, 15.7 + dxb, 15.85, "x1", false, "srArt2", is209 ? "srTerracotta" : "srSage");
     bedside(15.3 + dxb, 13.8, 15.68 + dxb, 14.18);
     bedside(15.3 + dxb, 15.9, 15.68 + dxb, 16.28);
-    // baño principal: espejo retroiluminado sobre el lavamanos del DWG
-    mirror(15.415 + dxb, 9.33, "y-", 0.4);
+    // baño principal: en P5 el espejo va en showroomP5Front, sobre el lavamanos N5 (aquí y=9,33 se corre fuera del cuarto)
+    if (!p5) mirror(15.415 + dxb, 9.33, "y-", 0.4);
     // baño social (el DWG de P2–P4 no dibuja los aparatos). En P5 los pone dwgBathFixtures en el vano N5.
     if (id !== "P5") {
       const bx = is209 ? 15.86 : 10.2;

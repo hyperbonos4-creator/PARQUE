@@ -14,6 +14,14 @@ export const P5_SOCIAL_BATH_BLOCKERS: Array<{ x0: number; y0: number; x1: number
 /** Lavadora del 508: el N5 no dibuja el equipo de ropas; el showroom lo mantiene en el cuarto. */
 export const P5_FRONT_BLOCKERS: Array<{ x0: number; y0: number; x1: number; y1: number }> = [
   { x0: 10.99, y0: 14.84, x1: 11.59, y1: 15.51 },
+  // baño social 508 (el N5 no trae aparatos): ducha, sanitario y vanidad
+  { x0: 10.38, y0: 11.18, x1: 11.43, y1: 12.04 },
+  { x0: 10.3, y0: 12.16, x1: 10.74, y1: 12.6 },
+  { x0: 10.3, y0: 12.74, x1: 10.76, y1: 13.3 },
+  // baño social 509
+  { x0: 15.96, y0: 11.18, x1: 17.1, y1: 12.04 },
+  { x0: 15.88, y0: 12.16, x1: 16.32, y1: 12.6 },
+  { x0: 15.88, y0: 12.74, x1: 16.34, y1: 13.3 },
 ];
 import { BALCONY_201_DOOR } from "./balcony201.ts";
 import { BALCONY_202_DOOR } from "./balcony202.ts";
