@@ -333,7 +333,10 @@ export function dwgBathFixtures(BK: ReturnType<typeof bathKit>, boxes: R4[], id:
   const inB = (x: number, y: number) => boxes.some((b) => x > b.x0 && x < b.x1 && y > b.y0 && y < b.y1);
   for (const f of furnitureOf(id)) {
     if (f.kind !== "wc" && f.kind !== "basin") continue;
-    if (!inB((f.x0 + f.x1) / 2, (f.y0 + f.y1) / 2)) continue;
+    const cx = (f.x0 + f.x1) / 2, cy = (f.y0 + f.y1) / 2;
+    if (!inB(cx, cy)) continue;
+    // 505: el showroom ya viste el baño principal (puerta desde la hab 2). El DWG trae los mismos aparatos.
+    if (id === "P5" && cx > 0.15 && cx < 1.7 && cy > 30.8 && cy < 33.4) continue;
     if (f.kind === "wc") BK.toilet(f, wallSide(f, "short", id));
     else BK.vanity(f, wallSide(f, "any", id));
   }

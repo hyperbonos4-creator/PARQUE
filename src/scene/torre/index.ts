@@ -56,10 +56,11 @@ import { buildShowroom201 } from "./showroom201.ts";
 import { buildShowroom202 } from "./showroom202.ts";
 import { buildShowroom203_207 } from "./showroom203_207.ts";
 import { buildShowroom208_210 } from "./showroom208_210.ts";
+import { buildShowroomP5Front } from "./showroomP5Front.ts";
 import { isSliderWindow208 } from "../../balcony208_210.ts";
 import { isSliderWindow } from "../../balcony203_207.ts";
 import { buildTowerFireDoor } from "./fireDoor.ts";
-import { isShowroomFloor } from "../../showroomFloors.ts";
+import { isParkShowroom, isShowroomFloor } from "../../showroomFloors.ts";
 import { buildServiceBay, isTowerChuteHatch } from "./servicio.ts";
 
 const put0Roof = (put: Put): Put => (name, geo) => put(`CUB@${name}`, geo);
@@ -459,7 +460,8 @@ export function buildTower(put: Put) {
       buildShowroom201(put, id);
       buildShowroom202(put, id);
       buildShowroom203_207(put, id);
-      buildShowroom208_210(put, id);
+      if (isParkShowroom(id)) buildShowroom208_210(put, id);
+      else buildShowroomP5Front(put);
     }
   }
   buildRoofTiles(put);
