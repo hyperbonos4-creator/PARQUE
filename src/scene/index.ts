@@ -30,6 +30,7 @@ import { SHADOWLESS, TILE, materials } from "./core/materials.ts";
 import { cullBelowMirror, makeFloorReflector } from "./core/reflector.ts";
 import { chuteSign, exitSign, techSign, textSign } from "./core/signs.ts";
 import { buildTerrain } from "./entorno/terreno.ts";
+import { PK_SHADOWLESS, PK_TILE, buildParqueCocorna, parqueMaterials } from "./entorno/parqueCocorna.ts";
 import { RAMP_FILL_BOTTOM, buildParkFront } from "./fachadas/parque.ts";
 import { buildRearFront } from "./fachadas/posterior.ts";
 import { setSwayTime } from "./garden.ts";
@@ -70,9 +71,10 @@ export function createScene(): ParqueScene {
   pending.length = 0;
   const tex = makeTextures();
   const pbrSet = makePBR();
-  const mats = { ...materials(tex, pbrSet), ...parkingMaterials(pbrSet.concreto), ...showroomMaterials() };
-  Object.assign(TILE, SHOWROOM_TILE);
+  const mats = { ...materials(tex, pbrSet), ...parkingMaterials(pbrSet.concreto), ...showroomMaterials(), ...parqueMaterials() };
+  Object.assign(TILE, SHOWROOM_TILE, PK_TILE);
   for (const n of SHOWROOM_SHADOWLESS) SHADOWLESS.add(n);
+  for (const n of PK_SHADOWLESS) SHADOWLESS.add(n);
   const bucket: Bucket = new Map();
   const put: Put = (name, geo) => {
     const list = bucket.get(name);
@@ -92,6 +94,9 @@ export function createScene(): ParqueScene {
   buildPlazuela(put);
   pending.push(...platesForRooms());
   buildTerrain(put);
+  // (t63) Parque Principal de Cocorná al frente: calles adoquinadas, parque, kiosco, iglesia,
+  // Casa de la Cultura y montañas (entorno/parqueCocorna.ts). Nada a los costados del edificio.
+  buildParqueCocorna(put);
   // Torre: Pisos 2–7 and the roof (src/scene/torre), one group per floor (P2…P7, CUB).
   buildTower(put);
   // Sótanos S1–S3 (src/parkingScene.ts): one group per level, see ParqueScene.levels.

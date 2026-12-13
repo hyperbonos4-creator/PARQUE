@@ -359,13 +359,14 @@ function buildSidewalk(put: Put) {
   const yAsphalt0 = FRONT_STREET_Y0 + 0.18;
   const yAsphalt1 = STREET_Y - 0.45;
   slopedSlab(put, "concrete", BASE_X0, BASE_X1, FRONT_STREET_Y0, FRONT_STREET_Y0 + 0.2, STREET_DROP, 0.64, 0.05);
-  slopedSlab(put, "asphalt", BASE_X0, BASE_X1, yAsphalt0, yAsphalt1, STREET_DROP, 0.55);
+  // (t63) Calle 21 en adoquín de concreto claro, como el parque real de Cocorná (antes asfalto
+  // negro con rayas blancas). Misma losa y misma pendiente; solo un eje discontinuo blanco
+  // desgastado. Sus prolongaciones y el resto del entorno: entorno/parqueCocorna.ts.
+  slopedSlab(put, "pkAdoquin", BASE_X0, BASE_X1, yAsphalt0, yAsphalt1, STREET_DROP, 0.55);
   slopedSlab(put, "brick", BASE_X0, BASE_X1, STREET_Y - 0.45, STREET_Y - 0.03, STREET_DROP, 0.5, 0.004);
   const yLane = (yAsphalt0 + yAsphalt1) / 2;
-  slopedSlab(put, "lineWhite", BASE_X0 + 0.45, BASE_X1 - 0.45, yAsphalt0 + 0.32, yAsphalt0 + 0.4, STREET_DROP, 0.012, 0.012);
-  slopedSlab(put, "lineWhite", BASE_X0 + 0.45, BASE_X1 - 0.45, yAsphalt1 - 0.4, yAsphalt1 - 0.32, STREET_DROP, 0.012, 0.012);
-  for (let x = BASE_X0 + 0.55; x < BASE_X1 - 1.7; x += 2.3) {
-    slopedSlab(put, "lineWhite", x, x + 1.15, yLane - 0.04, yLane + 0.04, STREET_DROP, 0.012, 0.014);
+  for (let x = BASE_X0 + 0.55; x < BASE_X1 - 1.7; x += 3.2) {
+    slopedSlab(put, "pkLinea", x, x + 1.4, yLane - 0.05, yLane + 0.05, STREET_DROP, 0.012, 0.008);
   }
   // plinth (stucco) under the facade and as the retaining face west of it; open at the arch
   plinth(put, "stucco", 0, ENTRY.x0, -0.05, 0);

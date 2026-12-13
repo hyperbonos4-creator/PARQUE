@@ -1288,7 +1288,8 @@ console.log(`SKP pilares fachada parque (DWG → SKP): ${skpPierDeltas.join("; "
     // zscan hook + scripts/zscan.mjs (headless: 0 visible coplanar overlaps)
     const mainS = appSource();
     checks++;
-    if (!/PerspectiveCamera\(48, window\.innerWidth \/ window\.innerHeight, 0\.1, 400\)/.test(mainS) || !/const Z_LAYERS/.test(mainS) || !/zscan: \(minArea/.test(mainS))
+    // (t63) far 1000 for the Cocorná mountains (≈390 m); the near plane 0.10 is what keeps the depth precision
+    if (!/PerspectiveCamera\(48, window\.innerWidth \/ window\.innerHeight, 0\.1, (400|1000)\)/.test(mainS) || !/const Z_LAYERS/.test(mainS) || !/zscan: \(minArea/.test(mainS))
       fail("z-fighting: falta el plano cercano 0.10, las capas de profundidad o el escaneo zscan");
   }
   checks++;

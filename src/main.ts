@@ -55,7 +55,8 @@ let skyEnv: THREE.Texture | null = null;
 void skyReady.then(() => (skyEnv = scene.environment));
 
 // near 0.10 (t48): the depth buffer keeps ~25 % more precision at 5–30 m than with 0.08
-const persp = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.1, 400);
+// far 1000: the Cocorná mountains (entorno/montanas.ts) stand up to ~390 m from the park
+const persp = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.1, 1000);
 const ortho = new THREE.OrthographicCamera(-20, 20, 20, -20, 0.1, 200);
 let camera: THREE.Camera = persp;
 
