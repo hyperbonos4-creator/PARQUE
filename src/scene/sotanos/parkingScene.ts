@@ -12,7 +12,7 @@ import * as THREE from "three";
 import { CORE, D, GATE_HEAD, LEVELS, PARKING_DOORS, SLAB_T, rampProfile, type Level, type Ramp, type Rect4 } from "../../parking.ts";
 import { dressLevel } from "../../parkingFleet.ts";
 import { addLuxuryParking } from "./vehicles.ts";
-import { REAR_STREET_PTS, SIDE_STAIR_WALL_ZONE, sideStairBreaks, sideStairWallCap } from "../../rear.ts";
+import { REAR_STREET_PTS, SIDE_STAIR_WALL_ZONE, sideStair, sideStairBreaks, sideStairWallCap } from "../../rear.ts";
 import type { DoorLeaf } from "../../doors.ts";
 import { RISER, STAIR_CORES, levelPlate, type StairCore } from "../../vertical.ts";
 import { drawStairRailing, flightY0, landingSlab, solidFlight } from "../circulacion/stairDraw.ts";
@@ -438,8 +438,12 @@ export function buildParking(put0: Put, H: ParkingHelpers, front: FrontRampCut, 
       let w = w0;
       // S1 under the rear side stair (t45): the part of the wall in the stair strip follows the
       // underside of the treads, so no wall stands up through the stair
-      if (l.id === "S1" && Math.max(...w.map((p) => p[1])) > SZ.y0 && Math.min(...w.map((p) => p[0])) < SZ.x1 && Math.max(...w.map((p) => p[0])) > SZ.x0) {
-        const inside = clipRingY(w, SZ.y0, false);
+      // (t59) only the part actually under the stair (y >= sideStair.y0) is trimmed: the back wall
+      // of the cut (y 43.238–43.389) and the east wall south of it are on the basement side and
+      // stay full height, so the S1 corner wall is grey and continuous up to the ceiling
+      const SY = sideStair.y0;
+      if (l.id === "S1" && Math.max(...w.map((p) => p[1])) > SY + 1e-3 && Math.min(...w.map((p) => p[0])) < SZ.x1 && Math.max(...w.map((p) => p[0])) > SZ.x0) {
+        const inside = clipRingY(w, SY, false);
         const xs = inside.map((p) => p[0]);
         const ys = inside.map((p) => p[1]);
         const [ix0, iy0, ix1, iy1] = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
@@ -449,7 +453,7 @@ export function buildParking(put0: Put, H: ParkingHelpers, front: FrontRampCut, 
           const h1 = cap === null ? top : Math.min(top, cap);
           put("walls:parkWall", box(cuts[i], z - SLAB_T, iy0, cuts[i + 1], h1, iy1));
         }
-        const rest = clipRingY(w, SZ.y0, true);
+        const rest = clipRingY(w, SY, true);
         if (rest.length < 3) continue;
         w = rest;
       }
@@ -490,7 +494,8 @@ export function buildParking(put0: Put, H: ParkingHelpers, front: FrontRampCut, 
       const band = !nearStair(c);
       // S1 columns at the back of the rear side-stair cut stop under the stair (t45: one stood
       // flush with the stucco of the cut and showed through it)
-      const caps = l.id === "S1" && c[3] > SZ.y0 ? [c[0], (c[0] + c[2]) / 2, c[2]].map(sideStairWallCap).filter((v): v is number => v !== null) : [];
+      // (t59) columns ending at the stair's south edge (y 43.389) are outside the stair: full height
+      const caps = l.id === "S1" && c[3] > sideStair.y0 + 1e-3 ? [c[0], (c[0] + c[2]) / 2, c[2]].map(sideStairWallCap).filter((v): v is number => v !== null) : [];
       const ctop = caps.length ? Math.min(top, ...caps) : top;
       // (t46) a column standing partly over the ramp (S2: 5.025–5.475 over the corridor that
       // starts at 5.175) goes down to the ramp surface, following its slope, instead of

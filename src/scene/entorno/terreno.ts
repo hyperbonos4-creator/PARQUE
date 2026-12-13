@@ -3,7 +3,7 @@
  * y de atrás recortadas al mismo ancho. Sin terreno perimetral ni asfalto en los costados.
  */
 import * as THREE from "three";
-import { STREET_DROP } from "../../front.ts";
+import { STREET_DROP, STREET_Y } from "../../front.ts";
 import { APRON_Y0, APRON_Y1, ASPHALT_RISE, REAR_GATES, apronWings, apronZ } from "../../rear.ts";
 import { BASE_X0, BASE_X1, D, REAR_STREET_DEPTH, REAR_STREET_PTS, W, streetZ } from "../../site";
 import { type Put, box } from "../core/geometry.ts";
@@ -14,6 +14,8 @@ const SIDE_Y1 = D + 0.24;
 const CURB = 0.18;
 const PAVER_T = 0.06;
 const WEST_Z = -1;
+/** Outer edge of the brick gutter of the front street, where the front steps end. */
+const FRONT_Y0_END = STREET_Y - 0.45;
 const EAST_Z = 0;
 
 function buildTerrain(put: Put) {
@@ -211,6 +213,16 @@ function buildTerrain(put: Put) {
   // West walk at P-1, east walk at N+0.00. The curb is the outer remate; no asphalt beyond it.
   put("paver", box(BASE_X0 + CURB, WEST_Z - PAVER_T, 0.015, 0.008, WEST_Z, SIDE_Y1));
   put("concrete", box(BASE_X0, WEST_Z - PAVER_T, 0.015, BASE_X0 + CURB, WEST_Z + 0.05, SIDE_Y1));
+  // (t59/t60) West side enclosure: between the west walk (N−1.00) and N1 (N+0.00) nothing closed
+  // the outer face, so from the west the S1 slab edge and the basements showed through a
+  // horizontal gap under the pink wall. A concrete retaining face at the building line x = 0
+  // closes it from the walk base up to the N1 ground, along the whole west side.
+  put("concrete", box(-0.03, -9.45, -0.02, 0.0, -0.005, D + 0.22));
+  // (t59/t61) Front andén / steps: the west end of the front sidewalk slabs and steps was open
+  // below, showing the void under the andén beside the west walk. Close the west end (and the
+  // east end) of the andén, its steps and the brick gutter down to the base.
+  put("concrete", box(BASE_X0 - 0.005, -9.45, FRONT_Y0_END, BASE_X0 + 0.03, -1.0, 0.012));
+  put("concrete", box(BASE_X1 - 0.03, -9.45, FRONT_Y0_END, BASE_X1 + 0.005, 0.005, 0.012));
   put("paver", box(W - 0.008, EAST_Z - PAVER_T, 0.015, BASE_X1 - CURB, EAST_Z, SIDE_Y1));
   put("concrete", box(BASE_X1 - CURB, EAST_Z - PAVER_T, 0.015, BASE_X1, EAST_Z + 0.05, SIDE_Y1));
 }

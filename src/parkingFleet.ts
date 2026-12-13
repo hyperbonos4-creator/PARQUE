@@ -647,10 +647,12 @@ function plinths(l: Level, cars: CarPlace[]): PoseBox[] {
       });
     });
     const band: Array<[number, number, number, number]> = [
-      [c[0] - 0.003, c[1] - 0.003, c[2] + 0.003, c[1] + 0.003],
-      [c[0] - 0.003, c[3] - 0.003, c[2] + 0.003, c[3] + 0.003],
-      [c[0] - 0.003, c[1], c[0] + 0.003, c[3]],
-      [c[2] - 0.003, c[1], c[2] + 0.003, c[3]],
+      // (t59) 8 mm proud (was 3 mm): at 10–25 m the column's polygonOffset pulled the column
+      // face in front of the 3 mm band and the "raya" vanished from far away
+      [c[0] - 0.008, c[1] - 0.008, c[2] + 0.008, c[1] + 0.008],
+      [c[0] - 0.008, c[3] - 0.008, c[2] + 0.008, c[3] + 0.008],
+      [c[0] - 0.008, c[1], c[0] + 0.008, c[3]],
+      [c[2] - 0.008, c[1], c[2] + 0.008, c[3]],
     ];
     band.forEach((leg, k) => {
       out.push({ ...pose, mat: "parkGold", x0: leg[0], y0: 0.9, z0: leg[1], x1: leg[2], y1: 0.918, z1: leg[3], support: "trim", id: `${l.id}-gold-${i}-${k}` });

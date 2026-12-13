@@ -25,7 +25,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
  * same one always wins and nothing flickers. zscan() verifies no equal-layer pair overlaps.
  */
 export const Z_LAYERS: Record<string, number> = {
-  hazard: -3, steelFire: -2, parkCol: -1, voussoir: -1, frameBlack: -1,
+  hazard: -3, steelFire: -2, parkCol: -1, parkGold: -4, parkGuard: -4, parkPlinth: -4, voussoir: -1, frameBlack: -1,
   parkSlab: 1, plaza: 1, paver: 1, cableOrange: 1,
   parkCap: 2, stucco: 2, concrete: 3, parkFloor: 3, stone: 4, grass: 4, mortar: 5,
 };
