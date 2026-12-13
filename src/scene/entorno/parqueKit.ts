@@ -66,10 +66,20 @@ export const PEATONAL = { x0: 46, x1: 54, rowX: 68 };
 /** Eje de la calle frente al edificio (entre la cuneta y el bordillo del parque). */
 export const STREET_AXIS_Y = (L.northY + L.parkY1) / 2;
 /**
- * (t68) Fila comercial del fondo de nuestra calle, de frente a la cámara sobre la Cl. 21: largos
- * de las 5 fachadas de norte a sur; la primera (…XICRED) empieza en el eje de la calle.
+ * (t68→t73) Fila comercial del fondo de nuestra calle, de frente al parque sobre la Cl. 21
+ * (fondoCl21.ts), de norte a sur: E1 esquina COOPICREDITO, E2 arcoíris, E3 PLANEX / EL TRAPICHE,
+ * E4 SAZÓN CASERO VENUS, E5 EL BALCÓN DE PIPE, E6 balcones azules (MERCA BARATO).
+ * Anchos (m) y alturas totales sobre el andén (m); la primera arranca en el eje de la calle.
  */
-const FONDO_LENS = [6.5, 7.0, 8.0, 7.0, 6.0];
+export const FONDO_SPEC = [
+  { id: "E1", name: "esquina COOPICREDITO", len: 8.0, floors: 4, height: 13.1 },
+  { id: "E2", name: "arcoíris", len: 6.5, floors: 4, height: 13.9 },
+  { id: "E3", name: "PLANEX / EL TRAPICHE", len: 7.0, floors: 3, height: 12.1 },
+  { id: "E4", name: "SAZÓN CASERO VENUS", len: 5.5, floors: 5, height: 16.4 },
+  { id: "E5", name: "EL BALCÓN DE PIPE", len: 6.5, floors: 4, height: 13.7 },
+  { id: "E6", name: "balcones azules", len: 8.0, floors: 5, height: 16.6 },
+] as const;
+const FONDO_LENS = FONDO_SPEC.map((e) => e.len);
 export const FONDO = {
   lens: FONDO_LENS,
   /** (t71) la fila arranca en el EJE de nuestra calle (punto de fuga) y sigue hacia el parque (−y). */

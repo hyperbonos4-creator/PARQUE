@@ -106,7 +106,6 @@ const ROW: Array<[number, number, string, string, Bloque["roof"], Bloque["balcon
   [7.0, 5, "pkBlanco", "pkMaderaClara", "plana", "corrido", "pkLetrero3"],
   [5.0, 3, "pkCremaFachada", "pkRojoColonial", "teja", "ventana", "pkLetrero1"],
   [6.0, 4, "pkLadrilloMuro", "pkMadera", "plana", "corrido", "pkLetrero2"],
-  [5.5, 4, "pkBlanco", "pkRojoColonial", "teja", "corrido", "pkLetrero3"],
 ];
 /** Fila oriental frente al parque: sigue al sur de la fila del fondo de nuestra calle (fondoCl21.ts) hasta la Calle 20. */
 export const ROW_Y0 = FONDO.y1;
