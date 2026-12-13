@@ -369,8 +369,17 @@ function buildSidewalk(put: Put) {
     slopedSlab(put, "pkLinea", x, x + 1.4, yLane - 0.05, yLane + 0.05, STREET_DROP, 0.012, 0.008);
   }
   // plinth (stucco) under the facade and as the retaining face west of it; open at the arch
-  plinth(put, "stucco", 0, ENTRY.x0, -0.05, 0);
-  plinth(put, "stucco", ENTRY.x1, FACADE_X1, -0.05, 0);
+  // (t64) bottom buried 0.30 m into the andén slab (it stopped a few cm over the andén west of
+  // Local 101 and the basement showed through the slit)
+  plinth(put, "stucco", 0, ENTRY.x0, -0.05, 0, 0.3);
+  plinth(put, "stucco", ENTRY.x1, FACADE_X1, -0.05, 0, 0.3);
+  // (t64) retaining faces closing the basements from the park: under the facade line (behind
+  // the plinth) and at the outer edge of the Calle 21 slab, from the base up into the slabs, so
+  // no basement column shows under the andén, the steps or the street from any outside angle
+  slopedSlab(put, "concrete", BASE_X0, BASE_X1, -0.2, -0.06, 0, 1.3, -0.3);
+  put("concrete", box(BASE_X0, -9.45, -0.2, BASE_X1, -2.4, -0.06));
+  slopedSlab(put, "concrete", BASE_X0, BASE_X1, FRONT_STREET_Y0, FRONT_STREET_Y0 + 0.15, STREET_DROP, 1.3, -0.5);
+  put("concrete", box(BASE_X0, -9.45, FRONT_STREET_Y0, BASE_X1, -2.9, FRONT_STREET_Y0 + 0.15));
   // ramp to the entrance
   rampSurface(put);
 }

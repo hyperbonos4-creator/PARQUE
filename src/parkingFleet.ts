@@ -574,7 +574,10 @@ function nearStair(c: Rect4) {
 
 function onRampCol(l: Level, c: Rect4) {
   const r = l.ramp;
-  return c[2] > r.x0 + 0.01 && c[0] < r.x1 - 0.01 && c[3] > r.y0 + 0.01;
+  if (c[2] > r.x0 + 0.01 && c[0] < r.x1 - 0.01 && c[3] > r.y0 + 0.01) return true;
+  // (t64) columns at the edge of a lower level's ramp corridor (S2 over the double-height S3
+  // ramp): their plinth / guards / gold band showed through the corridor wall lining
+  return LEVELS.some((o) => o.z < l.z - 0.5 && c[2] > o.ramp.x0 - 0.05 && c[0] < o.ramp.x1 + 0.05 && c[3] > o.ramp.y0 + 0.01);
 }
 
 function plinths(l: Level, cars: CarPlace[]): PoseBox[] {

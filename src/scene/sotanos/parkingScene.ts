@@ -506,7 +506,16 @@ export function buildParking(put0: Put, H: ParkingHelpers, front: FrontRampCut, 
         const cys = Array.from({ length: 5 }, (_, i) => c[1] + ((c[3] - c[1]) * i) / 4);
         put("cols:parkCol", warpedSolid([c[0], c[2]], cys, () => ctop, (x, y) => base(x, y) - 0.05));
         const hys = Array.from({ length: 5 }, (_, i) => c[1] - 0.006 + ((c[3] - c[1] + 0.012) * i) / 4);
-        if (band) put("cols:hazard", warpedSolid([c[0] - 0.006, c[2] + 0.006], hys, (x, y) => base(x, y) + 1.0, (x, y) => base(x, y) - 0.05));
+        // (t64) the sleeve stays 3 cm behind the S3 corridor lining below (it bled through it)
+        let hx0 = c[0] - 0.006;
+        let hx1 = c[2] + 0.006;
+        for (const o of LEVELS.filter((q) => q.z < z - 0.5)) {
+          for (const e of [o.ramp.x0, o.ramp.x1]) {
+            if (Math.abs(c[0] - e) < 0.06) hx0 = Math.max(hx0, e + 0.06);
+            if (Math.abs(c[2] - e) < 0.06) hx1 = Math.min(hx1, e - 0.06);
+          }
+        }
+        if (band) put("cols:hazard", warpedSolid([hx0, hx1], hys, (x, y) => base(x, y) + 1.0, (x, y) => base(x, y) - 0.05));
       } else {
         put("cols:parkCol", box(c[0], z, c[1], c[2], ctop, c[3]));
         // Flat bays: anthracite plinth, corner guards and a gold band (vehicles.ts). Ramp columns keep the hazard sleeve.
@@ -579,6 +588,18 @@ export function buildParking(put0: Put, H: ParkingHelpers, front: FrontRampCut, 
       if (lowest >= z - SLAB_T - 0.005) continue;
       const wys = profileYs(r, ya, wy1);
       put("walls:parkSlab", warpedSolid([wx0, wx1], wys, () => z - SLAB_T, (x, y) => Math.min(z - SLAB_T, rampTop(l, x, y) - SLAB_T)));
+    }
+
+    // (t64) S3 ramp corridor: double height up to the S2 ceiling (S2 floor notched over it). The
+    // S2 columns and wall faces at the corridor edges are 4-7 mm off the S3 wall faces, so their
+    // dress (plinth, gold band) and the S2 slab edge showed through / flickered on the corridor
+    // walls and in the street opening. A continuous lining 80 mm proud closes both sides from the
+    // gate line to the street wall, floor to S2 ceiling.
+    if (l.id === "S3") {
+      const topS2 = LEVELS.find((o) => o.id === "S2")?.ceiling ?? top + 3;
+      for (const [xa, xb] of [[r.x0 - 0.15, r.x0 + 0.08], [r.x1 - 0.08, r.x1 + 0.15]]) {
+        put("walls:parkWall", box(xa, z - SLAB_T, r.gateY + 0.07, xb, topS2 - 0.004, D - 0.05));
+      }
     }
 
     // ---------------------------------------------------------------- vehicle gate (t47)
@@ -772,7 +793,9 @@ export function buildParking(put0: Put, H: ParkingHelpers, front: FrontRampCut, 
   {
     void front;
     const l = LEVELS[0];
-    const ring = l.outline.map((p) => [...p]);
+    // (t64) the plate stops at the rear side stair: it ran over the stair strip (D - 1.00 .. D) and
+    // hung as a floating slab over its upper treads; the stair itself closes that strip
+    const ring = notch(l.outline.map((p) => [...p]), D, sideStair.xTop, sideStair.xFoot, sideStair.y0);
     const grow = (r: Rect4, d: number): Rect4 => [r[0], r[1] - d, r[2] + d, r[3] + d];
     const g = slab(ring, [grow(CORE.stair, 0.03), CORE.lifts, grow(CORE.east, 0.01)], -SLAB_T, -0.005);
     put0("S1c@ceil:parkSlab", g);
