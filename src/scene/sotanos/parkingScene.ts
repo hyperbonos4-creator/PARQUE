@@ -108,8 +108,11 @@ export function parkingMaterials(concrete: { map: THREE.Texture; normalMap: THRE
     parkGroove: std("#6a6c6d", 0.95, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
     parkStop: std("#c5c2bb", 0.78),
     parkStopBand: std("#f4f1e6", 0.22, { metalness: 0.35, emissive: "#fff4cc", emissiveIntensity: 0.35 }),
-    parkPlinth: std("#2c2e31", 0.46, { metalness: 0.42 }),
+    parkPlinth: std("#6a6e74", 0.62, { metalness: 0.12 }),
+    parkGuard: std("#4a4e54", 0.4, { metalness: 0.55 }),
     parkGold: std("#b08d57", 0.32, { metalness: 0.78, envMapIntensity: 1.05 }),
+    liftFrame: std("#2e3238", 0.32, { metalness: 0.72 }),
+    liftSill: std("#c5c9ce", 0.28, { metalness: 0.78 }),
     parkExt: std("#a51d18", 0.42, { metalness: 0.28 }),
     parkExtGlass: std("#1a1c1e", 0.12, { metalness: 0.4, transparent: true, opacity: 0.55 }),
     parkWallbox: std("#2a2e33", 0.38, { metalness: 0.62, envMapIntensity: 0.9 }),
@@ -117,13 +120,22 @@ export function parkingMaterials(concrete: { map: THREE.Texture; normalMap: THRE
     parkEvBlue: std("#9ecbff", 0.3, { emissive: "#3d8dff", emissiveIntensity: 0.7 }),
     parkDuct: std("#3a3e43", 0.5, { metalness: 0.58 }),
     parkLedLane: std("#f7f8ff", 0.32, { emissive: "#f4f7ff", emissiveIntensity: 1.05 }),
-    carPearl: std("#e6e1d8", 0.22, { metalness: 0.4, envMapIntensity: 1.05 }),
-    carGraphite: std("#3a3e44", 0.26, { metalness: 0.78, envMapIntensity: 1.12 }),
-    carObsidian: std("#121418", 0.16, { metalness: 0.7, envMapIntensity: 1.15 }),
-    carTitanium: std("#c4c8cd", 0.2, { metalness: 0.86, envMapIntensity: 1.12 }),
-    carNight: std("#1b2944", 0.24, { metalness: 0.74, envMapIntensity: 1.1 }),
-    carBronze: std("#6b5644", 0.28, { metalness: 0.72, envMapIntensity: 1.08 }),
-    carGlass: std("#10161c", 0.05, { metalness: 0.42, transparent: true, opacity: 0.78, envMapIntensity: 1.3, depthWrite: true }),
+    carPaint: new THREE.MeshPhysicalMaterial({
+      vertexColors: true,
+      metalness: 0.55,
+      roughness: 0.34,
+      clearcoat: 1,
+      clearcoatRoughness: 0.06,
+      envMapIntensity: 1.05,
+    }),
+    carGlass: new THREE.MeshPhysicalMaterial({
+      color: 0x0a0e12,
+      metalness: 0.35,
+      roughness: 0.08,
+      clearcoat: 1,
+      clearcoatRoughness: 0.05,
+      envMapIntensity: 0.9,
+    }),
     carTire: std("#1a1c1e", 0.72, { metalness: 0.04 }),
     carRim: std("#d5d8dc", 0.2, { metalness: 0.92, envMapIntensity: 1.15 }),
     carLamp: std("#f4f7ff", 0.28, { emissive: "#e7f0ff", emissiveIntensity: 1.45 }),
@@ -656,15 +668,20 @@ export function buildParking(put0: Put, H: ParkingHelpers, front: FrontRampCut, 
       pending.push([l.id, H.textSign(lines, em ? "#00843d" : "#2b3440", "#ffffff", lp.x, lp.h, lp.y, 1, 0, lp.w, lp.hgt)]);
     }
 
-    // ---------------------------------------------------------------- lift landing doors (north face)
+    // ---------------------------------------------------------------- lift portal (leaves and display: liftScene)
     for (const lf of l.lifts) {
       const cx = (lf[0] + lf[2]) / 2;
-      const y1 = 30.279;
-      // landing door leaves: animated with the car (main.ts)
-      put("lifts:metal", box(cx - 0.56, z, y1 - 0.01, cx - 0.48, z + 2.2, y1 + 0.03));
-      put("lifts:metal", box(cx + 0.48, z, y1 - 0.01, cx + 0.56, z + 2.2, y1 + 0.03));
-      put("lifts:metal", box(cx - 0.56, z + 2.1, y1 - 0.01, cx + 0.56, z + 2.2, y1 + 0.03));
-      put("lifts:parkWall", box(cx - 0.56, z + 2.2, y1 - 0.15, cx + 0.56, top, y1));
+      const yOut = 30.279;
+      const yBack = yOut - 0.09;
+      put("lifts:liftFrame", box(cx - 0.58, z, yBack, cx - 0.48, z + 2.28, yOut + 0.01));
+      put("lifts:liftFrame", box(cx + 0.48, z, yBack, cx + 0.58, z + 2.28, yOut + 0.01));
+      put("lifts:liftFrame", box(cx - 0.58, z + 2.08, yBack, cx + 0.58, z + 2.2, yOut + 0.01));
+      put("lifts:parkWall", box(cx - 0.58, z + 2.28, yBack, cx + 0.58, top, yOut));
+      put("lifts:liftSill", box(cx - 0.5, z, yBack, cx + 0.5, z + 0.018, yOut + 0.015));
+      for (let k = 0; k < 3; k++) {
+        const yb = yOut - 0.008 - k * 0.014;
+        put("lifts:liftFrame", box(cx - 0.4, z + 0.004, yb - 0.004, cx + 0.4, z + 0.009, yb));
+      }
     }
     // lift pit at the bottom level (closes the shafts seen from above)
     if (l.id === "S3") put("lifts:metal", box(CORE.lifts[0], z - 1.4, CORE.lifts[1], CORE.lifts[2], z - 1.38, CORE.lifts[3]));
@@ -744,20 +761,16 @@ export function buildParking(put0: Put, H: ParkingHelpers, front: FrontRampCut, 
   }
 
   // ------------------------------------------------------------------ S1 ceiling = N1 underside
+  // Continuous slab: the old notch under the park-front ramp (and the lowered shelf) left a
+  // hole to the sky whenever the floor above was hidden. The ramp fill still stops at
+  // RAMP_FILL_BOTTOM; this soffit closes the basement.
   {
+    void front;
     const l = LEVELS[0];
-    let ring = l.outline.map((p) => [...p]);
-    ring = notch(ring, 0, front.x0, front.x1, front.y1);
-    // rear side stair of N1 (video-t40): cut below N+0.00 at x 21.858.. east, y 43.239..D
-    const i = ring.findIndex((p) => p[0] === 26.18 && p[1] === D);
-    if (i >= 0) ring.splice(i, 1, [21.858, D], [21.858, 43.239], [26.147, 43.239]);
-    // (t47) stair holes 3 cm (core) / 1 cm (east) larger than the wells: the slab edge sits
-    // behind the stucco lining of the well (scene.ts) instead of coplanar with the paving edge
+    const ring = l.outline.map((p) => [...p]);
     const grow = (r: Rect4, d: number): Rect4 => [r[0], r[1] - d, r[2] + d, r[3] + d];
     const g = slab(ring, [grow(CORE.stair, 0.03), CORE.lifts, grow(CORE.east, 0.01)], -SLAB_T, -0.005);
     put0("S1c@ceil:parkSlab", g);
-    // drop under the front entrance ramp (the ramp fill stops at front.bottom)
-    put0("S1c@ceil:parkSlab", box(front.x0 - 0.15, front.bottom - SLAB_T, 0, front.x1 + 0.15, front.bottom, front.y1 + 0.15));
   }
 }
 
