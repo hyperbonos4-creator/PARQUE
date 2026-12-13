@@ -18,7 +18,7 @@ const browser = await chromium.launch({
   args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--no-sandbox"],
 });
 const page = await browser.newPage({ viewport: { width: 800, height: 450 } });
-await page.goto(url, { waitUntil: "load" });
+await page.goto(url, { waitUntil: "commit", timeout: 120000 });
 await page.waitForFunction(() => window.__PARQUE_READY === true, null, { timeout: 240000 });
 const r = await page.evaluate(() => window.__parque.zscan(2e-4, 200));
 await browser.close();

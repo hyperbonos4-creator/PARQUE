@@ -752,7 +752,8 @@ console.log(`SKP pilares fachada parque (DWG → SKP): ${skpPierDeltas.join("; "
     if (!/RAMP_FILL_BOTTOM = -0\.62/.test(src) || !/put\("concrete", box\(RAMP\.x0 - 0\.02, RAMP_FILL_BOTTOM/.test(src)) fail("frente: falta el relleno macizo bajo la rampa");
     const psrc = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../src/scene/sotanos/parkingScene.ts"), "utf8");
     checks++;
-    if (!/front\.bottom - SLAB_T/.test(psrc)) fail("frente: falta el descolgado de la losa de S1 bajo la rampa del ingreso");
+    // (main, t54) the S1 soffit is one continuous slab under the entrance ramp (no notch, no hole to the sky)
+    if (!/S1c@ceil:parkSlab/.test(psrc) || /ring = notch\(ring, 0, front\.x0/.test(psrc)) fail("frente: la losa de techo de S1 bajo la rampa del ingreso debe ser continua (sin muesca)");
     checks++;
     if (!/g\.computeBoundingSphere\(\);\s*put\(RAMP_MATERIAL/.test(src)) fail("frente: la rampa no recalcula su bounding sphere");
   }

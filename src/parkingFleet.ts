@@ -36,12 +36,13 @@ export const CAR_SPEC = {
 } as const;
 
 export type CarKind = keyof typeof CAR_SPEC;
-export type CarColor = "carPearl" | "carGraphite" | "carObsidian" | "carTitanium" | "carNight" | "carBronze";
-export type MotoColor = "motoBlack" | "motoGraphite" | "motoWine";
+export type CarColor = "carPearl" | "carGraphite" | "carObsidian" | "carTitanium" | "carNight" | "carWine" | "carSlate";
+export type MotoColor = "motoBlack" | "motoGraphite" | "motoWine" | "motoBlue" | "motoRed";
 
 const KINDS: CarKind[] = ["sedan", "hatch", "cuv", "suv"];
-const COLORS: CarColor[] = ["carPearl", "carGraphite", "carObsidian", "carTitanium", "carNight", "carBronze"];
-const MOTO_COLORS: MotoColor[] = ["motoBlack", "motoGraphite", "motoWine"];
+// (t55) the ALMENDRO3D palette: vinotinto, plata, negro, azul grisáceo, grafito, perla, azul noche
+const COLORS: CarColor[] = ["carWine", "carTitanium", "carPearl", "carSlate", "carObsidian", "carTitanium", "carNight", "carPearl", "carGraphite", "carWine"];
+const MOTO_COLORS: MotoColor[] = ["motoBlue", "motoBlack", "motoRed", "motoGraphite", "motoWine"];
 
 /** Stalls left empty so the bay reads occupied but not packed (48 / 72 = 67%). */
 const FREE: Record<LevelId, number[]> = {
@@ -263,8 +264,8 @@ function carsOf(l: Level): CarPlace[] {
       continue;
     }
     const kind = KINDS[(s.n + li) % 4];
-    let ci = (s.n * 3 + li * 2) % 6;
-    if (COLORS[ci] === prev) ci = (ci + 1) % 6;
+    let ci = (s.n * 3 + li * 2) % COLORS.length;
+    if (COLORS[ci] === prev) ci = (ci + 1) % COLORS.length;
     const color = COLORS[ci];
     prev = color;
     const spec = CAR_SPEC[kind];
@@ -303,7 +304,7 @@ function motoLayout(l: Level): MotoPlace[] {
       halfL: 1.05,
       halfW: 0.4,
       occupied: westOcc[l.id][i],
-      color: MOTO_COLORS[(i + liOf(l.id)) % 3],
+      color: MOTO_COLORS[(i + liOf(l.id)) % MOTO_COLORS.length],
     });
   });
   if (l.id === "S3") {
@@ -319,7 +320,7 @@ function motoLayout(l: Level): MotoPlace[] {
         halfL: 1.02,
         halfW: 0.42,
         occupied: occ[i],
-        color: MOTO_COLORS[(i + 1) % 3],
+        color: MOTO_COLORS[(i + 1) % MOTO_COLORS.length],
       });
     });
   } else {
@@ -335,7 +336,7 @@ function motoLayout(l: Level): MotoPlace[] {
         halfL: 1.05,
         halfW: 0.42,
         occupied: occ[i],
-        color: MOTO_COLORS[i % 3],
+        color: MOTO_COLORS[i % MOTO_COLORS.length],
       });
     });
   }
@@ -343,8 +344,8 @@ function motoLayout(l: Level): MotoPlace[] {
 }
 
 /** Occupied-vehicle footprint. Painted moto cells use the cell half-size; the bike itself is smaller. */
-export const BIKE_HALF_L = 1.0;
-export const BIKE_HALF_W = 0.34;
+export const BIKE_HALF_L = 1.02;
+export const BIKE_HALF_W = 0.4;
 
 function vehiclePolys(cars: CarPlace[], motos: MotoPlace[]) {
   const polys: Array<{ id: string; poly: [number, number][] }> = [];

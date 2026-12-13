@@ -81,19 +81,22 @@ const MAT: Record<string, string> = {
   plate: "carPlate",
   chrome: "carChrome",
   trim: "carBlack",
-  kick: "carBlack",
+  kick: "carChrome",
 };
 
 const PAINT: Record<string, string> = {
   carPearl: "#e6e1d8",
   carGraphite: "#3a3e44",
   carObsidian: "#121418",
-  carTitanium: "#c4c8cd",
-  carNight: "#1b2944",
-  carBronze: "#6b5644",
+  carTitanium: "#c8cbcf",
+  carNight: "#22407c",
+  carWine: "#7a1426",
+  carSlate: "#4f6075",
   motoBlack: "#16181b",
   motoGraphite: "#4a4e54",
-  motoWine: "#4c2428",
+  motoWine: "#5e0d12",
+  motoBlue: "#1f4fa0",
+  motoRed: "#b3121c",
 };
 
 function paintMat(key: string) {
