@@ -583,7 +583,12 @@ canvas.addEventListener("pointerdown", (e) => {
     }
   }
   look = { id: e.pointerId, x: e.clientX, y: e.clientY };
-  canvas.setPointerCapture(e.pointerId);
+  // InvalidStateError when the pointer is no longer active (pointer lock, synthetic or ended pointers)
+  try {
+    canvas.setPointerCapture(e.pointerId);
+  } catch {
+    /* sin captura: el arrastre sigue funcionando mientras el puntero esté sobre el canvas */
+  }
 });
 canvas.addEventListener("pointermove", (e) => {
   if (!look || e.pointerId !== look.id) return;

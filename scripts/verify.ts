@@ -18,6 +18,9 @@ import { FLOORS, FLOOR_Z, GUARD_H, HEADROOM_MIN, LIFT_ACCEL, LIFT_BUTTONS, LIFT_
 import { TOWER_FIRE_DOORS } from "../src/towerDoors.ts";
 import { APT_DOORS, aptBuilt, aptDoorsOf, aptSwingHits } from "../src/apartmentDoors.ts";
 import { PARK_BALCONY_FLOORS, ROOF_GUTTER_RECT, TERRACE_DIVIDERS, TERRACE_DIVIDER_H, VENTILADEROS, exteriorGrilles, ventWallRect, isStairArrivalDoor, isStairDoorWall, roofFacets, roofTileZ, TERRACE_PARAPET_H, TERRACE_Y, VOID_NORTH, floorZ as floorZOf, terraceParapet, TOWER_LOBBY, TOWER_SLAB, TOWER_VOID, apartmentAt, apartments, furnitureOf, parkBalconies, parkWindows, plan as towerPlan, slabHoles, towerCollision } from "../src/torre.ts";
+import { AMARILLO, BACK_Y, CASA, CHURCH, COLONIALES } from "../src/scene/entorno/hitosParque.ts";
+import { CASETAS, CIRCLE, FACADE_CX, GOAL, KIOSK, L as PK, PEATONAL, TREES, casetaX0 } from "../src/scene/entorno/parqueKit.ts";
+import { ROW_Y0, ROW_Y1 } from "../src/scene/entorno/calleComercial.ts";
 import { BENCHES, CHAIRS, COURT, DECK, FIELD, FOUNTAIN, INLAY, PASSAGE, PLANTERS, STAIRS, TABLES, TABLE_STYLES, UMBRELLAS, VOID, TECH_ROOM, TECH_RACKS, plazaObstacles, walkablePartitions } from "../src/plaza.ts";
 
 // Source-level checks: the scene builders (src/scene/**, formerly src/scene.ts) and the app
@@ -2644,6 +2647,48 @@ function fmtTower(z: number) {
   }
   checks++;
   console.log(`pintura apto: ${probes} muestras de caras interiores (muros, dinteles, antepechos, vanos), ${missed} sin pintura`);
+}
+
+{
+  // (t66) Parque de Cocorná según la foto aérea desde el techo: iglesia AL FONDO de frente a la
+  // fachada (no a los costados), costados de Edificio Parque libres, casetas en el borde cercano,
+  // kiosco a la izquierda del centro (+x), calle comercial a la izquierda, árboles a la derecha.
+  const ent: string[] = [];
+  checks++;
+  if (!(CHURCH.cx > FACADE_X0 && CHURCH.cx < FACADE_X1)) fail(`entorno: la iglesia no queda frente a la fachada (x = ${CHURCH.cx})`);
+  if (!(CHURCH.foot <= PK.parkY0 - 8 && CHURCH.fy < CHURCH.foot && CHURCH.back < CHURCH.fy)) fail("entorno: la iglesia no queda al fondo, al otro lado del parque, mirando al edificio");
+  if (CHURCH.x0 < FACADE_X0 - 12 || CHURCH.x1 > FACADE_X1 + 12) fail("entorno: la iglesia se corre hacia un costado");
+  // ninguna edificación del entorno a los costados ni a la altura de la Calle 21 (todas más allá de ella)
+  const rects: Array<[string, number, number, number, number]> = [
+    ["iglesia", CHURCH.x0, CHURCH.back, CHURCH.x1, CHURCH.foot],
+    ["casa de la cultura", CASA.x0, CASA.fy - CASA.depth, CASA.x1, CASA.fy],
+    ["edificio amarillo", AMARILLO.x0, BACK_Y - 11, AMARILLO.x1, BACK_Y],
+    ...COLONIALES.map(([a, b], i) => ["colonial " + i, a, BACK_Y - 10, b, BACK_Y] as [string, number, number, number, number]),
+    ["fila comercial", PEATONAL.rowX, ROW_Y1, PEATONAL.rowX + 13, ROW_Y0],
+  ];
+  for (const [n, , , , y1] of rects) {
+    checks++;
+    if (y1 > PK.parkY1 - 1.5) fail(`entorno: ${n} queda a la altura del edificio (y = ${y1.toFixed(2)}): los costados deben estar libres`);
+  }
+  checks++;
+  const cx0 = casetaX0(0);
+  const cx1 = casetaX0(CASETAS.n - 1) + CASETAS.w;
+  if (CASETAS.n < 9 || CASETAS.front > PK.parkY1 || CASETAS.front < PK.parkY1 - 2 || Math.abs((cx0 + cx1) / 2 - FACADE_CX) > 0.5) fail("entorno: la fila de casetas no está en el borde cercano del parque frente a la fachada");
+  checks++;
+  if (!(KIOSK.x > FACADE_CX && KIOSK.x < FACADE_CX + 12 && KIOSK.y < CASETAS.front - CASETAS.d - KIOSK.platR)) fail("entorno: el kiosco debe ir detrás de las casetas, a la izquierda del centro (+x)");
+  checks++;
+  if (!(CIRCLE.x > KIOSK.x + KIOSK.platR + CIRCLE.r && GOAL.x > CIRCLE.x && GOAL.y > CIRCLE.y)) fail("entorno: círculo blanco / arco de microfútbol fuera de la izquierda del kiosco");
+  checks++;
+  const right = TREES.filter((t) => t[0] < FACADE_CX).length;
+  if (right < TREES.length - 2 || !TREES.some((t) => t[3] >= 10 && t[1] < KIOSK.y && t[0] < KIOSK.x)) fail("entorno: los árboles grandes deben dominar la mitad derecha, con el árbol enorme detrás del kiosco");
+  checks++;
+  {
+    const pq = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../src/scene/entorno/parqueCocorna.ts"), "utf8");
+    if (!/GRIS CLARO/.test(pq) || /Ladrillo terracota del piso del parque/.test(pq)) fail("entorno: la plaza del parque debe ser gris claro (no ladrillo terracota)");
+  }
+  ent.push(`iglesia de frente a la fachada en x ${CHURCH.x0.toFixed(1)}–${CHURCH.x1.toFixed(1)}, escalinata desde y = ${CHURCH.foot.toFixed(1)}, fachada y = ${CHURCH.fy.toFixed(1)}`);
+  ent.push(`${CASETAS.n} casetas x ${cx0.toFixed(1)}–${cx1.toFixed(1)}, kiosco (${KIOSK.x}, ${KIOSK.y}), fila comercial x ≥ ${PEATONAL.rowX} y ${ROW_Y0}…${ROW_Y1.toFixed(1)}; costados libres`);
+  console.log("entorno: " + ent.join("; "));
 }
 
 console.log(`plan audit: ${checks} checks, DWG walls ${audit.walls.length} (worst ${(wallWorst * 1000).toFixed(1)} mm), doors ${doors.length}, WCs ${fx.wc.length}, tables ${TABLES.length}, chairs ${CHAIRS.length}`);

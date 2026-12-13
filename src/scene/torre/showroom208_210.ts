@@ -57,7 +57,7 @@ export function buildShowroom208_210(put0: Put, id: TowerId = "P2") {
     const why = solidWallFor(cx, id === "P5" ? n5PlanY(cx, cy) : cy, face, w, id);
     ART_REPORT_208.push({ apt, x: cx, y: cy, face, w, ok: !why, why: why ?? undefined });
     if (why) {
-      console.warn("[showroom " + apt + "] cuadro no colgado:", cx, cy, face, why);
+      if (import.meta.env?.DEV) console.warn("[showroom " + apt + "] cuadro no colgado:", cx, cy, face, why);
       return;
     }
     K.ART(m, cx, cy, face, w, h0, h1);
@@ -352,7 +352,8 @@ export function buildShowroom208_210(put0: Put, id: TowerId = "P2") {
     coffee(13.75 + dx, p5 ? 2.5 : 1.6, 14.45 + dx, p5 ? 3.2 : 2.35);
     tvWall(15.721 + dx, 2.0, "x-", 1.8);
     armchair(14.85 + dx, 3.2, 15.45 + dx, 3.75, "y1", is209 ? "srTerracotta" : "srSage");
-    ART(is209 ? "srArt0" : "srArt2", 13.9 + dx, 3.89, "y-", 0.9, 1.15, 1.8);
+    // en P5 (n5PlanY) ese tramo del muro de la sala no existe: sin cuadro allí
+    if (!p5) ART(is209 ? "srArt0" : "srArt2", 13.9 + dx, 3.89, "y-", 0.9, 1.15, 1.8);
     if (!p5) drapes(S.x0, S.x1, SOUTH_WALL.y1, 1);
     DOWN(14.1 + dx, 2.0, 1.0);
     // P5: el comedor va al sur del mesón, contra el muro del cuadro, con ≥ 0,45 m al sofá y al mesón.
@@ -378,7 +379,8 @@ export function buildShowroom208_210(put0: Put, id: TowerId = "P2") {
       for (const x of FB.sconces) sconce(x);
     }
     // habitación principal (cabecero contra la medianera oriente)
-    bed(13.75 + dxb, 5.25, 15.7 + dxb, 6.9, "x1", true, "srArt0", "srTerracotta");
+    // P5 209: el clóset queda delante del cabecero → sin cuadro sobre la cama principal
+    bed(13.75 + dxb, 5.25, 15.7 + dxb, 6.9, "x1", true, "srArt0", "srTerracotta", !(p5 && is209));
     bedside(15.3 + dxb, 4.85, 15.68 + dxb, 5.2);
     // En P5 la mesita norte no puede entrar en los 0,70 m libres frente a la puerta del baño (muro y = 9,60).
     nightstand(15.45 + dxb, p5 ? 6.72 : 6.95, 15.7 + dxb, p5 ? 6.95 : 7.18, true);

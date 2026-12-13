@@ -62,7 +62,7 @@ export function buildShowroom203_207(put0: Put, id: TowerId = "P2") {
     const why = solidWallFor(cx, cy, face, w, id);
     ART_REPORT.push({ apt, x: cx, y: cy, face, w, ok: !why, why: why ?? undefined });
     if (why) {
-      console.warn("[showroom " + apt + "] cuadro no colgado:", cx, cy, face, why);
+      if (import.meta.env?.DEV) console.warn("[showroom " + apt + "] cuadro no colgado:", cx, cy, face, why);
       return;
     }
     K.ART(m, cx, cy, face, w, h0, h1);

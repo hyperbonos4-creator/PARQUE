@@ -2,7 +2,7 @@
  * Parque Principal de Cocorná (t63): cotas compartidas y primitivas del entorno frontal.
  *
  * Marco de construcción igual al resto de la escena: (x, altura, y de planta). x a lo largo de
- * la fachada (+x = oriente, hacia la iglesia), y < 0 hacia el parque (sur), alturas respecto a
+ * la fachada (+x = oriente, a la izquierda desde los balcones), y < 0 hacia el parque (sur), alturas respecto a
  * N+0.00. Todo lo de aquí está AL FRENTE (y <= −2.11): ninguna edificación toca los costados de
  * Edificio Parque.
  */
@@ -33,33 +33,61 @@ export const L = {
   northY: STREET_Y,
 };
 
-/** Kiosco octogonal de dos pisos (sector norte-centro-oriente del parque). */
-export const KIOSK = { x: 30, y: -30, platR: 8.4 };
+/**
+ * (t66) Distribución según la foto aérea tomada desde el techo de Edificio Parque mirando al
+ * parque (al sur, y < 0). Desde los balcones la IZQUIERDA es el oriente (+x) y la DERECHA el
+ * occidente (−x); la fachada frontal está centrada en x ≈ 17.7.
+ *  - Borde cercano: fila de 10 casetas de techo de teja a cuatro aguas (casetas.ts).
+ *  - Kiosco detrás de las casetas, un poco a la izquierda del centro (x ≈ 25).
+ *  - A la izquierda del kiosco el círculo blanco pintado y, en la esquina cercana izquierda,
+ *    el arco de microfútbol.
+ *  - Izquierda: calle peatonal (x 46–54) con dos filas de sombrillas de café y, al otro lado,
+ *    la fila de edificios comerciales de 3–5 pisos (calleComercial.ts).
+ *  - Mitad derecha y detrás del kiosco: árboles grandes en jardineras con reja verde.
+ *  - Fondo, de frente a la fachada y detrás de los árboles: la iglesia (hitosParque.ts), con la
+ *    Cra. 20 pasando por delante.
+ */
+export const FACADE_CX = 17.7;
 
-/** Ceibas / samanes: x, y, altura, radio de copa. */
+/** Kiosco octogonal de dos pisos: detrás de las casetas, a la izquierda del centro. */
+export const KIOSK = { x: 25, y: -25.5, platR: 8.4 };
+
+/** Fila de casetas de venta del borde cercano (frente hacia la Calle 21 / el edificio). */
+export const CASETAS = { n: 10, w: 2.3, d: 2.0, h: 2.3, pitch: 3.25, front: -10.15 };
+export const casetaX0 = (i: number) => FACADE_CX - ((CASETAS.n - 1) * CASETAS.pitch + CASETAS.w) / 2 + i * CASETAS.pitch;
+
+/** Círculo blanco pintado (izquierda del kiosco) y arco de microfútbol (esquina cercana izquierda). */
+export const CIRCLE = { x: 39.2, y: -21.5, r: 3.0 };
+export const GOAL = { x: 44.2, y: -14.6, w: 3.0, h: 2.0, d: 0.9 };
+
+/** Calle peatonal oriental (izquierda desde los balcones) y la fila de edificios al otro lado. */
+export const PEATONAL = { x0: 46, x1: 54, rowX: 56.5 };
+
+/** Ceibas / samanes: x, y, altura, radio de copa (mitad derecha y detrás del kiosco). */
 export const TREES: Array<[number, number, number, number]> = [
-  [-6, -25, 16, 8],
-  [-8, -38, 20, 9.5],
-  [6, -50, 17, 8],
-  [9, -38.5, 17.5, 7.5],
-  [40, -47, 18, 8],
-  [-10.5, -50.5, 15, 6.5],
+  [11.5, -37, 22, 11], // el árbol enorme de copa ancha, centro-derecha detrás del kiosco
+  [-4, -20, 17, 8],
+  [-8.5, -33.5, 19, 9],
+  [1.5, -46.5, 18, 8.5],
+  [-9.5, -48, 16, 7],
+  [4.5, -27.5, 15, 6.5],
+  [33.5, -47.5, 15, 6.5],
 ];
 export const PALMS: Array<[number, number, number]> = [
-  [9.5, -14.5, 9.5],
-  [25, -14.5, 10.5],
-  [22, -47, 9],
-  [37, -36, 10],
+  [-11, -14.5, 9.5],
+  [7.5, -16.5, 10],
+  [22.5, -49.5, 9],
+  [42.5, -50, 10],
 ];
 
 /** Rectangular planting beds (x0, y0, x1, y1). */
 export const BEDS: Array<[number, number, number, number]> = [
-  [-11, -18, -3, -14],
-  [37, -23, 44, -18],
-  [13, -45, 19, -41],
+  [-12.5, -28, -9, -24],
+  [15.5, -51.5, 20.5, -48],
+  [-3, -40, 1, -37],
 ];
 
-/** True when a disc of radius rad at (x, y) clears every planter, bed and the kiosk platform. */
+/** True when a disc of radius rad at (x, y) clears every planter, bed, caseta, the circle and the kiosk platform. */
 export function freeSpot(x: number, y: number, rad: number) {
   for (const [tx, ty, , R] of TREES) {
     const r = Math.min(3.8, Math.max(2.6, R * 0.42));
@@ -67,6 +95,11 @@ export function freeSpot(x: number, y: number, rad: number) {
   }
   for (const [px, py] of PALMS) if (Math.hypot(x - px, y - py) < 1.2 + rad) return false;
   for (const [x0, y0, x1, y1] of BEDS) if (x > x0 - rad && x < x1 + rad && y > y0 - rad && y < y1 + rad) return false;
+  const cx0 = casetaX0(0) - 0.5;
+  const cx1 = casetaX0(CASETAS.n - 1) + CASETAS.w + 0.5;
+  if (x > cx0 - rad && x < cx1 + rad && y > CASETAS.front - CASETAS.d - 0.6 - rad && y < CASETAS.front + 0.6 + rad) return false;
+  if (Math.hypot(x - CIRCLE.x, y - CIRCLE.y) < CIRCLE.r + 0.3 + rad) return false;
+  if (x > GOAL.x - GOAL.d - 1 - rad && y > GOAL.y - GOAL.w / 2 - 0.5 - rad && y < GOAL.y + GOAL.w / 2 + 0.5 + rad) return false;
   return Math.hypot(x - KIOSK.x, y - KIOSK.y) > KIOSK.platR + rad;
 }
 

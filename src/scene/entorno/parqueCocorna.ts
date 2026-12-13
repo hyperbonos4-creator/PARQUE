@@ -5,10 +5,15 @@
  *  - Calle 21 en adoquín de concreto claro (la franja frente a la fachada está en
  *    fachadas/parque.ts; aquí sus prolongaciones), Carrera 20 al oriente, Calle 20 al sur y la
  *    calle occidental, con bordillos y marcas viales blancas desgastadas.
- *  - El parque: plazoleta en ladrillo terracota con andén perimetral y senderos de concreto,
- *    kiosco octogonal de dos pisos (kiosco.ts), ceibas/samanes y palmas, jardineras con la reja
- *    verde baja, faroles coloniales, bancas, canecas y mesas de café con sombrillas.
- *  - Iglesia al oriente y Casa de la Cultura / Alcaldía al sur (hitosParque.ts).
+ *  - (t66, foto aérea desde el techo) El parque: plaza en adoquín/losa GRIS CLARO con juntas
+ *    sutiles, fila de 10 casetas de techo rojo en el borde cercano (casetas.ts), kiosco octogonal
+ *    de dos pisos a la izquierda del centro (kiosco.ts), círculo blanco pintado y arco de
+ *    microfútbol a la izquierda, ceibas/samanes y palmas en la mitad derecha, jardineras con la
+ *    reja verde baja, faroles, bancas, canecas y motos parqueadas junto a la calle de la iglesia.
+ *  - Izquierda: calle peatonal con dos filas de sombrillas y la fila de edificios de 3–5 pisos
+ *    (calleComercial.ts).
+ *  - Al fondo, de frente a la fachada: iglesia con coloniales a su derecha, Casa de la Cultura en
+ *    la esquina del fondo izquierdo y el edificio amarillo al fondo derecho (hitosParque.ts).
  *  - Lomas y montañas verdes en el horizonte (montanas.ts).
  * Las piezas van por material a `put` sin prefijo de nivel: quedan en el grupo del entorno, que
  * los cortes de sótano ocultan igual que el terreno.
@@ -18,9 +23,11 @@ import { BASE_X0, BASE_X1 } from "../../site";
 import type { Put } from "../core/geometry.ts";
 import { buildHitos } from "./hitosParque.ts";
 import { KZ, buildKiosco } from "./kiosco.ts";
-import { arbol, banca, cafeSet, caneca, farol, jardineraCircular, jardineraRect, palma } from "./mobiliario.ts";
+import { arbol, banca, caneca, farol, jardineraCircular, jardineraRect, palma } from "./mobiliario.ts";
+import { buildArco, buildCasetas, buildCirculo, cafeCuadrada, moto } from "./casetas.ts";
+import { buildCalleComercial } from "./calleComercial.ts";
 import { buildTerreno } from "./montanas.ts";
-import { BEDS, CURB_UP, KIOSK, L, PALMS, TREES, canvasTexture, freeSpot, parkZ, slab, stZ } from "./parqueKit.ts";
+import { BEDS, CURB_UP, FACADE_CX, KIOSK, L, PALMS, PEATONAL, TREES, canvasTexture, freeSpot, parkZ, slab, stZ } from "./parqueKit.ts";
 
 export { KZ };
 
@@ -40,6 +47,8 @@ export const PK_SHADOWLESS = [
   "pkTeja", "pkTejaGris", "pkInterior", "pkVidrioOscuro", "pkReja", "pkHierro", "pkLadrilloMuro", "pkTronco", "pkTroncoPalma",
   "pkHoja1", "pkHoja2", "pkHoja3", "pkPalma", "pkArbusto", "pkFlor", "pkSombBlanca", "pkSombVerde", "pkTerreno", "pkTierra",
   "pkMural", "pkReloj", "pkTerracota", "pkCesped",
+  "pkCasetaCrema", "pkCasetaMadera", "pkPersiana", "pkPintura", "pkMalla", "pkMotoRoja", "pkMotoAzul", "pkRojoColonial",
+  "pkAmarillo", "pkCremaFachada", "pkGris", "pkGrisClaro", "pkCupula", "pkLetrero1", "pkLetrero2", "pkLetrero3",
 ];
 
 function hash(n: number) {
@@ -75,25 +84,21 @@ export function parqueMaterials(): Record<string, THREE.Material> {
       g.fillRect(hash(i + 1) * 512, hash(i + 2) * 512, 1.5, 1.5);
     }
   });
-  // Ladrillo terracota del piso del parque (petatillo / canasta).
+  // (t66) Piso de la plaza: losa / adoquín de concreto GRIS CLARO (0.40 x 0.40 m) con juntas sutiles.
   const ladrillo = canvasTexture(512, 512, (g) => {
-    g.fillStyle = "#8d6d5a";
+    g.fillStyle = "#a9aaa6";
     g.fillRect(0, 0, 512, 512);
     const c = 64;
     for (let r = 0; r < 8; r++) {
       for (let k = 0; k < 8; k++) {
-        const horiz = (r + k) % 2 === 0;
-        for (let s = 0; s < 2; s++) {
-          const n = hash(r * 97 + k * 13 + s * 5);
-          const R = 168 + Math.floor(n * 34);
-          g.fillStyle = "rgb(" + R + "," + Math.floor(R * 0.55) + "," + Math.floor(R * 0.38) + ")";
-          if (horiz) g.fillRect(k * c + 2, r * c + s * 32 + 2, c - 4, 28);
-          else g.fillRect(k * c + s * 32 + 2, r * c + 2, 28, c - 4);
-        }
+        const n = hash(r * 97 + k * 13);
+        const v = 196 + Math.floor(n * 18);
+        g.fillStyle = "rgb(" + v + "," + v + "," + (v - 4) + ")";
+        g.fillRect(k * c + 1.5, r * c + 1.5, c - 3, c - 3);
       }
     }
     for (let i = 0; i < 2000; i++) {
-      g.fillStyle = "rgba(60,40,30," + (hash(i + 3) * 0.14).toFixed(3) + ")";
+      g.fillStyle = "rgba(70,70,66," + (hash(i + 3) * 0.1).toFixed(3) + ")";
       g.fillRect(hash(i + 11) * 512, hash(i + 12) * 512, 1.6, 1.6);
     }
   });
@@ -236,6 +241,22 @@ export function parqueMaterials(): Record<string, THREE.Material> {
     pkReloj: std("#ffffff", 0.6, { map: reloj }),
     pkTerracota: std("#b25d3c", 0.85),
     pkCesped: std("#5d7c3a", 0.95),
+    pkCasetaCrema: std("#e3d6b6", 0.85),
+    pkCasetaMadera: std("#c9a77a", 0.8),
+    pkPersiana: std("#b9bcbd", 0.55, { metalness: 0.3 }),
+    pkPintura: std("#f4f4f0", 0.7, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
+    pkMalla: std("#f0f0f0", 0.8, { transparent: true, opacity: 0.25, side: THREE.DoubleSide, depthWrite: false }),
+    pkMotoRoja: std("#a3201d", 0.4, { metalness: 0.3 }),
+    pkMotoAzul: std("#1f3f8a", 0.4, { metalness: 0.3 }),
+    pkRojoColonial: std("#9e2a22", 0.6),
+    pkAmarillo: std("#e3c35a", 0.85),
+    pkCremaFachada: std("#eadfc6", 0.85),
+    pkGris: std("#8f908c", 0.8),
+    pkGrisClaro: std("#b8b8b2", 0.8),
+    pkCupula: std("#e9e6df", 0.6),
+    pkLetrero1: std("#1f6f45", 0.6),
+    pkLetrero2: std("#c23a2a", 0.6),
+    pkLetrero3: std("#2b4f93", 0.6),
   };
 }
 
@@ -258,16 +279,14 @@ export function buildParqueCocorna(put: Put) {
   // marcas viales blancas desgastadas: ejes discontinuos y flechas
   for (let y = stY0 + 2; y < parkY1 - 2; y += 3.2) {
     slab(put, "pkLinea", stX0 + 3.95, stX0 + 4.05, y, y + 1.4, 0.008, 0.012);
-    slab(put, "pkLinea", stX1 - 4.05, stX1 - 3.95, y, y + 1.4, 0.008, 0.012);
   }
   for (let x = stX0 + 2; x < stX1 - 3; x += 3.2) slab(put, "pkLinea", x, x + 1.4, stY0 + 3.95, stY0 + 4.05, 0.008, 0.012);
   for (let x = stX0 + 1; x < BASE_X0 - 1.6; x += 3.2) slab(put, "pkLinea", x, x + 1.4, -5.8, -5.7, 0.008, 0.012);
   for (let x = BASE_X1 + 1; x < stX1 - 1.6; x += 3.2) slab(put, "pkLinea", x, x + 1.4, -5.8, -5.7, 0.008, 0.012);
   arrow(put, stX0 + 2, -22, -1);
-  arrow(put, stX1 - 2, -40, 1);
   arrow(put, stX0 + 6, -46, 1);
 
-  // ---- Plazoleta del parque: ladrillo terracota, andén perimetral y senderos en concreto claro
+  // ---- Plazoleta del parque: losa gris claro, andén perimetral y senderos en concreto claro
   slab(put, "pkLadrillo", parkX0, parkX1, parkY0, parkY1, CURB_UP, 0.6);
   slab(put, "pkConcreto", parkX0 - 0.02, parkX1 + 0.02, parkY1 - 0.25, parkY1, CURB_UP + 0.02, 0.6);
   const band = (x0: number, x1: number, y0: number, y1: number) => slab(put, "pkConcreto", x0, x1, y0, y1, CURB_UP + 0.012, 0.05);
@@ -295,12 +314,24 @@ export function buildParqueCocorna(put: Put) {
   // jardineras rectangulares con arbustos y reja
   BEDS.forEach(([x0, y0, x1, y1], i) => jardineraRect(put, x0, y0, x1, y1, Math.min(parkZ(x0), parkZ(x1)), 300 + i * 13));
 
-  // ---- Mesas de café con sombrillas sobre el borde del parque frente al edificio
-  for (const [x, v] of [[0.2, 0], [4.4, 1], [29.6, 1], [34.0, 0], [38.4, 1]] as const) {
-    cafeSet(put, x, parkY1 - 2.9, parkZ(x) + 0.012, 0, v);
+  // ---- (t66) Fila de casetas del borde cercano, círculo blanco, arco de microfútbol
+  buildCasetas(put);
+  buildCirculo(put);
+  buildArco(put);
+  // mesas con sombrilla junto al kiosco (cafetería) del lado de la plaza
+  for (const [dx, dy, v] of [[-10.5, 3.5, true], [-10.5, -3.5, false], [3.5, 10.6, true]] as const) {
+    const x = KIOSK.x + dx;
+    const y = KIOSK.y + dy;
+    if (freeSpot(x, y, 1.6)) cafeCuadrada(put, x, y, parkZ(x) + 0.012, 0, v);
   }
-  // y al otro lado, frente a la Casa de la Cultura
-  for (const [x, v] of [[14, 0], [27, 1], [31.5, 0]] as const) cafeSet(put, x, stY0 - walk + 0.9, parkZ(x), 0, v, 0.85);
+  // motos parqueadas en fila en el borde del parque junto a la calle de la iglesia (Cra. 20)
+  for (let i = 0; i < 14; i++) {
+    const x = FACADE_CX - 13 + i * 1.15 + (i > 6 ? 4 : 0);
+    moto(put, x, L.parkY0 - 1.3, stZ(x), Math.PI / 2 + (i % 2 ? 0.08 : -0.06), i);
+  }
+  // ---- Calle peatonal oriental: sombrillas y la fila de edificios de 3–5 pisos
+  void PEATONAL;
+  buildCalleComercial(put);
 
   // ---- Faroles coloniales, bancas y canecas
   const lamp = (x: number, y: number) => {
@@ -318,17 +349,17 @@ export function buildParqueCocorna(put: Put) {
   const benches: Array<[number, number, number]> = [
     [KIOSK.x - 2.6, KIOSK.y + 11.6, Math.PI],
     [KIOSK.x + 2.6, KIOSK.y - 11.6, 0],
-    [KIOSK.x - 11.6, KIOSK.y - 2.6, -Math.PI / 2],
-    [KIOSK.x + 11.6, KIOSK.y + 2.6, Math.PI / 2],
-    [-7, -14 + 1.2, Math.PI],
-    [6, -31 + 2.6, Math.PI],
-    [-1, -31 - 2.6, 0],
-    [18, -31 + 2.6, Math.PI],
-    [40.5, -24.6, 0],
-    [16, -41 + 1.2, 0],
+    [KIOSK.x + 11.6, KIOSK.y - 4.6, Math.PI / 2],
+    [-11.6, -20, -Math.PI / 2],
+    [-11.6, -40, -Math.PI / 2],
+    [8, -42, 0],
+    [16, -30, Math.PI / 2],
+    [28, -44, 0],
+    [40.5, -34, Math.PI],
+    [-2, -52.4, 0],
   ];
-  for (const [x, y, a] of benches) banca(put, x, y, parkZ(x) + 0.012, a);
-  for (const [x, y] of [[KIOSK.x + 3.2, KIOSK.y + 11.4], [-3.2, -11.0], [24.5, -11.0], [KIOSK.x - 11.4, KIOSK.y - 3.6], [10, -52.6]]) caneca(put, x, y, parkZ(x) + 0.012);
+  for (const [x, y, a] of benches) if (freeSpot(x, y, 1.0)) banca(put, x, y, parkZ(x) + 0.012, a);
+  for (const [x, y] of [[KIOSK.x + 3.2, KIOSK.y + 11.4], [-1, -13.2], [36, -13.2], [KIOSK.x - 11.4, KIOSK.y - 3.6], [10, -52.6]]) if (freeSpot(x, y, 0.3)) caneca(put, x, y, parkZ(x) + 0.012);
 
   // ---- Hitos lejanos y montañas
   buildHitos(put);

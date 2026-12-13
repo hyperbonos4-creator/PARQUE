@@ -20,12 +20,21 @@ function joyMove(e: PointerEvent) {
 }
 joyEl?.addEventListener("pointerdown", (e) => {
   joy.id = e.pointerId;
-  joyEl.setPointerCapture(e.pointerId);
+  try {
+    joyEl.setPointerCapture(e.pointerId);
+  } catch {
+    /* puntero ya inactivo: InvalidStateError */
+  }
   joyMove(e);
 });
 joyEl?.addEventListener("pointermove", joyMove);
 const joyEnd = (e: PointerEvent) => {
   if (e.pointerId !== joy.id) return;
+  try {
+    if (joyEl?.hasPointerCapture(e.pointerId)) joyEl.releasePointerCapture(e.pointerId);
+  } catch {
+    /* ya liberado */
+  }
   joy.id = -1;
   joy.x = joy.y = 0;
   if (joyKnob) joyKnob.style.transform = "";
