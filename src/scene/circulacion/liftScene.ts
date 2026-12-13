@@ -9,6 +9,51 @@ import { FLOORS, LIFT_BUTTONS, LIFT_DOOR_HALF, LIFT_FRONT_Y0, LIFT_FRONT_Y1, isT
 const CAR_H = 2.4;
 const DOOR_H = 2.1;
 
+function hallName(id: FloorId) {
+  return id === "N1" ? "P1" : id;
+}
+
+function brushTex() {
+  const c = document.createElement("canvas");
+  c.width = 64;
+  c.height = 256;
+  const g = c.getContext("2d");
+  if (!g) throw new Error("2d");
+  g.fillStyle = "#d7dbdf";
+  g.fillRect(0, 0, 64, 256);
+  for (let x = 0; x < 64; x++) {
+    g.strokeStyle = x % 3 === 0 ? "rgba(255,255,255,0.45)" : "rgba(40,44,48,0.18)";
+    g.beginPath();
+    g.moveTo(x + 0.5, 0);
+    g.lineTo(x + 0.5, 256);
+    g.stroke();
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
+  return t;
+}
+
+function hallPlate(label: string) {
+  const { c, g, t } = tex(256, 128);
+  g.fillStyle = "#07080a";
+  g.fillRect(0, 0, c.width, c.height);
+  g.fillStyle = "#ffb000";
+  g.font = "700 72px system-ui, Arial";
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  g.fillText(label, 148, 64);
+  g.beginPath();
+  g.moveTo(46, 38);
+  g.lineTo(70, 86);
+  g.lineTo(22, 86);
+  g.closePath();
+  g.fill();
+  t.needsUpdate = true;
+  return new THREE.MeshBasicMaterial({ map: t, toneMapped: false });
+}
+
 function tex(w: number, h: number) {
   const c = document.createElement("canvas");
   c.width = w;
@@ -43,8 +88,10 @@ export interface LiftView {
 }
 
 export function buildLifts(world: THREE.Object3D, sims: LiftSim[]): LiftView {
-  const steel = new THREE.MeshStandardMaterial({ color: "#c9ced3", metalness: 0.85, roughness: 0.32 });
-  const steelDark = new THREE.MeshStandardMaterial({ color: "#8d949b", metalness: 0.8, roughness: 0.38 });
+  const brush = brushTex();
+  const steel = new THREE.MeshStandardMaterial({ color: "#e4e7ea", metalness: 0.78, roughness: 0.28, map: brush });
+  const steelDark = new THREE.MeshStandardMaterial({ color: "#2c3036", metalness: 0.72, roughness: 0.34 });
+  const bevelMat = new THREE.MeshStandardMaterial({ color: "#9aa1a8", metalness: 0.7, roughness: 0.32 });
   const mirror = new THREE.MeshStandardMaterial({ color: "#e8edf2", metalness: 1, roughness: 0.06 });
   const floorMat = new THREE.MeshStandardMaterial({ color: "#5d6064", roughness: 0.3, metalness: 0.1 });
   const ceilMat = new THREE.MeshStandardMaterial({ color: "#f1f1ef", roughness: 0.6 });
@@ -131,8 +178,12 @@ export function buildLifts(world: THREE.Object3D, sims: LiftSim[]): LiftView {
     for (const f of FLOORS) {
       const z = f.z;
       const y = LIFT_FRONT_Y1;
-      const L = new THREE.Mesh(box(a, z + 0.03, y - 0.06, c.cx, z + DOOR_H, y - 0.02), steel);
-      const R = new THREE.Mesh(box(c.cx, z + 0.03, y - 0.06, b, z + DOOR_H, y - 0.02), steel);
+      const yFace = y - 0.06;
+      const yBack = yFace - 0.034;
+      const L = new THREE.Mesh(box(a + 0.012, z + 0.028, yBack, c.cx - 0.006, z + DOOR_H - 0.012, yFace), steel);
+      const R = new THREE.Mesh(box(c.cx + 0.006, z + 0.028, yBack, b - 0.012, z + DOOR_H - 0.012, yFace), steel);
+      L.add(new THREE.Mesh(box(c.cx - 0.02, z + 0.05, yBack - 0.004, c.cx - 0.006, z + DOOR_H - 0.04, yFace + 0.005), bevelMat));
+      R.add(new THREE.Mesh(box(c.cx + 0.006, z + 0.05, yBack - 0.004, c.cx + 0.02, z + DOOR_H - 0.04, yFace + 0.005), bevelMat));
       L.name = R.name = `lift-landing-${c.id}-${f.id}`;
       world.add(L, R);
       landing.push({ f: f.id, L, R });
@@ -151,8 +202,8 @@ export function buildLifts(world: THREE.Object3D, sims: LiftSim[]): LiftView {
         stop.add(new THREE.Mesh(box(c.cx - F, z + DOOR_H, y - 0.02, c.cx + F, z + DOOR_H + 0.1, y + 0.04), steel));
       }
       // indicator housing on the header, flush with the landing wall
-      stop.add(new THREE.Mesh(box(c.cx - 0.17, z + 2.26, y - 0.01, c.cx + 0.17, z + 2.46, y + 0.03), steelDark));
-      stop.add(plate(dispMat, 0.3, 0.15, c.cx, z + 2.36, y + 0.032, 0, 1));
+      stop.add(new THREE.Mesh(box(c.cx - 0.2, z + 2.22, y - 0.012, c.cx + 0.2, z + 2.48, y + 0.018), steelDark));
+      stop.add(plate(hallPlate(hallName(f.id)), 0.34, 0.16, c.cx, z + 2.35, y + 0.02, 0, 1));
       // call panel in a steel housing on the wall beside the door (not floating)
       const wx = b + 0.22;
       stop.add(new THREE.Mesh(box(wx - 0.07, z + 0.95, y - 0.01, wx + 0.07, z + 1.28, y + 0.03), steelDark));
@@ -178,7 +229,7 @@ export function buildLifts(world: THREE.Object3D, sims: LiftSim[]): LiftView {
     g.font = "700 40px system-ui, Arial";
     g.textAlign = "center";
     g.textBaseline = "middle";
-    g.fillText(FLOORS.find((f) => f.id === sim.nearest())!.label, 128, 52);
+    g.fillText(hallName(FLOORS.find((f) => f.id === sim.nearest())!.id), 128, 52);
     const items = [...LIFT_BUTTONS.map((q) => ({ label: q.label, floor: q.floor })), { label: "◀▶", floor: undefined }, { label: "▶◀", floor: undefined }];
     items.forEach((it, i) => {
       const col = i % 2;
@@ -209,7 +260,7 @@ export function buildLifts(world: THREE.Object3D, sims: LiftSim[]): LiftView {
     g.textAlign = "center";
     g.textBaseline = "middle";
     g.font = "700 84px system-ui, Arial";
-    g.fillText(FLOORS.find((f) => f.id === sim.nearest())!.label, 150, 68);
+    g.fillText(hallName(FLOORS.find((f) => f.id === sim.nearest())!.id), 150, 68);
     if (sim.dir !== 0) {
       g.beginPath();
       const up = sim.dir > 0;
@@ -222,22 +273,31 @@ export function buildLifts(world: THREE.Object3D, sims: LiftSim[]): LiftView {
     t.needsUpdate = true;
     for (const q of parts[li].calls) {
       const cg = q.t.g;
-      cg.fillStyle = "#a3a9af";
+      cg.fillStyle = "#c5c9ce";
       cg.fillRect(0, 0, 128, 256);
-      cg.beginPath();
-      cg.arc(64, 128, 40, 0, Math.PI * 2);
-      cg.fillStyle = "#24282c";
-      cg.fill();
-      cg.lineWidth = 7;
-      cg.strokeStyle = sim.lit(q.f) ? "#ffb000" : "#e1e4e7";
-      cg.stroke();
-      cg.fillStyle = sim.lit(q.f) ? "#ffb000" : "#ffffff";
-      cg.beginPath();
-      cg.moveTo(64, 104);
-      cg.lineTo(84, 136);
-      cg.lineTo(44, 136);
-      cg.closePath();
-      cg.fill();
+      const lit = sim.lit(q.f);
+      for (const [cy, up] of [[78, true], [178, false]] as Array<[number, boolean]>) {
+        cg.beginPath();
+        cg.arc(64, cy, 36, 0, Math.PI * 2);
+        cg.fillStyle = "#1c2024";
+        cg.fill();
+        cg.lineWidth = 6;
+        cg.strokeStyle = lit ? "#ffb000" : "#e8ebef";
+        cg.stroke();
+        cg.fillStyle = lit ? "#ffb000" : "#f4f6f8";
+        cg.beginPath();
+        if (up) {
+          cg.moveTo(64, cy - 16);
+          cg.lineTo(84, cy + 10);
+          cg.lineTo(44, cy + 10);
+        } else {
+          cg.moveTo(64, cy + 16);
+          cg.lineTo(84, cy - 10);
+          cg.lineTo(44, cy - 10);
+        }
+        cg.closePath();
+        cg.fill();
+      }
       q.t.t.needsUpdate = true;
     }
   }

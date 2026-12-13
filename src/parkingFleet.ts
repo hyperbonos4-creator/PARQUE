@@ -27,18 +27,19 @@ import {
 export const STOP_H = 0.1;
 export const MIRROR_OUT = 0.07;
 
+/** ALMENDRO3D car8 silhouettes (metres). Footprint stays inside the 5.00 × 2.50 stall. */
 export const CAR_SPEC = {
-  sedan: { L: 4.58, W: 1.84, H: 1.44, R: 0.33, track: 1.58, tireW: 0.215, wb: 2.74, nose: 0.86, belt: 0.8, hoodNose: 0.56, windshield: 0.7, roof: 1.02 },
-  suv: { L: 4.5, W: 1.9, H: 1.7, R: 0.36, track: 1.64, tireW: 0.235, wb: 2.68, nose: 0.84, belt: 0.98, hoodNose: 0.78, windshield: 0.5, roof: 1.32 },
-  crossover: { L: 4.36, W: 1.86, H: 1.56, R: 0.34, track: 1.6, tireW: 0.225, wb: 2.6, nose: 0.82, belt: 0.88, hoodNose: 0.66, windshield: 0.6, roof: 1.12 },
-  coupe: { L: 4.52, W: 1.8, H: 1.36, R: 0.33, track: 1.56, tireW: 0.215, wb: 2.66, nose: 0.96, belt: 0.74, hoodNose: 0.5, windshield: 0.86, roof: 0.82 },
+  sedan: { L: 4.55, W: 1.8, H: 1.45, wb: 2.7, r: 0.32, fo: 0.93, gc: 0.17, belt: 0.97, hood: 0.86, trunk: 1.0, nose: 0.62, tail: 0.74, ws: 0.8, roofL: 0.95, rw: 0.62 },
+  hatch: { L: 4.26, W: 1.79, H: 1.47, wb: 2.63, r: 0.32, fo: 0.86, gc: 0.16, belt: 0.99, hood: 0.88, trunk: 1.0, nose: 0.64, tail: 0.9, ws: 0.86, roofL: 1.32, rw: 0.26 },
+  cuv: { L: 4.3, W: 1.8, H: 1.62, wb: 2.6, r: 0.34, fo: 0.86, gc: 0.21, belt: 1.06, hood: 0.98, trunk: 1.06, nose: 0.72, tail: 0.98, ws: 0.82, roofL: 1.55, rw: 0.3 },
+  suv: { L: 4.5, W: 1.86, H: 1.7, wb: 2.68, r: 0.37, fo: 0.9, gc: 0.24, belt: 1.12, hood: 1.04, trunk: 1.12, nose: 0.8, tail: 1.06, ws: 0.8, roofL: 1.95, rw: 0.2 },
 } as const;
 
 export type CarKind = keyof typeof CAR_SPEC;
 export type CarColor = "carPearl" | "carGraphite" | "carObsidian" | "carTitanium" | "carNight" | "carBronze";
 export type MotoColor = "motoBlack" | "motoGraphite" | "motoWine";
 
-const KINDS: CarKind[] = ["sedan", "suv", "crossover", "coupe"];
+const KINDS: CarKind[] = ["sedan", "hatch", "cuv", "suv"];
 const COLORS: CarColor[] = ["carPearl", "carGraphite", "carObsidian", "carTitanium", "carNight", "carBronze"];
 const MOTO_COLORS: MotoColor[] = ["motoBlack", "motoGraphite", "motoWine"];
 
@@ -342,8 +343,8 @@ function motoLayout(l: Level): MotoPlace[] {
 }
 
 /** Occupied-vehicle footprint. Painted moto cells use the cell half-size; the bike itself is smaller. */
-export const BIKE_HALF_L = 0.96;
-export const BIKE_HALF_W = 0.3;
+export const BIKE_HALF_L = 1.0;
+export const BIKE_HALF_W = 0.34;
 
 function vehiclePolys(cars: CarPlace[], motos: MotoPlace[]) {
   const polys: Array<{ id: string; poly: [number, number][] }> = [];
@@ -581,7 +582,7 @@ function plinths(l: Level, cars: CarPlace[]): PoseBox[] {
   let i = 0;
   for (const c of l.columns) {
     if (nearStair(c) || onRampCol(l, c)) continue;
-    const o = 0.028;
+    const o = 0.01;
     const pose: Pose = { px: 0, py: 0, yaw: 0, floorY: l.z };
     const plinth: PoseBox = {
       ...pose,
@@ -590,7 +591,7 @@ function plinths(l: Level, cars: CarPlace[]): PoseBox[] {
       y0: 0,
       z0: c[1] - o,
       x1: c[2] + o,
-      y1: 0.14,
+      y1: 0.08,
       z1: c[3] + o,
       support: "floor",
       id: `${l.id}-plinth-${i}`,
@@ -600,30 +601,58 @@ function plinths(l: Level, cars: CarPlace[]): PoseBox[] {
       continue;
     }
     out.push(plinth);
-    const t = 0.012;
-    const g0 = 0.14;
-    const g1 = 1.02;
-    const legs: Array<[number, number, number, number]> = [
-      [c[0] - t, c[1] - t, c[0] + 0.07, c[1] + t],
-      [c[0] - t, c[1] - t, c[0] + t, c[1] + 0.07],
-      [c[2] - 0.07, c[1] - t, c[2] + t, c[1] + t],
-      [c[2] - t, c[1] - t, c[2] + t, c[1] + 0.07],
-      [c[0] - t, c[3] - t, c[0] + 0.07, c[3] + t],
-      [c[0] - t, c[3] - 0.07, c[0] + t, c[3] + t],
-      [c[2] - 0.07, c[3] - t, c[2] + t, c[3] + t],
-      [c[2] - t, c[3] - 0.07, c[2] + t, c[3] + t],
+    // Thin L (25 × 8 mm) on each arris, 8 mm proud — not a post standing off the face.
+    const e = 0.025;
+    const t = 0.008;
+    const g0 = 0.08;
+    const g1 = 0.88;
+    const corners: Array<[number, number]> = [
+      [c[0], c[1]],
+      [c[2], c[1]],
+      [c[0], c[3]],
+      [c[2], c[3]],
     ];
-    legs.forEach((leg, k) => {
-      out.push({ ...pose, mat: "parkPlinth", x0: leg[0], y0: g0, z0: leg[1], x1: leg[2], y1: g1, z1: leg[3], support: "trim", id: `${l.id}-guard-${i}-${k}` });
+    const signs: Array<[number, number]> = [
+      [1, 1],
+      [-1, 1],
+      [1, -1],
+      [-1, -1],
+    ];
+    corners.forEach(([x, y], k) => {
+      const [sx, sy] = signs[k];
+      out.push({
+        ...pose,
+        mat: "parkGuard",
+        x0: Math.min(x - sx * t, x + sx * e),
+        y0: g0,
+        z0: Math.min(y, y + sy * t),
+        x1: Math.max(x - sx * t, x + sx * e),
+        y1: g1,
+        z1: Math.max(y, y + sy * t),
+        support: "trim",
+        id: `${l.id}-guard-${i}-${k}a`,
+      });
+      out.push({
+        ...pose,
+        mat: "parkGuard",
+        x0: Math.min(x, x + sx * t),
+        y0: g0,
+        z0: Math.min(y - sy * t, y + sy * e),
+        x1: Math.max(x, x + sx * t),
+        y1: g1,
+        z1: Math.max(y - sy * t, y + sy * e),
+        support: "trim",
+        id: `${l.id}-guard-${i}-${k}b`,
+      });
     });
     const band: Array<[number, number, number, number]> = [
-      [c[0] - 0.006, c[1] - 0.006, c[2] + 0.006, c[1] + 0.004],
-      [c[0] - 0.006, c[3] - 0.004, c[2] + 0.006, c[3] + 0.006],
-      [c[0] - 0.006, c[1], c[0] + 0.004, c[3]],
-      [c[2] - 0.004, c[1], c[2] + 0.006, c[3]],
+      [c[0] - 0.003, c[1] - 0.003, c[2] + 0.003, c[1] + 0.003],
+      [c[0] - 0.003, c[3] - 0.003, c[2] + 0.003, c[3] + 0.003],
+      [c[0] - 0.003, c[1], c[0] + 0.003, c[3]],
+      [c[2] - 0.003, c[1], c[2] + 0.003, c[3]],
     ];
     band.forEach((leg, k) => {
-      out.push({ ...pose, mat: "parkGold", x0: leg[0], y0: 0.48, z0: leg[1], x1: leg[2], y1: 0.55, z1: leg[3], support: "trim", id: `${l.id}-gold-${i}-${k}` });
+      out.push({ ...pose, mat: "parkGold", x0: leg[0], y0: 0.9, z0: leg[1], x1: leg[2], y1: 0.918, z1: leg[3], support: "trim", id: `${l.id}-gold-${i}-${k}` });
     });
     i++;
   }
