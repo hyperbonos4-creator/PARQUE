@@ -10,6 +10,8 @@
  */
 import * as THREE from "three";
 import { CORE, D, GATE_HEAD, LEVELS, PARKING_DOORS, SLAB_T, rampProfile, type Level, type Ramp, type Rect4 } from "../../parking.ts";
+import { dressLevel } from "../../parkingFleet.ts";
+import { addLuxuryParking } from "./vehicles.ts";
 import { REAR_STREET_PTS, SIDE_STAIR_WALL_ZONE, sideStairBreaks, sideStairWallCap } from "../../rear.ts";
 import type { DoorLeaf } from "../../doors.ts";
 import { RISER, STAIR_CORES, levelPlate, type StairCore } from "../../vertical.ts";
@@ -62,7 +64,7 @@ export const PARK_TILE: Record<string, number | [number, number]> = {
   parkRamp: 1.2,
   hazard: 0.42,
 };
-export const PARK_SHADOWLESS = ["parkLine", "parkNum", "parkLed", "parkYellowPaint", "parkGroove"];
+export const PARK_SHADOWLESS = ["parkLine", "parkNum", "parkLed", "parkLedLane", "parkYellowPaint", "parkGroove", "parkStopBand", "carGlass", "carLamp", "carTail", "parkEvGreen", "parkEvBlue"];
 
 /** Hinge of every basement door leaf: plan x, plan y, sign, length, base yaw, floor height. */
 export const PARK_HINGES: Record<string, [number, number, number, number, number, number]> = Object.fromEntries(
@@ -82,8 +84,14 @@ export function parkingMaterials(concrete: { map: THREE.Texture; normalMap: THRE
     return m;
   };
   return {
-    // Polished (troweled + sealed) concrete floor: the concrete set, lighter and satin.
-    parkFloor: lift(conc("#ffffff", 0.36, 0.25), 1.18, 1.17, 1.15),
+    // Soft graphite epoxy: satin sheen, concrete grain kept very quiet so stall paint stays crisp.
+    parkFloor: std("#7a8088", 0.3, {
+      metalness: 0.2,
+      envMapIntensity: 0.85,
+      map: concrete.map,
+      normalMap: concrete.normalMap,
+      normalScale: new THREE.Vector2(0.16, 0.16),
+    }),
     // Raw cast concrete: slab undersides, ramp sides, retaining walls below the paint.
     parkSlab: lift(conc("#ffffff", 0.9, 0.6), 1.12, 1.12, 1.1),
     // Broom-finished concrete of the ramps (rougher, darker).
@@ -98,7 +106,34 @@ export function parkingMaterials(concrete: { map: THREE.Texture; normalMap: THRE
     parkLine: std("#f7f7f2", 0.55, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
     parkYellowPaint: std("#f2c200", 0.55, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
     parkGroove: std("#6a6c6d", 0.95, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
-    parkYellow: std("#f2c200", 0.6),
+    parkStop: std("#c5c2bb", 0.78),
+    parkStopBand: std("#f4f1e6", 0.22, { metalness: 0.35, emissive: "#fff4cc", emissiveIntensity: 0.35 }),
+    parkPlinth: std("#2c2e31", 0.46, { metalness: 0.42 }),
+    parkGold: std("#b08d57", 0.32, { metalness: 0.78, envMapIntensity: 1.05 }),
+    parkExt: std("#a51d18", 0.42, { metalness: 0.28 }),
+    parkExtGlass: std("#1a1c1e", 0.12, { metalness: 0.4, transparent: true, opacity: 0.55 }),
+    parkWallbox: std("#2a2e33", 0.38, { metalness: 0.62, envMapIntensity: 0.9 }),
+    parkEvGreen: std("#7dffb2", 0.3, { emissive: "#1ad67a", emissiveIntensity: 1.35 }),
+    parkEvBlue: std("#9ecbff", 0.3, { emissive: "#3d8dff", emissiveIntensity: 0.7 }),
+    parkDuct: std("#3a3e43", 0.5, { metalness: 0.58 }),
+    parkLedLane: std("#f7f8ff", 0.32, { emissive: "#f4f7ff", emissiveIntensity: 1.05 }),
+    carPearl: std("#e6e1d8", 0.22, { metalness: 0.4, envMapIntensity: 1.05 }),
+    carGraphite: std("#3a3e44", 0.26, { metalness: 0.78, envMapIntensity: 1.12 }),
+    carObsidian: std("#121418", 0.16, { metalness: 0.7, envMapIntensity: 1.15 }),
+    carTitanium: std("#c4c8cd", 0.2, { metalness: 0.86, envMapIntensity: 1.12 }),
+    carNight: std("#1b2944", 0.24, { metalness: 0.74, envMapIntensity: 1.1 }),
+    carBronze: std("#6b5644", 0.28, { metalness: 0.72, envMapIntensity: 1.08 }),
+    carGlass: std("#10161c", 0.05, { metalness: 0.42, transparent: true, opacity: 0.78, envMapIntensity: 1.3, depthWrite: true }),
+    carTire: std("#1a1c1e", 0.72, { metalness: 0.04 }),
+    carRim: std("#d5d8dc", 0.2, { metalness: 0.92, envMapIntensity: 1.15 }),
+    carLamp: std("#f4f7ff", 0.28, { emissive: "#e7f0ff", emissiveIntensity: 1.45 }),
+    carTail: std("#8e1218", 0.32, { emissive: "#ff1c1c", emissiveIntensity: 0.85 }),
+    carPlate: std("#e7e4de", 0.45, { metalness: 0.12 }),
+    carChrome: std("#c9cdd2", 0.16, { metalness: 0.94, envMapIntensity: 1.2 }),
+    carBlack: std("#1b1e22", 0.42, { metalness: 0.45 }),
+    motoBlack: std("#16181b", 0.28, { metalness: 0.62, envMapIntensity: 1.05 }),
+    motoGraphite: std("#4a4e54", 0.3, { metalness: 0.7, envMapIntensity: 1.05 }),
+    motoWine: std("#4c2428", 0.32, { metalness: 0.58, envMapIntensity: 1.0 }),
     parkNum: std("#ffffff", 0.55, { map: numberAtlas(), transparent: true, alphaTest: 0.35, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }),
     parkLed: std("#ffffff", 0.4, { emissive: "#f4f7ff", emissiveIntensity: 2.2 }),
     parkHousing: std("#7b8086", 0.45, { metalness: 0.6 }),
@@ -349,17 +384,6 @@ function prismRing(box: Box, ring: number[][], h0: number, h1: number) {
   return g;
 }
 
-const inRect = (r: Rect4, x: number, y: number, m = 0) => x > r[0] - m && x < r[2] + m && y > r[1] - m && y < r[3] + m;
-function inRing(ring: number[][], x: number, y: number) {
-  let inside = false;
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const [xi, yi] = ring[i];
-    const [xj, yj] = ring[j];
-    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
-  }
-  return inside;
-}
-
 /** Ramp surface height of a level (as parking.rampZ, without the corridor test). */
 /** Plan y samples of a ramp profile between ya and yb: its breakpoints plus 10 cm steps on the curves. */
 function profileYs(r: Ramp, ya: number, yb: number): number[] {
@@ -468,7 +492,7 @@ export function buildParking(put0: Put, H: ParkingHelpers, front: FrontRampCut, 
         if (band) put("cols:hazard", warpedSolid([c[0] - 0.006, c[2] + 0.006], hys, (x, y) => base(x, y) + 1.0, (x, y) => base(x, y) - 0.05));
       } else {
         put("cols:parkCol", box(c[0], z, c[1], c[2], ctop, c[3]));
-        if (band) put("cols:hazard", box(c[0] - 0.006, z, c[1] - 0.006, c[2] + 0.006, z + 1.0, c[3] + 0.006));
+        // Flat bays: anthracite plinth, corner guards and a gold band (vehicles.ts). Ramp columns keep the hazard sleeve.
       }
       if (ctop === top) put("caps:parkCap", box(c[0], top, c[1], c[2], top + 0.002, c[3]));
     }
@@ -490,7 +514,6 @@ export function buildParking(put0: Put, H: ParkingHelpers, front: FrontRampCut, 
         const xb = s.back === "x1" ? x1 - LW : x0;
         put("paint:parkLine", flatPoly([[xb, y0], [xb + LW, y0], [xb + LW, y1], [xb, y1]], hp));
       }
-      for (const st of s.stops) put("stops:parkYellow", box(st[0], z, st[1], st[2], z + 0.12, st[3]));
       const up: [number, number] = { x0: [-1, 0], x1: [1, 0], y0: [0, -1], y1: [0, 1] }[s.back] as [number, number];
       put("nums:parkNum", paintText(s.numberAt, up, 1.0, 1.0, z + 0.006, atlasUV(s.n - 1)));
     }
@@ -712,23 +735,11 @@ export function buildParking(put0: Put, H: ParkingHelpers, front: FrontRampCut, 
       else pending.push([l.id, H.techSign(x0 - 0.016, z + 2.4, cy, -1, 0, 0.54, 0.2)]);
     }
 
-    // ---------------------------------------------------------------- LED battens on the ceiling
-    for (let x = 1.9; x < 27.5; x += 3.6) {
-      for (let y = 1.6; y < 44; y += 3.4) {
-        if (!inRing(l.outline, x, y)) continue;
-        if ([CORE.stair, CORE.lifts, CORE.east].some((h) => inRect(h, x, y, 0.8))) continue;
-        // under the ramp of the level above the slab hangs lower than the ceiling
-        if (above.some((o) => inRect([o.x0, o.y0, o.x1, D], x, y, 0.8))) continue;
-        if (l.columns.some((c) => inRect(c, x, y, 0.9))) continue;
-        if (l.walls.some((w) => {
-          const xs = w.map((p) => p[0]);
-          const yy = w.map((p) => p[1]);
-          return inRect([Math.min(...xs), Math.min(...yy), Math.max(...xs), Math.max(...yy)], x, y, 0.75);
-        })) continue;
-        if (l.id === "S2" && inRect([1.46, 40.839, 5.026, D], x, y, 0.3)) continue;
-        put("led:parkHousing", box(x - 0.62, top - 0.05, y - 0.06, x + 0.62, top, y + 0.06));
-        put("led:parkLed", box(x - 0.6, top - 0.075, y - 0.04, x + 0.6, top - 0.05, y + 0.04));
-      }
+    // Cars, motos, wheel stops, lane LEDs, ducts, zebra, column dress, extinguishers, EV wallboxes.
+    addLuxuryParking(put, l);
+    for (const s of dressLevel(l).signs) {
+      const lines: Array<[string, number, number?]> = s.lines.map((t, i) => [t, i === 0 ? (s.lines.length > 1 ? 70 : 92) : 40, 600] as [string, number, number]);
+      pending.push([l.id, H.textSign(lines, s.bg, s.fg, s.x, l.z + s.hz, s.y, s.nx, s.ny, s.w, s.hgt)]);
     }
   }
 
