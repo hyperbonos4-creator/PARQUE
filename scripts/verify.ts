@@ -20,7 +20,7 @@ import { TOWER_FIRE_DOORS } from "../src/towerDoors.ts";
 import { APT_DOORS, aptBuilt, aptDoorsOf, aptSwingHits } from "../src/apartmentDoors.ts";
 import { PARK_BALCONY_FLOORS, ROOF_GUTTER_RECT, TERRACE_DIVIDERS, TERRACE_DIVIDER_H, VENTILADEROS, exteriorGrilles, ventWallRect, isStairArrivalDoor, isStairDoorWall, roofFacets, roofTileZ, TERRACE_PARAPET_H, TERRACE_Y, VOID_NORTH, floorZ as floorZOf, terraceParapet, TOWER_LOBBY, TOWER_SLAB, TOWER_VOID, apartmentAt, apartments, furnitureOf, parkBalconies, parkWindows, plan as towerPlan, slabHoles, towerCollision } from "../src/torre.ts";
 import { AMARILLO, BACK_Y, CASA, CHURCH, COLONIALES } from "../src/scene/entorno/hitosParque.ts";
-import { CASETAS, CIRCLE, FACADE_CX, FONDO, FONDO_SPEC, GOAL, KIOSK, L as PK, PALMS, PEATONAL, PUESTO, STREET_AXIS_Y, TREES, casetaX0 } from "../src/scene/entorno/parqueKit.ts";
+import { CASETAS, CIRCLE, FACADE_CX, FONDO, FONDO_SPEC, GOAL, KIOSK, L as PK, PALMS, PEATONAL, PUESTO, TERRAZA_K, MOTO_K, STREET_AXIS_Y, TREES, casetaX0 } from "../src/scene/entorno/parqueKit.ts";
 import { ROW_Y0, ROW_Y1 } from "../src/scene/entorno/calleComercial.ts";
 import { BENCHES, CHAIRS, COURT, DECK, FIELD, FOUNTAIN, INLAY, PASSAGE, PLANTERS, STAIRS, TABLES, TABLE_STYLES, UMBRELLAS, VOID, TECH_ROOM, TECH_RACKS, plazaObstacles, walkablePartitions } from "../src/plaza.ts";
 
@@ -2772,6 +2772,33 @@ function fmtTower(z: number) {
   {
     const pq = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../src/scene/entorno/parqueCocorna.ts"), "utf8");
     if (!/GRIS CLARO/.test(pq) || /Ladrillo terracota del piso del parque/.test(pq)) fail("entorno: la plaza del parque debe ser gris claro (no ladrillo terracota)");
+  }
+  {
+    // (t79) terraza del kiosco: exactamente 4 sombrillas en fila sobre la cara +x, ninguna dentro
+    // del kiosco (plataforma + alero); moto negra delante de la primera; puesto pegado al pie de la
+    // escalera y sin carritos sueltos; sin otras sombrillas junto al kiosco.
+    const kq = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../src/scene/entorno/kiosco.ts"), "utf8");
+    const pq = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../src/scene/entorno/parqueCocorna.ts"), "utf8");
+    checks++;
+    if (TERRAZA_K.ys.length !== 4 || !/TERRAZA_K\.ys\.forEach/.test(kq)) fail("entorno: la terraza del kiosco debe tener exactamente 4 sombrillas en fila");
+    for (const y of TERRAZA_K.ys) {
+      checks++;
+      const innerCorner = Math.min(...[-TERRAZA_K.half, TERRAZA_K.half].map((dy) => Math.hypot(TERRAZA_K.x - TERRAZA_K.half - KIOSK.x, y + dy - KIOSK.y)));
+      if (TERRAZA_K.x - TERRAZA_K.half <= KIOSK.x + KIOSK.platR || innerCorner <= KIOSK.platR)
+        fail("entorno: una sombrilla de la terraza del kiosco se mete en el kiosco / su alero (y = " + y + ")");
+      if (!(TERRAZA_K.x > KIOSK.x)) fail("entorno: la terraza del kiosco debe ir sobre su cara +x, frente a la fila de la Cl. 21");
+    }
+    checks++;
+    for (let i = 1; i < TERRAZA_K.ys.length; i++) if (!(TERRAZA_K.ys[i] < TERRAZA_K.ys[i - 1])) fail("entorno: las sombrillas del kiosco deben ir en una sola fila paralela a la calle");
+    checks++;
+    if (Math.hypot(MOTO_K.x - KIOSK.x, MOTO_K.y - KIOSK.y) <= KIOSK.platR || !(MOTO_K.y > TERRAZA_K.ys[0])) fail("entorno: la moto negra debe ir delante de la primera sombrilla, fuera del kiosco");
+    checks++;
+    if (/carroInox/.test(kq)) fail("entorno: no debe haber carritos sueltos bajo el puesto del pie de la escalera");
+    checks++;
+    const footY = KIOSK.y + 7.65;
+    if (Math.abs(PUESTO.y0 - footY) > 0.15) fail("entorno: el puesto debe arrancar pegado al pie de la escalera (y0 = " + PUESTO.y0 + ", pie = " + footY.toFixed(2) + ")");
+    checks++;
+    if (/cafeCuadrada\(/.test(pq) || /\[5, 40, 72\]/.test(kq)) fail("entorno: quedan sombrillas viejas junto al kiosco");
   }
   ent.push(`iglesia de frente a la fachada en x ${CHURCH.x0.toFixed(1)}–${CHURCH.x1.toFixed(1)}, escalinata desde y = ${CHURCH.foot.toFixed(1)}, fachada y = ${CHURCH.fy.toFixed(1)}`);
   ent.push(`fondo de la calle: ${FONDO_SPEC.length} edificios (${FONDO_SPEC.map((e) => e.id + " " + e.len + "×" + e.height).join(", ")}) en x = ${PEATONAL.rowX}, y ${FONDO.y0.toFixed(1)}…${FONDO.y1.toFixed(1)} (eje ${STREET_AXIS_Y.toFixed(2)}), lote hasta x = ${lotEast.toFixed(2)}`);

@@ -18,9 +18,9 @@
  */
 import * as THREE from "three";
 import type { Put } from "../core/geometry.ts";
-import { KIOSK, PUESTO, beam, box, cyl, ngon, parkZ, prismPlan, sector } from "./parqueKit.ts";
+import { JARDIN_K, KIOSK, MOTO_K, PUESTO, TERRAZA_K, beam, box, cyl, ngon, parkZ, prismPlan, sector } from "./parqueKit.ts";
 import { cafeCuadrada } from "./casetas.ts";
-import { at, balusterGeo, carroInox, gas, helixWall, mesaPlastica, motoDetallada, sheet, signPlane, sillaPlastica } from "./frenteKit.ts";
+import { arbusto, at, balusterGeo, gas, helixWall, materaPiso, mesaPlastica, motoDetallada, sheet, signPlane, sillaPlastica } from "./frenteKit.ts";
 
 const OCT = Math.PI / 8;
 /** Plataforma, losa del segundo piso, alero. */
@@ -304,35 +304,56 @@ export function buildKiosco(put: Put) {
     signPlane(put, "tCuadro", cx + (r + 0.004) * Math.cos(a), cy + (r + 0.004) * Math.sin(a), KZ + 0.55, KZ + 1.03, 0.72, a);
   }
 
-  // ---- Puesto de comidas al pie de la escalera: techo rojo inclinado, carros inoxidables, pipeta.
+  // ---- (t79) Puesto de comidas al PIE de la escalera: bloque compacto pegado al pie y al muro
+  // blanco bajo la escalera, que sigue hacia −x (hacia las casetas). Mostrador bajo de acero
+  // inoxidable gris, pipeta de gas delante, techo rojo inclinado de lámina y materas encima.
   {
     const { x0, x1, y0, y1 } = PUESTO;
     const g0 = parkZ((x0 + x1) / 2) + 0.012;
-    const hi = g0 + 2.85;
-    const lo = g0 + 2.3;
-    sheet(put, "tLaminaRoja", [x0 - 0.1, hi, y0], [1, 0, 0], [0, lo - hi, y1 + 0.35 - y0], x1 - x0 + 0.2, Math.hypot(y1 + 0.35 - y0, lo - hi));
-    const hAt = (y: number) => hi + ((lo - hi) * (y - y0)) / (y1 + 0.35 - y0);
-    for (const yy of [y0 + 0.1, y1 - 0.05]) put("pkHierro", box(x0 - 0.05, hAt(yy) - 0.09, yy - 0.03, x1 + 0.05, hAt(yy) - 0.02, yy + 0.03));
-    for (const xx of [x0, x1]) for (const yy of [y0 + 0.1, y1 - 0.05]) put("pkHierro", cyl(xx, yy, g0, hAt(yy) - 0.05, 0.03, 0.03, 8));
-    carroInox(put, x0 + 1.0, (y0 + y1) / 2 + 0.3, g0, 0, true);
-    carroInox(put, x1 - 1.0, (y0 + y1) / 2 + 0.3, g0, 0, false);
-    gas(put, x1 - 0.25, y0 + 0.45, g0, "tGasBlanco");
-    put("tGasGris", beam([x1 - 0.25, g0 + 0.95, y0 + 0.45], [x1 - 0.7, g0 + 0.9, (y0 + y1) / 2 + 0.3], 0.02, 0.02));
-    mesaPlastica(put, (x0 + x1) / 2, y0 + 0.55, g0, 0, false);
+    // mostrador fijo (sin ruedas)
+    put("tInox", box(x0 + 0.15, g0, y0 + 0.1, x1 - 0.55, g0 + 0.88, y1 - 0.35));
+    put("tInox", box(x0 + 0.08, g0 + 0.88, y0 + 0.04, x1 - 0.48, g0 + 0.93, y1 - 0.28));
+    put("tGasGris", box(x0 + 0.17, g0 + 0.12, y1 - 0.35, x1 - 0.57, g0 + 0.84, y1 - 0.34));
+    for (const dx of [0.95, 1.9]) put("pkHierro", box(x0 + dx, g0 + 0.12, y1 - 0.34, x0 + dx + 0.01, g0 + 0.84, y1 - 0.335));
+    put("pkHierro", box(x0 + 0.15, g0 + 0.93, y0 + 0.25, x0 + 1.05, g0 + 0.96, y1 - 0.5)); // plancha
+    // techo rojo inclinado: alto junto a la escalera (y0), bajo hacia la calle
+    const hi = g0 + 2.75;
+    const lo = g0 + 2.25;
+    const yf = y1 + 0.3;
+    sheet(put, "tLaminaRoja", [x0 - 0.1, hi, y0 - 0.05], [1, 0, 0], [0, lo - hi, yf - y0 + 0.05], x1 - x0 + 0.25, Math.hypot(yf - y0 + 0.05, lo - hi));
+    const hAt = (y: number) => hi + ((lo - hi) * (y - y0 + 0.05)) / (yf - y0 + 0.05);
+    for (const xx of [x0, x1 - 0.45]) for (const yy of [y0 + 0.05, y1 - 0.1]) put("pkHierro", cyl(xx, yy, g0, hAt(yy) - 0.02, 0.028, 0.028, 8));
+    // materas con plantas sobre el mostrador
+    for (const [px, py, sd] of [[x0 + 0.45, y0 + 0.45, 31], [x0 + 1.35, y0 + 0.4, 32], [x1 - 0.85, y0 + 0.5, 33]] as const) materaPiso(put, px, py, g0 + 0.93, 0.8, sd);
+    // pipeta de gas delante (lado de la calle)
+    gas(put, x1 - 0.25, y1 - 0.1, g0, "tGasBlanco");
+    put("tGasGris", beam([x1 - 0.25, g0 + 0.95, y1 - 0.1], [x1 - 0.6, g0 + 0.9, y1 - 0.4], 0.02, 0.02));
   }
 
-  // ---- Junto a la cafetería: sombrillas cuadradas verdes y blancas sobre mesas de madera con
-  // sillas cafés, y una moto negra parqueada.
-  [5, 40, 72].forEach((d, i) => {
-    const a = deg(d);
-    cafeCuadrada(put, cx + 7.05 * Math.cos(a), cy + 7.05 * Math.sin(a), KZ, a, i % 2 === 0);
+  // ---- (t79) Terraza del kiosco: 4 sombrillas cuadradas verde pálido / crema en fila paralela a
+  // la calle sobre la cara +x (frente a la fila de la Cl. 21), fuera de la baranda y del alero,
+  // con mesas y sillas de madera naranja-café; moto negra delante de la primera.
+  TERRAZA_K.ys.forEach((y, i) => {
+    cafeCuadrada(put, TERRAZA_K.x, y, parkZ(TERRAZA_K.x) + 0.012, 0, true, { tela: i % 2 ? "tSombCrema" : "tSombPalida", madera: "tMaderaNaranja" });
   });
+  motoDetallada(put, MOTO_K.x, MOTO_K.y, parkZ(MOTO_K.x) + 0.012, Math.PI / 2 + 0.15, "pkHierro");
+  // jardinera baja verde con arbustos y letrero celeste, hacia la iglesia
   {
-    const a = deg(28);
-    const mx = cx + 9.4 * Math.cos(a);
-    const my = cy + 9.4 * Math.sin(a);
-    motoDetallada(put, mx, my, parkZ(mx) + 0.012, Math.PI / 2 + 0.3, "pkHierro");
+    const { x0, y0, x1, y1 } = JARDIN_K;
+    const g0 = parkZ((x0 + x1) / 2) + 0.012;
+    put("tJardinBorde", box(x0, g0 - 0.3, y0, x1, g0 + 0.38, y1));
+    put("tJardinBorde", prismPlan([[x0 - 0.04, y0 - 0.04], [x1 + 0.04, y0 - 0.04], [x1 + 0.04, y1 + 0.04], [x0 - 0.04, y1 + 0.04]], g0 + 0.38, g0 + 0.44, [[[x0 + 0.14, y0 + 0.14], [x1 - 0.14, y0 + 0.14], [x1 - 0.14, y1 - 0.14], [x0 + 0.14, y1 - 0.14]]]));
+    put("pkTierra", box(x0 + 0.14, g0 + 0.3, y0 + 0.14, x1 - 0.14, g0 + 0.36, y1 - 0.14));
+    arbusto(put, x0 + 0.6, y0 + 0.7, g0 + 0.36, 0.7, 0.42, 51, false);
+    arbusto(put, x0 + 1.6, y0 + 1.9, g0 + 0.36, 0.8, 0.45, 52, true);
+    arbusto(put, x0 + 0.75, y1 - 0.6, g0 + 0.36, 0.65, 0.4, 53, false, true);
+    // letrero celeste sobre dos patas
+    const sx = x1 + 0.55;
+    const sy = (y0 + y1) / 2;
+    for (const dy of [-0.35, 0.35]) put("pkHierro", box(sx - 0.02, g0, sy + dy - 0.02, sx + 0.02, g0 + 0.75, sy + dy + 0.02));
+    put("tCeleste", box(sx - 0.03, g0 + 0.7, sy - 0.45, sx + 0.03, g0 + 1.35, sy + 0.45));
   }
+
 }
 
 /** Straight wall segment in plan from a to b (plan points), thickness t, heights h0..h1. */

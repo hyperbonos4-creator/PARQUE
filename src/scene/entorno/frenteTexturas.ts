@@ -417,6 +417,11 @@ export function frenteMaterials(): Record<string, THREE.Material> {
   out.tFlorRoja = std("#d11f2a", 0.6, { side: THREE.DoubleSide });
   out.tFlorCentro = std("#f0c43a", 0.6, { side: THREE.DoubleSide });
   out.tTallo = std("#4d4a2a", 0.8);
+  out.tSombPalida = std("#d3e8bd", 0.82, { side: THREE.DoubleSide });
+  out.tSombCrema = std("#efe6cf", 0.82, { side: THREE.DoubleSide });
+  out.tMaderaNaranja = std("#a35a2c", 0.62);
+  out.tCeleste = std("#8fc4e6", 0.6);
+  out.tJardinBorde = std("#3f8a45", 0.7);
   out.tBotella = std("#5b2a12", 0.25, { transparent: true, opacity: 0.85 });
   return out;
 }
@@ -426,7 +431,7 @@ export const FRENTE_MATERIALS = [
   "tLosaVerdeGris", "tPosteOcre", "tTechoMadera", "tInox", "tGasNaranja", "tGasBlanco", "tGasGris", "tRejaVerde", "tPlastico", "tPlasticoRojo",
   "tInteriorCaseta", "tCanasta", "tMantel", "tPersianaOxido", "tTablasCafe", "tTablasAzul", "tTablasVerde", "tTablasCrema",
   "tBanRojo", "tBanAmarillo", "tBanBlanco", "tBanAzul", "tCuadro", "tHoja1", "tHoja2", "tHoja3", "tHoja4", "tHojaAmarilla", "tHojaVino", "tFlorRoja", "tFlorCentro", "tTallo",
-  "tCaja1", "tCaja2", "tCaja3", "tCaja4", "tCaja5", "tCaja6", "tBotella",
+  "tCaja1", "tCaja2", "tCaja3", "tCaja4", "tCaja5", "tCaja6", "tSombPalida", "tSombCrema", "tMaderaNaranja", "tCeleste", "tJardinBorde", "tBotella",
 ];
 /** m por repetición (UV de caja en mundo) de los materiales que no traen UV propias. */
 export const FRENTE_TILE: Record<string, number | [number, number]> = {

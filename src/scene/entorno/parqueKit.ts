@@ -58,7 +58,18 @@ export const KIOSK = { x: 25, y: -25.5, platR: 8.4 };
  * casetas rústicas, en una sola línea hacia el occidente (−x, calle abajo), con los árboles detrás.
  * Delante y a la izquierda (+x) del kiosco la plaza queda abierta: ninguna caseta.
  */
-export const PUESTO = { x0: 22.5, x1: 26.3, y0: -17.55, y1: -15.0 };
+// (t79) bloque compacto pegado al pie de la escalera (pie en y ≈ −17.85), sin salir a la calle
+export const PUESTO = { x0: 22.2, x1: 25.1, y0: -17.85, y1: -16.15 };
+/**
+ * (t79) Terraza del kiosco: 4 sombrillas cuadradas verde pálido / crema en una sola fila paralela
+ * a la calle (eje y) sobre la cara +x del kiosco, frente a la fila de la Cl. 21, fuera de su
+ * baranda y de su alero; la primera (mayor y) cerca de la esquina de la cafetería.
+ */
+export const TERRAZA_K = { x: 34.85, ys: [-20.8, -24.0, -27.2, -30.4], half: 1.35 };
+/** Moto negra parqueada delante de la primera sombrilla. */
+export const MOTO_K = { x: 34.6, y: -18.3 };
+/** Jardinera baja verde con arbustos y letrero celeste, hacia la iglesia. */
+export const JARDIN_K = { x0: 34.3, y0: -35.4, x1: 36.6, y1: -32.6 };
 /** Casetas: i = 0 junto al puesto y siguiendo hacia −x; frente (hacia la calle del edificio) en front. */
 export const CASETAS = { n: 7, w: 2.3, d: 2.0, h: 2.3, pitch: 3.15, front: -15.25, xStart: PUESTO.x0 - 0.35 };
 export const casetaX0 = (i: number) => CASETAS.xStart - CASETAS.w - i * CASETAS.pitch;
@@ -129,6 +140,8 @@ export function freeSpot(x: number, y: number, rad: number) {
   const cx0 = casetaX0(CASETAS.n - 1) - 0.5;
   const cx1 = casetaX0(0) + CASETAS.w + 0.5;
   if (x > cx0 - rad && x < cx1 + rad && y > CASETAS.front - CASETAS.d - 0.6 - rad && y < CASETAS.front + 0.6 + rad) return false;
+  if (x > TERRAZA_K.x - TERRAZA_K.half - 1 - rad && x < TERRAZA_K.x + TERRAZA_K.half + 1 + rad && y > TERRAZA_K.ys[3] - 2 - rad && y < TERRAZA_K.ys[0] + 2 + rad) return false;
+  if (x > JARDIN_K.x0 - rad && x < JARDIN_K.x1 + rad && y > JARDIN_K.y0 - rad && y < JARDIN_K.y1 + rad) return false;
   if (x > PUESTO.x0 - 0.4 - rad && x < PUESTO.x1 + 0.4 + rad && y > PUESTO.y0 - rad && y < PUESTO.y1 + 0.4 + rad) return false;
   if (Math.hypot(x - CIRCLE.x, y - CIRCLE.y) < CIRCLE.r + 0.3 + rad) return false;
   if (x > GOAL.x - GOAL.d - 1 - rad && y > GOAL.y - GOAL.w / 2 - 0.5 - rad && y < GOAL.y + GOAL.w / 2 + 0.5 + rad) return false;

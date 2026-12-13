@@ -241,21 +241,21 @@ export function buildCasetas(put: Put) {
 }
 
 /** Mesa de café cuadrada con 4 sillas de madera y sombrilla cuadrada (blanca o verde claro). */
-export function cafeCuadrada(put: Put, x: number, y: number, h: number, a: number, verde: boolean) {
+export function cafeCuadrada(put: Put, x: number, y: number, h: number, a: number, verde: boolean, o: { tela?: string; madera?: string } = {}) {
   const p = placer(put, x, y, h, a);
-  p("pkMadera", box(-0.4, 0.72, -0.4, 0.4, 0.76, 0.4));
+  p(o.madera ?? "pkMadera", box(-0.4, 0.72, -0.4, 0.4, 0.76, 0.4));
   p("pkHierro", cyl(0, 0, 0, 0.72, 0.05, 0.05, 6));
   for (let k = 0; k < 4; k++) {
     const q = placer(p, 0, 0, 0, (k * Math.PI) / 2);
-    q("pkMaderaClara", box(0.62, 0.44, -0.2, 1.0, 0.48, 0.2));
-    q("pkMaderaClara", box(0.96, 0.48, -0.2, 1.0, 0.92, 0.2));
-    for (const [ix, iy] of [[0.64, -0.18], [0.64, 0.18], [0.98, -0.18], [0.98, 0.18]]) q("pkMaderaClara", box(ix - 0.02, 0, iy - 0.02, ix + 0.02, 0.44, iy + 0.02));
+    q(o.madera ?? "pkMaderaClara", box(0.62, 0.44, -0.2, 1.0, 0.48, 0.2));
+    q(o.madera ?? "pkMaderaClara", box(0.96, 0.48, -0.2, 1.0, 0.92, 0.2));
+    for (const [ix, iy] of [[0.64, -0.18], [0.64, 0.18], [0.98, -0.18], [0.98, 0.18]]) q(o.madera ?? "pkMaderaClara", box(ix - 0.02, 0, iy - 0.02, ix + 0.02, 0.44, iy + 0.02));
   }
   p("pkHierro", cyl(0, 0, 0.0, 2.55, 0.025, 0.03, 6));
   const R = 1.35;
   const apex = 2.7;
   const rim = 2.3;
-  const m = verde ? "pkSombVerde" : "pkSombBlanca";
+  const m = o.tela ?? (verde ? "pkSombVerde" : "pkSombBlanca");
   const pos: number[] = [];
   const c = [[-R, -R], [R, -R], [R, R], [-R, R]];
   for (let k = 0; k < 4; k++) {

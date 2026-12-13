@@ -24,7 +24,7 @@ import type { Put } from "../core/geometry.ts";
 import { buildHitos } from "./hitosParque.ts";
 import { KZ, buildKiosco } from "./kiosco.ts";
 import { arbol, banca, caneca, farol, jardineraCircular, jardineraRect, palma } from "./mobiliario.ts";
-import { buildArco, buildCasetas, buildCirculo, cafeCuadrada, moto } from "./casetas.ts";
+import { buildArco, buildCasetas, buildCirculo, moto } from "./casetas.ts";
 import { buildCalleComercial } from "./calleComercial.ts";
 import { FONDO_MATERIALS, FONDO_TILE, buildFondoCl21, fondoMaterials } from "./fondoCl21.ts";
 import { FILA_MATERIALS, FILA_TILE, filaMaterials } from "./filaTexturas.ts";
@@ -291,12 +291,7 @@ export function buildParqueCocorna(put: Put) {
   buildCasetas(put);
   buildCirculo(put);
   buildArco(put);
-  // mesas con sombrilla junto al kiosco (cafetería) del lado de la plaza
-  for (const [dx, dy, v] of [[-10.5, 3.5, true], [-10.5, -3.5, false], [3.5, 10.6, true]] as const) {
-    const x = KIOSK.x + dx;
-    const y = KIOSK.y + dy;
-    if (freeSpot(x, y, 1.6)) cafeCuadrada(put, x, y, parkZ(x) + 0.012, 0, v);
-  }
+  // (t79) las sombrillas junto al kiosco son solo las 4 de la terraza +x (kiosco.ts)
   // motos parqueadas en fila en el borde del parque junto a la calle de la iglesia (Cra. 20)
   for (let i = 0; i < 14; i++) {
     const x = FACADE_CX - 13 + i * 1.15 + (i > 6 ? 4 : 0);
