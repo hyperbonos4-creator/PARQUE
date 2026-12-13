@@ -311,6 +311,15 @@ const DETAIL_MAX_TIER = 2;
 /** Tower cutaway: the floors above this one (and the roof) are hidden (level navigator, Visualizar). */
 let towerCut: TowerId | null = null;
 const towerLanding = new Map<string, THREE.Object3D[]>();
+/**
+ * On the common / emergency stair the floors one storey above and below the walker's feet are in
+ * view through the well and the open landings: their interiors (door casings, baseboards…) stay
+ * drawn, so nothing appears when the walker's level changes at a landing (Luisa 13-dic-2026).
+ */
+const STAIR_SEES_M = 4.3;
+function stairSees(fid: TowerId) {
+  return mode === "walk" && coreAt(walk.x, walk.y, 0.3) !== null && Math.abs(FLOOR_Z[fid] - feetH()) <= STAIR_SEES_M;
+}
 /** The tower stands on the N+4.20 plate: hidden with it (plan of Nivel 1), in the basement cutaways and above towerCut. */
 function syncTower() {
   const k = towerCut ? TOWER_IDS.indexOf(towerCut) : TOWER_IDS.length;
@@ -321,7 +330,7 @@ function syncTower() {
     const fid = (interior || detail ? id.slice(0, -1) : id) as TowerId;
     const i = id === "CUB" ? TOWER_IDS.length : TOWER_IDS.indexOf(fid);
     // interiors (furniture, door leaves): only on the floor being viewed or walked
-    const here = towerCut === fid || (mode === "walk" && walk.level === fid);
+    const here = towerCut === fid || (mode === "walk" && (walk.level === fid || stairSees(fid)));
     g.visible = roofOn && !cut && i <= k && (!interior || here) && (!detail || quality.tier <= DETAIL_MAX_TIER);
   }
   for (const [id, objs] of towerLanding) {
@@ -834,7 +843,7 @@ let openKey = "\u0000";
 const REFLECT_MAX_Y = 4.5;
 function tick() {
   {
-    const key = `${mode}|${walk.level}|${quality.tier}`;
+    const key = `${mode}|${walk.level}|${quality.tier}|${TOWER_IDS.filter(stairSees).join("")}`;
     if (key !== towerKey) {
       towerKey = key;
       syncTower();

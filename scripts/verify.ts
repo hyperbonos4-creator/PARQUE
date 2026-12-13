@@ -6,7 +6,7 @@ import { DOORS, DOOR_BY_ID, DoorState, GATE_SECONDS, LEAF_TO_DOOR, SWING_SECONDS
 import { wallPieces } from "../src/walls.ts";
 import { aptPaintPieces, aptSolids, inGap as aptInGap, isIndoorPoint as aptIndoor } from "../src/scene/torre/aptPaint.ts";
 import { ceilingZ as ceilingZOf, roomAt as towerRoomAt, WINDOW_HEAD as T_WIN_HEAD, openingSill, pointInRingT } from "../src/torre.ts";
-import { n1p2RailPlan, stairRailPlan } from "../src/scene/circulacion/stairDraw.ts";
+import { EDGE_OFF, n1p2RailPlan, stairRailPlan } from "../src/scene/circulacion/stairDraw.ts";
 import { barrierRings, makeCollider, pointInRing, type CollisionGeom } from "../src/collision.ts";
 import { ANDEN_Y, ENTRY, FACADE_X0, FACADE_X1, FRONT_BARRIERS, FRONT_SOLID_ZONE, P0, P1, RAMP, DOOR_SHIFT, DWG_DOOR_Y, FLOOR_MATERIAL, RAMP_MATERIAL, RAMP_MID_X, RAMP_SLOPE_LABELLED, RECESS_WALL_INTO, frontGround, rampCorners, rampSlopeAt, rampVertices, rampVisualZ, rampZ, recessWallBottom, SIDEWALK_RUN, STEPS, STEP_RISER, STREET_DROP, sidewalkSlope, sidewalkZ } from "../src/front.ts";
 import { APRON_Y0, APRON_Y1, ASPHALT_RISE, SIDEWALK_RISE, SIDE_STAIR_WALL_ZONE, apronWings, apronZ, rearGround, sideStairWallCap } from "../src/rear.ts";
@@ -2327,6 +2327,22 @@ console.log(`SKP pilares fachada parque (DWG → SKP): ${skpPierDeltas.join("; "
           }
         }
       }
+      // Luisa 13-dic-2026 ("las escaleras están incompletas"): the common stair has no north wall on Pisos 2–7, so the
+      // corridor slab edge along the well (n0 → x1) and flight B / its landing carry a guard (1.05 m) on EVERY floor.
+      {
+        const c = STAIR_CORES.find((q) => q.id === "core")!;
+        for (const id of TOWER_IDS) {
+          const z = FLOOR_Z[id];
+          // the edge of floor z is drawn by the storey that starts there (Piso 7: by the Piso 6 storey, the last one)
+          const plan = id === "P7" ? stairRailPlan(c, FLOOR_Z.P6, riserOf(FLOOR_Z.P6), true) : stairRailPlan(c, z, riserOf(z), id === "P6");
+          checks++;
+          const edge = plan.rails.find((r) => r.kind === "guard" && Math.abs(r.a[2] - (z + GUARD_H)) < 1e-6 && Math.abs(r.b[2] - (z + GUARD_H)) < 1e-6 && Math.abs(r.a[1] - (c.y1 + EDGE_OFF)) < 1e-6 && Math.abs(r.b[1] - r.a[1]) < 1e-6);
+          if (!edge || Math.min(edge.a[0], edge.b[0]) > c.n0 + 1e-6 || Math.max(edge.a[0], edge.b[0]) < c.x1 - 1e-6) fail(`escaleras: ${id} sin baranda continua en el borde del corredor junto al pozo de la escalera común`);
+          checks++;
+          if (id !== "P7" && !plan.rails.some((r) => r.kind === "guard" && r.flight && Math.abs(r.a[1] - (c.y1 + EDGE_OFF)) < 1e-6 && Math.abs(r.b[1] - r.a[1]) < 1e-6 && r.a[2] !== r.b[2]))
+            fail(`escaleras: ${id} el tramo B de la escalera común no tiene baranda en el lado norte abierto`);
+        }
+      }
       // Luisa 11-dic-2026 ("la de 11 inicial no CUAD"): N1 → Piso 2 flight 2 ends EXACTLY on n0, the foot of the
       // 8-tread flight from Piso 2 up — one shared post there, no second post, no reja, no L-shaped opening.
       for (const c of STAIR_CORES) {
@@ -2335,7 +2351,7 @@ console.log(`SKP pilares fachada parque (DWG → SKP): ${skpPierDeltas.join("; "
         if (Math.abs(n1p2Top(c) - c.n0) > 1e-9) fail(`escaleras: ${c.id} N1→Piso 2 no termina sobre n0 (${n1p2Top(c).toFixed(3)} vs ${c.n0.toFixed(3)})`);
         const top = plan.newels.filter((n) => n.z0 > 4.0);
         checks++;
-        if (top.some((n) => Math.abs(n.x - c.n0) > 1e-9 || Math.abs(n.y - c.yd) > 1e-9)) fail(`escaleras: ${c.id} hay un pilarote de N1→Piso 2 fuera del pilarote de n0 en el Piso 2`);
+        if (top.some((n) => Math.abs(n.x - c.n0) > 1e-9 || (Math.abs(n.y - c.yd) > 1e-9 && !(c.id === "core" && Math.abs(n.y - (c.y1 + EDGE_OFF)) < 1e-9)))) fail(`escaleras: ${c.id} hay un pilarote de N1→Piso 2 fuera del pilarote de n0 en el Piso 2`);
         checks++;
         if (top.some((n) => n.draw)) fail(`escaleras: ${c.id} N1→Piso 2 dibuja su propio pilarote en n0 (debe ser el del piso 2, uno solo)`);
         checks++;

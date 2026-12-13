@@ -11,7 +11,7 @@
  *    flight that arrives and the flight that leaves.
  */
 import * as THREE from "three";
-import { GUARD_H, N1_P2_FLIGHT1, N1_P2_FLIGHT2, n1p2Start, n1p2Tread1, n1p2Tread2, riserOf, type StairCore } from "../../vertical.ts";
+import { FLOOR_Z, GUARD_H, N1_P2_FLIGHT1, N1_P2_FLIGHT2, n1p2Start, n1p2Tread1, n1p2Tread2, riserOf, type StairCore } from "../../vertical.ts";
 
 type Put = (n: string, g: THREE.BufferGeometry) => void;
 type Box = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number) => THREE.BufferGeometry;
@@ -149,7 +149,16 @@ interface PlanIn {
   zTopFloor: number;
   /** the storey's top post (the floor above) is drawn by this plan */
   drawTop: boolean;
+  /**
+   * Common stair on the tower floors (Piso 2 up): there is NO wall on the north side of the well
+   * (the landing opens into the corridor, torre.ts openCommonArrival), so flight B, its landing and
+   * the corridor slab edge are open drops (Luisa 13-dic-2026: "escaleras incompletas") → balustrade.
+   */
+  openNorth?: boolean;
 }
+
+/** Offset (m) of the corridor-edge guard over the slab, north of the well (the slab edge is c.y1). */
+export const EDGE_OFF = 0.04;
 
 function buildPlan(c: StairCoreLike, p: PlanIn): { rails: RailSeg[]; newels: NewelPost[] } {
   const H = GUARD_H;
@@ -181,11 +190,34 @@ function buildPlan(c: StairCoreLike, p: PlanIn): { rails: RailSeg[]; newels: New
     rails.push(sA);
     newels.push({ x: A.x0, y: ys, z0: p.zFloor, z1: sA.a[2] + POST_TOP, hx: 0.03, hy: 0.03, draw: true });
     rails.push({ a: [c.n7, ys, hG], b: [xf, ys, hG], kind: "guard", endA: "rail", endB: "wall" });
-    rails.push({ a: [xf, ys + 0.06, hLand], b: [xf, yn, hLand], kind: "wall", endA: "wall", endB: "rail" });
+    rails.push({ a: [xf, ys + 0.06, hLand], b: [xf, yn, hLand], kind: "wall", endA: "wall", endB: p.openNorth ? "wall" : "rail" });
   } else {
     rails.push({ a: [A.x0, ys, nosingAt(A, A.x0) + WALL_RAIL_H], b: [c.n7, ys, nosingAt(A, c.n7) + WALL_RAIL_H], kind: "wall", endA: "wall", endB: "rail" });
     rails.push({ a: [c.n7, ys, hLand], b: [xf, ys, hLand], kind: "wall", endA: "rail", endB: "rail" });
     rails.push({ a: [xf, ys, hLand], b: [xf, yn, hLand], kind: "wall", endA: "rail", endB: "rail" });
+  }
+  if (open && p.openNorth) {
+    // north side open: ONE guard line on the slab edge of the corridor (y = c.y1 + EDGE_OFF: the treads and the
+    // landing reach c.y1 + 0.02, so the balusters stand on them): along the landing and flight B (balusters on
+    // the treads) and, level, along the corridor edge of the well. Everything ends on posts (one per floor).
+    const yG = c.y1 + EDGE_OFF;
+    const hGn = p.zLand + H;
+    const hB0g = nosingAt(B, c.n7) + H;
+    rails.push({ a: [xf, yG, hGn], b: [c.n7, yG, hGn], kind: "guard", endA: "wall", endB: "newel" });
+    rails.push({ a: [c.n7, yG, hB0g], b: [xTop, yG, nosingAt(B, xTop) + H], kind: "guard", endA: "newel", endB: "newel", flight: B });
+    newels.push({ x: c.n7, y: yG, z0: p.zLand, z1: hB0g + POST_TOP, hx: 0.03, hy: 0.03, draw: true });
+    // top of flight B = foot of the corridor edge: one post per floor (the floor above is drawn by the storey
+    // above, or by this one for the last storey); the floor of this storey is drawn here
+    const edge = (zf: number) => {
+      rails.push({ a: [c.n0, yG, zf + H], b: [c.x1, yG, zf + H], kind: "guard", endA: "newel", endB: "wall" });
+    };
+    if (p.zFloor > 0) {
+      newels.push({ x: c.n0, y: yG, z0: p.zFloor, z1: p.zFloor + H + POST_TOP, hx: 0.03, hy: 0.03, draw: true });
+      edge(p.zFloor);
+    }
+    newels.push({ x: c.n0, y: yG, z0: p.zTopFloor, z1: p.zTopFloor + H + POST_TOP, hx: 0.03, hy: 0.03, draw: p.drawTop });
+    if (p.drawTop) edge(p.zTopFloor);
+    return { rails, newels };
   }
   rails.push({ a: [xf, yn, hLand], b: [c.n7, yn, hLand], kind: "wall", endA: "rail", endB: "rail" });
   const hB0 = nosingAt(B, c.n7) + WALL_RAIL_H;
@@ -204,6 +236,7 @@ export function stairRailPlan(c: StairCoreLike, z: number, r: number, isTop = fa
     zFloor: z,
     zTopFloor: z + 16 * r,
     drawTop: isTop,
+    openNorth: z > FLOOR_Z.P2 - 0.5,
   });
 }
 
@@ -220,7 +253,7 @@ export function n1p2Flights(c: StairCore): { f1: Flight; f2: Flight; zP2: number
 /** Railing of the N1 → Piso 2 stair: same model; flight 2 ends on n0, whose post belongs to the Piso 2 storey (one post, shared). */
 export function n1p2RailPlan(c: StairCore): { rails: RailSeg[]; newels: NewelPost[] } {
   const { f1, f2, zP2 } = n1p2Flights(c);
-  return buildPlan(c, { A: f1, B: f2, zLand: f2.h0, zFloor: f1.h0, zTopFloor: zP2, drawTop: false });
+  return buildPlan(c, { A: f1, B: f2, zLand: f2.h0, zFloor: f1.h0, zTopFloor: zP2, drawTop: false, openNorth: true });
 }
 
 /** Render a rail plan: eye guards with balusters on the treads, wall rails on brackets, posts. */

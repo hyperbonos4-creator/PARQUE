@@ -44,8 +44,23 @@ type Ring = number[][];
 export const interiorGroup = (id: TowerId) => `${id}i`;
 const detailOf = (id: TowerId) => `${id}d`;
 
-function doorsAndFrames(put: Put, putLeaf: (leafId: string, mat: string, g: THREE.BufferGeometry) => void, id: TowerId, z: number) {
+/**
+ * Doors and frames of the apartments. The ACCESS doors (corridor side) go to `putE` / `putLeafE`, the
+ * always-visible floor group: from the common stair (or the well) the corridor doors of the floor
+ * above / below must show, not appear when the walker's level changes (Luisa 13-dic-2026). The inner
+ * doors stay with the apartment interior (only drawn on the floor being walked).
+ */
+function doorsAndFrames(
+  putI: Put,
+  putLeafI: (leafId: string, mat: string, g: THREE.BufferGeometry) => void,
+  putE: Put,
+  putLeafE: (leafId: string, mat: string, g: THREE.BufferGeometry) => void,
+  id: TowerId,
+  z: number,
+) {
   for (const b of aptBuiltOf(id)) {
+    const put = b.entry ? putE : putI;
+    const putLeaf = b.entry ? putLeafE : putLeafI;
     const l = b.def.leaves[0];
     const hx = l.pivot[0];
     const hy = l.pivot[1];
@@ -1082,7 +1097,10 @@ export function buildInteriors(put0: Put, id: TowerId) {
   const putD: Put = (name, geo) => put0(`${detailOf(id)}@${name}`, geo);
   const z = floorZ(id);
   const putLeaf = (leafId: string, mat: string, geo: THREE.BufferGeometry) => put0(`${g}@${leafId}:${mat}`, geo);
-  doorsAndFrames(put, putLeaf, id, z);
+  // access doors: base floor group (always drawn with the floor), inner doors: interior group
+  const putE: Put = (name, geo) => put0(`${id}@${name}`, geo);
+  const putLeafE = (leafId: string, mat: string, geo: THREE.BufferGeometry) => put0(`${id}@${leafId}:${mat}`, geo);
+  doorsAndFrames(put, putLeaf, putE, putLeafE, id, z);
   roomFloors(put, id, z);
   aptCeilings(put, id, z);
   for (const b of aptPaintPieces(id)) {
