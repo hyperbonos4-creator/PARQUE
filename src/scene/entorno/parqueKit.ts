@@ -52,9 +52,16 @@ export const FACADE_CX = 17.7;
 /** Kiosco octogonal de dos pisos: detrás de las casetas, a la izquierda del centro. */
 export const KIOSK = { x: 25, y: -25.5, platR: 8.4 };
 
-/** Fila de casetas de venta del borde cercano (frente hacia la Calle 21 / el edificio). */
-export const CASETAS = { n: 10, w: 2.3, d: 2.0, h: 2.3, pitch: 3.25, front: -10.15 };
-export const casetaX0 = (i: number) => FACADE_CX - ((CASETAS.n - 1) * CASETAS.pitch + CASETAS.w) / 2 + i * CASETAS.pitch;
+/**
+ * (t74, fotos Street View 2023/2025) Puesto de comidas al PIE de la escalera curva del kiosco
+ * (techo rojo inclinado, carros de acero inoxidable, pipeta de gas): de ahí arranca la fila de
+ * casetas rústicas, en una sola línea hacia el occidente (−x, calle abajo), con los árboles detrás.
+ * Delante y a la izquierda (+x) del kiosco la plaza queda abierta: ninguna caseta.
+ */
+export const PUESTO = { x0: 22.5, x1: 26.3, y0: -17.55, y1: -15.0 };
+/** Casetas: i = 0 junto al puesto y siguiendo hacia −x; frente (hacia la calle del edificio) en front. */
+export const CASETAS = { n: 7, w: 2.3, d: 2.0, h: 2.3, pitch: 3.15, front: -15.25, xStart: PUESTO.x0 - 0.35 };
+export const casetaX0 = (i: number) => CASETAS.xStart - CASETAS.w - i * CASETAS.pitch;
 
 /** Círculo blanco pintado (izquierda del kiosco) y arco de microfútbol (esquina cercana izquierda). */
 export const CIRCLE = { x: 39.2, y: -21.5, r: 3.0 };
@@ -67,12 +74,12 @@ export const PEATONAL = { x0: 46, x1: 54, rowX: 68 };
 export const STREET_AXIS_Y = (L.northY + L.parkY1) / 2;
 /**
  * (t68→t73) Fila comercial del fondo de nuestra calle, de frente al parque sobre la Cl. 21
- * (fondoCl21.ts), de norte a sur: E1 esquina COOPICREDITO, E2 arcoíris, E3 PLANEX / EL TRAPICHE,
+ * (fondoCl21.ts), de norte a sur (t74: sin el edificio COOPICREDITO, que está al otro lado de la calle):
+ * E2 arcoíris, E3 PLANEX / EL TRAPICHE,
  * E4 SAZÓN CASERO VENUS, E5 EL BALCÓN DE PIPE, E6 balcones azules (MERCA BARATO).
  * Anchos (m) y alturas totales sobre el andén (m); la primera arranca en el eje de la calle.
  */
 export const FONDO_SPEC = [
-  { id: "E1", name: "esquina COOPICREDITO", len: 8.0, floors: 4, height: 13.1 },
   { id: "E2", name: "arcoíris", len: 6.5, floors: 4, height: 13.9 },
   { id: "E3", name: "PLANEX / EL TRAPICHE", len: 7.0, floors: 3, height: 12.1 },
   { id: "E4", name: "SAZÓN CASERO VENUS", len: 5.5, floors: 5, height: 16.4 },
@@ -101,12 +108,8 @@ export const TREES: Array<[number, number, number, number]> = [
   [4.5, -27.5, 15, 6.5],
   [33.5, -47.5, 15, 6.5],
 ];
-export const PALMS: Array<[number, number, number]> = [
-  [-11, -14.5, 9.5],
-  [7.5, -16.5, 10],
-  [22.5, -49.5, 9],
-  [42.5, -50, 10],
-];
+/** (t74) En el parque real NO hay palmas: lista vacía (se conserva la forma para freeSpot). */
+export const PALMS: Array<[number, number, number]> = [];
 
 /** Rectangular planting beds (x0, y0, x1, y1). */
 export const BEDS: Array<[number, number, number, number]> = [
@@ -123,9 +126,10 @@ export function freeSpot(x: number, y: number, rad: number) {
   }
   for (const [px, py] of PALMS) if (Math.hypot(x - px, y - py) < 1.2 + rad) return false;
   for (const [x0, y0, x1, y1] of BEDS) if (x > x0 - rad && x < x1 + rad && y > y0 - rad && y < y1 + rad) return false;
-  const cx0 = casetaX0(0) - 0.5;
-  const cx1 = casetaX0(CASETAS.n - 1) + CASETAS.w + 0.5;
+  const cx0 = casetaX0(CASETAS.n - 1) - 0.5;
+  const cx1 = casetaX0(0) + CASETAS.w + 0.5;
   if (x > cx0 - rad && x < cx1 + rad && y > CASETAS.front - CASETAS.d - 0.6 - rad && y < CASETAS.front + 0.6 + rad) return false;
+  if (x > PUESTO.x0 - 0.4 - rad && x < PUESTO.x1 + 0.4 + rad && y > PUESTO.y0 - rad && y < PUESTO.y1 + 0.4 + rad) return false;
   if (Math.hypot(x - CIRCLE.x, y - CIRCLE.y) < CIRCLE.r + 0.3 + rad) return false;
   if (x > GOAL.x - GOAL.d - 1 - rad && y > GOAL.y - GOAL.w / 2 - 0.5 - rad && y < GOAL.y + GOAL.w / 2 + 0.5 + rad) return false;
   return Math.hypot(x - KIOSK.x, y - KIOSK.y) > KIOSK.platR + rad;

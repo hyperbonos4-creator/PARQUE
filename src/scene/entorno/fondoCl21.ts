@@ -2,8 +2,9 @@ import * as THREE from "three";
 import type { Put } from "../core/geometry.ts";
 import { BASE_X1 } from "../../site";
 import { cafeCuadrada, moto } from "./casetas.ts";
-import { farol, palma } from "./mobiliario.ts";
-import { CURB_UP, FONDO, FONDO_SPEC, L, PEATONAL, alongY, beam, box, canvasTexture, clump, cyl, parkZ, placer, rng, slab } from "./parqueKit.ts";
+import { farol } from "./mobiliario.ts";
+import { arbusto } from "./frenteKit.ts";
+import { CURB_UP, FONDO, FONDO_SPEC, L, PEATONAL, alongY, beam, box, canvasTexture, cyl, parkZ, placer, rng, slab } from "./parqueKit.ts";
 import { MATERA_MURALS } from "./filaTexturas.ts";
 
 /**
@@ -163,72 +164,8 @@ function tilt(p: Put, m: string, u0: number, u1: number, hA: number, vA: number,
   g.translate(uc, (hA + hB) / 2, (vA + vB) / 2);
   p(m, g);
 }
-/** Ventana lateral (cara norte de la esquina, u = 0 hacia nuestra calle). */
-function sideWin(p: Put, u: number, v0: number, v1: number, h0: number, h1: number) {
-  B(p, "fVidrio", u, h0, v0, u + 0.03, h1, v1);
-  B(p, "fMaderaOscura", u, h0, v0 - 0.07, u + 0.07, h1, v0);
-  B(p, "fMaderaOscura", u, h0, v1, u + 0.07, h1, v1 + 0.07);
-  B(p, "fMaderaOscura", u, h1, v0 - 0.07, u + 0.07, h1 + 0.07, v1 + 0.07);
-  B(p, "fBlancoLosa", u, h0 - 0.06, v0 - 0.1, u + 0.1, h0, v1 + 0.1);
-  B(p, "fMaderaOscura", u, h0, (v0 + v1) / 2 - 0.03, u + 0.06, h1, (v0 + v1) / 2 + 0.03);
-}
-/** Puerta metálica de lámina (persiana o batiente) con marco de aluminio. */
-function metalDoor(p: Put, u0: number, u1: number, h0: number, h1: number, m = "fPersianaGris") {
-  B(p, m, u0, h0, -T, u1, h1, -T + 0.05);
-  B(p, "fAluminio", u0, h0, -T + 0.03, u0 + 0.06, h1, -T + 0.1);
-  B(p, "fAluminio", u1 - 0.06, h0, -T + 0.03, u1, h1, -T + 0.1);
-  B(p, "fAluminio", u0, h1 - 0.06, -T + 0.03, u1, h1, -T + 0.1);
-}
 
 const lv = (b: number, i: number) => (i === 0 ? b : b + GF + FH * (i - 1));
-
-// ---------------------------------------------------------------- E1 esquina COOPICREDITO
-function e1(p: Put, len: number, b: number) {
-  const D = 12;
-  const top = lv(b, 4);
-  core(p, "fEstuco", -len, 0, b - 1.5, top, -T, D);
-  // planta baja: vitrina y dos puertas metálicas
-  const vit: Hole = [-7.4, -4.4, b + 0.45, b + 2.85];
-  const d1: Hole = [-3.95, -2.35, b, b + 2.85];
-  const d2: Hole = [-1.95, -0.45, b, b + 2.85];
-  wallHoles(p, "fEstuco", -len, 0, b, lv(b, 1), [vit, d1, d2]);
-  win(p, vit[0], vit[1], vit[2], vit[3], { frame: "fAluminio", mull: 2, fw: 0.06 });
-  B(p, "fInterior", vit[0] + 0.1, vit[2] + 0.05, -T - 0.0, vit[1] - 0.1, vit[2] + 0.6, -T + 0.065); // mostrador tras el vidrio
-  metalDoor(p, d1[0], d1[1], d1[2], d1[3]);
-  metalDoor(p, d2[0], d2[1], d2[2], d2[3]);
-  B(p, "pkGris", vit[0] - 0.12, b - 0.1, 0, vit[1] + 0.12, b + 0.4, 0.03);
-  // pisos 2–4: puertas-ventana de madera oscura y balcones corridos con antepecho de tablas
-  for (let i = 1; i <= 3; i++) {
-    const h = lv(b, i);
-    const holes: Hole[] = [-6.9, -4.6, -2.3].map((c) => [c - 0.65, c + 0.65, h, h + 2.35] as Hole);
-    wallHoles(p, "fEstuco", -len, 0, h, lv(b, i + 1), holes);
-    for (const o of holes) win(p, o[0], o[1], o[2], o[3], { door: true, mull: 1, transom: h + 1.95 });
-    // ménsulas de madera bajo la losa
-    for (const u of [-7.7, -5.75, -3.45, -1.15]) B(p, "fMaderaOscura", u - 0.06, h - 0.5, 0, u + 0.06, h - 0.18, 0.75);
-    losa(p, -len + 0.01, -0.86, h, 1.0, 0.18);
-    // antepecho cerrado de tablas horizontales con pasamanos (frente y costados)
-    B(p, "fTablas", -len + 0.08, h + 0.02, 0.9, -0.92, h + 0.98, 0.95);
-    B(p, "fTablas", -len + 0.08, h + 0.02, 0.0, -len + 0.13, h + 0.98, 0.9);
-    B(p, "fTablas", -0.97, h + 0.02, 0.0, -0.92, h + 0.98, 0.9);
-    B(p, "fMaderaOscura", -len + 0.05, h + 0.98, 0.86, -0.89, h + 1.05, 0.99);
-    for (const u of [-len + 0.08, -5.75, -3.45, -0.97]) B(p, "fMaderaOscura", u, h + 0.02, 0.86, u + 0.06, h + 0.98, 0.99);
-  }
-  // cornisa, antepecho de azotea y remate
-  losa(p, -len, 0, top, 0.35, 0.28);
-  B(p, "fEstuco", -len, top + 0.02, -0.2, 0, top + 0.55, 0.15);
-  B(p, "fBlancoLosa", -len - 0.02, top + 0.55, -0.26, 0.02, top + 0.6, 0.21);
-  // letrero vertical angosto en la arista de la esquina
-  const s0 = lv(b, 1) + 1.6;
-  B(p, "fAluminio", -0.8, s0 - 0.06, 0, -0.08, s0 + 5.46, 0.05);
-  plane(p, "sCoopicredito", -0.77, -0.11, s0, s0 + 5.4, 0.075);
-  // cara norte (hacia nuestra calle): ventanas
-  for (let i = 1; i <= 3; i++) {
-    const h = lv(b, i);
-    sideWin(p, 0, -3.4, -2.2, h + 0.9, h + 2.3);
-    sideWin(p, 0, -7.2, -6.0, h + 0.9, h + 2.3);
-    B(p, "fBlancoLosa", 0, h - 0.18, -D, 0.05, h + 0.02, 0); // línea de losa
-  }
-}
 
 // ---------------------------------------------------------------- E2 arcoíris
 function e2(p: Put, len: number, b: number) {
@@ -555,7 +492,8 @@ function e6(p: Put, len: number, b: number) {
   B(p, "fTerracota", -len - 0.03, L5 + 1.0, -0.3, 0.03, L5 + 1.08, 0.26);
 }
 
-const BUILDERS = [e1, e2, e3, e4, e5, e6];
+// (t74) sin E1 (COOPICREDITO está al otro lado de la calle): la fila arranca con E2 en el eje
+const BUILDERS = [e2, e3, e4, e5, e6];
 
 function edificiosFondo(put0: Put) {
   const b = parkZ(PEATONAL.rowX) + 0.05;
@@ -608,15 +546,14 @@ function matera(put: Put, x: number, y: number, h: number, i: number) {
   put("fMatera" + (i % MATERA_MURALS), g);
   put("fConcretoMatera", box(x - s - 0.03, h + 0.9, y - s - 0.03, x + s + 0.03, h + 0.96, y + s + 0.03));
   put("pkTierraMatera", box(x - s + 0.05, h + 0.9, y - s + 0.05, x + s - 0.05, h + 0.97, y + s - 0.05));
-  if (i % 2 === 0) palma(put, x, y, h + 0.95, 2.0 + (i % 3) * 0.4, 900 + i * 7);
-  else {
-    for (let k = 0; k < 4; k++) {
-      const ox = ((k % 2) - 0.5) * 0.55;
-      const oy = (Math.floor(k / 2) - 0.5) * 0.55;
-      put(k % 2 ? "pkHoja2" : "pkArbusto", clump(x + ox, h + 1.3 + (k % 3) * 0.1, y + oy, 0.4, 700 + i * 5 + k, 0.85));
-      put("fFlorRoja", clump(x + ox * 1.1, h + 1.6 + (k % 2) * 0.12, y + oy * 1.1, 0.14, 300 + i * 9 + k, 0.8));
-    }
-  }
+  // (t74) plantas ornamentales PEQUEÑAS (0.5–0.9 m): arbustos de hoja menuda tipo helecho /
+  // croto, algunos con florecitas rojas (sin palmas)
+  const R0 = rng(5100 + i * 13);
+  const spots: Array<[number, number]> = [[-0.32, -0.3], [0.3, -0.25], [0.0, 0.3]];
+  spots.forEach(([ox, oy], k) => {
+    const H = 0.5 + R0() * 0.4;
+    arbusto(put, x + ox, y + oy, h + 0.95, H, 0.26 + R0() * 0.1, 7000 + i * 31 + k, (i + k) % 2 === 0, k === 1 && i % 3 === 0);
+  });
 }
 
 /** Tablero de menú (caballete A) con la carta a ambos lados. */
@@ -670,7 +607,7 @@ export function buildFondoCl21(put: Put) {
   let m = 0;
   for (let yy = FONDO.y0 - 3.9; yy > FONDO.y1 + 1.0; yy -= 5.6) matera(put, PEATONAL.rowX - 7.6, yy, hzA - 0.005, m++);
   for (const yy of [FONDO.y0 - 9.0, FONDO.y0 - 21.0, FONDO.y0 - 33.0]) farol(put, PEATONAL.rowX - 9.3, yy, hzA);
-  const yE4 = FONDO.y0 - (FONDO.lens[0] + FONDO.lens[1] + FONDO.lens[2]) - FONDO.lens[3] / 2;
+  const yE4 = FONDO.y0 - (FONDO.lens[0] + FONDO.lens[1]) - FONDO.lens[2] / 2;
   menuBoard(put, PEATONAL.rowX - 1.7, yE4 + 1.2, hzA);
   // motos sobre el andén frente a la fila (una enduro azul)
   for (let i = 0; i < 5; i++) moto(put, PEATONAL.x1 + 1.6, FONDO.y0 - 14 - i * 1.15, hzA, Math.PI / 2 + 0.08 * (i % 2), i === 2 ? 2 : i % 2 ? 1 : 0);

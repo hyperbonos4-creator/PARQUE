@@ -416,16 +416,6 @@ export function filaMaterials(): Record<string, THREE.Material> {
   for (let i = 0; i < MATERA_MURALS; i++) out["fMatera" + i] = new THREE.MeshStandardMaterial({ map: tex(mural(i), true, false), roughness: 0.75 });
 
   // ---------- letreros y pendones
-  out.sCoopicredito = sign(128, 1024, (g, w, h) => {
-    g.fillStyle = "#0b6b3a";
-    g.fillRect(0, 0, w, h);
-    g.fillStyle = "#f4c21b";
-    g.fillRect(0, 0, w, 10);
-    g.fillRect(0, h - 10, w, 10);
-    roundLogo(g, w / 2, 70, 44, "#ffffff", "#0b6b3a", "C", 56);
-    const s = "COOPICREDITO";
-    for (let i = 0; i < s.length; i++) text(g, s[i], w / 2, 160 + i * 70, 62, "#ffffff");
-  });
   out.sTrapiche = sign(1024, 160, (g, w, h) => {
     const gr = g.createLinearGradient(0, 0, 0, h);
     gr.addColorStop(0, "#3b2416");
@@ -633,7 +623,7 @@ export const FILA_MATERIALS = [
   "fSombVerde", "fSillaAmarilla", "fSillaVerde", "fSillaAzul", "fSillaRoja", "fFlorRoja", "fParabolica",
   "fArco0", "fArco1", "fArco2", "fArco3", "fArco4", "fArco5",
   ...Array.from({ length: MATERA_MURALS }, (_, i) => "fMatera" + i),
-  "sCoopicredito", "sTrapiche", "sCajero", "sPlanex", "sCascadas", "sFotosPlatos", "sSaborM", "sVenus", "sFlota", "sCastors",
+  "sTrapiche", "sCajero", "sPlanex", "sCascadas", "sFotosPlatos", "sSaborM", "sVenus", "sFlota", "sCastors",
   "sPipeBar", "sRestLima", "sRestBlanco", "sRaices", "sMerca", "sMenu",
 ];
 /** m por repetición (UV de caja en mundo). */

@@ -28,6 +28,7 @@ import { buildArco, buildCasetas, buildCirculo, cafeCuadrada, moto } from "./cas
 import { buildCalleComercial } from "./calleComercial.ts";
 import { FONDO_MATERIALS, FONDO_TILE, buildFondoCl21, fondoMaterials } from "./fondoCl21.ts";
 import { FILA_MATERIALS, FILA_TILE, filaMaterials } from "./filaTexturas.ts";
+import { FRENTE_MATERIALS, FRENTE_TILE, adoquinPiedra, frenteMaterials, plazaPiedra } from "./frenteTexturas.ts";
 import { buildTerreno } from "./montanas.ts";
 import { BEDS, CURB_UP, FACADE_CX, KIOSK, L, PALMS, PEATONAL, TREES, canvasTexture, freeSpot, parkZ, slab, stZ } from "./parqueKit.ts";
 
@@ -43,6 +44,7 @@ export const PK_TILE: Record<string, number | [number, number]> = {
   pkConcreto: 2.4,
   ...FONDO_TILE,
   ...FILA_TILE,
+  ...FRENTE_TILE,
 };
 
 /** Park materials never cast sun shadows (the sun frustum is the building's; keeps the facade lit). */
@@ -55,6 +57,7 @@ export const PK_SHADOWLESS = [
   "pkAmarillo", "pkCremaFachada", "pkGris", "pkGrisClaro", "pkCupula", "pkLetrero1", "pkLetrero2", "pkLetrero3",
   ...FONDO_MATERIALS,
   ...FILA_MATERIALS,
+  ...FRENTE_MATERIALS,
 ];
 
 function hash(n: number) {
@@ -66,48 +69,8 @@ export function parqueMaterials(): Record<string, THREE.Material> {
   const std = (color: string, roughness: number, extra: Partial<THREE.MeshStandardMaterialParameters> = {}) =>
     new THREE.MeshStandardMaterial({ color, roughness, metalness: 0, ...extra });
 
-  // Adoquín de concreto claro (0.20 x 0.10 m, trabado), beige / gris cálido con juntas sutiles.
-  const adoquin = canvasTexture(512, 512, (g) => {
-    g.fillStyle = "#9c9384";
-    g.fillRect(0, 0, 512, 512);
-    const bw = 40;
-    const bh = 20;
-    for (let row = 0; row < 512 / bh + 1; row++) {
-      const off = row % 2 ? bw / 2 : 0;
-      for (let col = -1; col < 512 / bw + 1; col++) {
-        const n = hash(row * 131 + col * 17);
-        const v = 186 + Math.floor(n * 30);
-        g.fillStyle = "rgb(" + v + "," + (v - 7) + "," + (v - 19) + ")";
-        g.fillRect(col * bw + off + 1.5, row * bh + 1.5, bw - 3, bh - 3);
-        g.fillStyle = "rgba(255,255,255,0.07)";
-        g.fillRect(col * bw + off + 1.5, row * bh + 1.5, bw - 3, 2);
-        g.fillStyle = "rgba(0,0,0,0.05)";
-        g.fillRect(col * bw + off + 1.5, row * bh + bh - 3.5, bw - 3, 2);
-      }
-    }
-    for (let i = 0; i < 2500; i++) {
-      g.fillStyle = "rgba(70,62,52," + (hash(i + 7) * 0.12).toFixed(3) + ")";
-      g.fillRect(hash(i + 1) * 512, hash(i + 2) * 512, 1.5, 1.5);
-    }
-  });
-  // (t66) Piso de la plaza: losa / adoquín de concreto GRIS CLARO (0.40 x 0.40 m) con juntas sutiles.
-  const ladrillo = canvasTexture(512, 512, (g) => {
-    g.fillStyle = "#a9aaa6";
-    g.fillRect(0, 0, 512, 512);
-    const c = 64;
-    for (let r = 0; r < 8; r++) {
-      for (let k = 0; k < 8; k++) {
-        const n = hash(r * 97 + k * 13);
-        const v = 196 + Math.floor(n * 18);
-        g.fillStyle = "rgb(" + v + "," + v + "," + (v - 4) + ")";
-        g.fillRect(k * c + 1.5, r * c + 1.5, c - 3, c - 3);
-      }
-    }
-    for (let i = 0; i < 2000; i++) {
-      g.fillStyle = "rgba(70,70,66," + (hash(i + 3) * 0.1).toFixed(3) + ")";
-      g.fillRect(hash(i + 11) * 512, hash(i + 12) * 512, 1.6, 1.6);
-    }
-  });
+  // (t74) Adoquín de las calles y piso de la plaza: piedra gris irregular (frenteTexturas.ts);
+  // la plaza sigue siendo GRIS CLARO (losas de piedra gris claro con juntas).
   // Teja de barro: canales verticales con hiladas.
   const teja = (base: [number, number, number]) =>
     canvasTexture(256, 256, (g) => {
@@ -215,9 +178,7 @@ export function parqueMaterials(): Record<string, THREE.Material> {
 
   const terreno = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0, fog: false });
   return {
-    pkAdoquin: std("#ffffff", 0.9, { map: adoquin }),
     pkLinea: std("#ddd8cc", 0.95, { transparent: true, opacity: 0.78 }),
-    pkLadrillo: std("#ffffff", 0.88, { map: ladrillo }),
     pkConcreto: std("#d5cfc3", 0.86),
     pkPiedra: std("#a8927a", 0.85),
     pkPiedraClara: std("#d9ccb6", 0.8),
@@ -265,6 +226,10 @@ export function parqueMaterials(): Record<string, THREE.Material> {
     pkLetrero3: std("#2b4f93", 0.6),
     ...fondoMaterials(),
     ...filaMaterials(),
+    ...frenteMaterials(),
+    // (t74) piedra gris irregular en calles y plaza (Street View 2023/2025 desde la entrada)
+    pkAdoquin: adoquinPiedra(),
+    pkLadrillo: plazaPiedra(),
   };
 }
 
@@ -348,7 +313,7 @@ export function buildParqueCocorna(put: Put) {
     if (freeSpot(x, y, 0.5)) farol(put, x, y, parkZ(x) + 0.012);
   };
   for (let x = parkX0 + 3; x <= parkX1 - 2; x += 8) {
-    lamp(x, parkY1 - 0.9);
+    // (t74) sin faroles en el borde cercano: delante del kiosco la plaza queda abierta (fotos)
     lamp(x, parkY0 + 0.9);
   }
   for (let y = parkY0 + 9; y <= parkY1 - 6; y += 9) {

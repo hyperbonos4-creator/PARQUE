@@ -10,7 +10,8 @@
  */
 import * as THREE from "three";
 import type { Put } from "../core/geometry.ts";
-import { CASETAS, CIRCLE, GOAL, box, casetaX0, cyl, parkZ, placer } from "./parqueKit.ts";
+import { CASETAS, CIRCLE, GOAL, beam, box, casetaX0, cyl, parkZ, placer, rng } from "./parqueKit.ts";
+import { canastas, carroInox, gas, mesaPlastica, pilaSillas, rejaVerde, sheet, signPlane, sillaPlastica } from "./frenteKit.ts";
 
 /** Techo a cuatro aguas sobre el rectángulo [x0,x1]x[y0,y1] a la altura h, cumbrera de alto rise. */
 export function hipRoof(x0: number, x1: number, y0: number, y1: number, h: number, rise: number, thick = 0.08) {
@@ -63,38 +64,180 @@ export function hipRoof(x0: number, x1: number, y0: number, y1: number, h: numbe
   return g;
 }
 
-/** Una caseta: frente hacia +y (la Calle 21 / el edificio) en y = fy, de x0 a x0 + w. */
-function caseta(put: Put, x0: number, fy: number, open: boolean, tone: number) {
-  const { w, d, h } = CASETAS;
-  const x1 = x0 + w;
-  const by = fy - d;
-  const b = parkZ((x0 + x1) / 2) + 0.012;
-  const body = tone % 3 === 0 ? "pkCasetaMadera" : "pkCasetaCrema";
-  // zócalo y cuerpo
-  put("pkConcreto", box(x0 - 0.04, b - 0.6, by - 0.04, x1 + 0.04, b + 0.12, fy + 0.04));
-  put(body, box(x0, b + 0.12, by, x1, b + h, fy - 0.06));
-  // pies derechos de esquina en madera oscura
-  for (const px of [x0, x1 - 0.1]) put("pkMadera", box(px, b + 0.12, fy - 0.12, px + 0.1, b + h, fy));
-  // dintel del frente
-  put("pkMadera", box(x0, b + h - 0.22, fy - 0.1, x1, b + h, fy));
-  if (open) {
-    // mostrador abierto: vano oscuro, tablero de madera y toldo
-    put("pkInterior", box(x0 + 0.1, b + 1.0, fy - 0.07, x1 - 0.1, b + h - 0.22, fy - 0.05));
-    put("pkMadera", box(x0 + 0.1, b + 0.95, fy - 0.1, x1 - 0.1, b + 1.02, fy + 0.25));
-    put(body, box(x0 + 0.1, b + 0.12, fy - 0.08, x1 - 0.1, b + 0.95, fy - 0.02));
-  } else {
-    // persiana metálica cerrada
-    put("pkPersiana", box(x0 + 0.1, b + 0.12, fy - 0.08, x1 - 0.1, b + h - 0.22, fy - 0.03));
+/**
+ * (t74) Caseta rústica de la Cra. 20 (Street View 2023/2025 desde la entrada principal): cuerpo
+ * bajo de tablas pintadas y gastadas o de lámina, frente abierto con interior oscuro, estantes y
+ * mostrador, o persiana metálica oxidada (subida a medias o cerrada), y techo de UNA AGUA en
+ * lámina ondulada vieja (onda real en la geometría) que vuela hacia la calle, algunos con
+ * remiendos y uno o dos en lámina galvanizada. Medidas, alturas y tonos distintos por caseta.
+ */
+type CasetaSpec = { x0: number; x1: number; fy: number; by: number; b: number; hf: number; hb: number; roof: string; patch: string | null; wall: string; front: "abierta" | "media" | "cerrada"; sign: string | null };
+export function casetaSpecs(): CasetaSpec[] {
+  const out: CasetaSpec[] = [];
+  const roofs = ["tLaminaOxido", "tLaminaRoja", "tLaminaCafe", "tLaminaOxido", "tLaminaRoja"];
+  const walls = ["tTablasCafe", "tTablasAzul", "tTablasCrema", "tTablasVerde", "tTablasCafe", "tTablasCrema"];
+  const fronts: CasetaSpec["front"][] = ["abierta", "media", "abierta", "cerrada", "abierta", "media", "abierta", "cerrada", "abierta", "media"];
+  for (let i = 0; i < CASETAS.n; i++) {
+    const r = rng(7400 + i * 31);
+    // la fila va hacia −x: el vecino de la derecha (+x) es la caseta i − 1 (o el puesto de comidas)
+    const nextX = i > 0 ? casetaX0(i - 1) : CASETAS.xStart + 0.35;
+    const x0 = casetaX0(i) + (r() - 0.5) * 0.3;
+    const x1 = Math.min(x0 + CASETAS.w + (r() - 0.35) * 0.6, nextX - 0.35);
+    const fy = CASETAS.front + (r() - 0.5) * 0.18;
+    const by = fy - CASETAS.d - (r() - 0.5) * 0.3;
+    const hf = 2.25 + r() * 0.45;
+    out.push({
+      x0,
+      x1,
+      fy,
+      by,
+      b: parkZ((x0 + x1) / 2) + 0.012,
+      hf,
+      hb: hf - 0.32 - r() * 0.2,
+      roof: i === 2 || i === 5 ? "tLaminaGalv" : roofs[i % roofs.length],
+      patch: i === 0 || i === 4 ? "tLaminaGalv" : i === 6 ? "tLaminaOxido" : null,
+      wall: i === 4 ? "tLaminaGalv" : walls[i % walls.length],
+      front: fronts[i],
+      sign: null,
+    });
   }
-  // techo a cuatro aguas de teja roja con alero
-  const o = 0.32;
-  put("pkLaminaRoja", hipRoof(x0 - o, x1 + o, by - o, fy + o, b + h + 0.02, 0.5, 0.03)); // lámina roja ondulada (Street View)
-  // pequeño remate de cumbrera
-  put("pkRojoBal", box(x0 + d / 2 + o - 0.05, b + h + 0.49, (by + fy) / 2 - 0.05, x1 - d / 2 - o + 0.05, b + h + 0.56, (by + fy) / 2 + 0.05));
+  return out;
+}
+
+function caseta(put: Put, s: CasetaSpec, i: number) {
+  const { x0, x1, fy, by, b, hf, hb, wall } = s;
+  const W = x1 - x0;
+  const hAt = (y: number) => hb + ((hf - hb) * (y - by)) / (fy - by); // techo (alero alto al frente)
+  // zócalo de concreto
+  put("pkConcreto", box(x0 - 0.04, b - 0.6, by - 0.04, x1 + 0.04, b + 0.14, fy + 0.04));
+  // muros laterales y posterior (siguiendo la pendiente del techo)
+  const side = (x: number) => {
+    const g = new THREE.BufferGeometry();
+    const yA = by;
+    const yB = fy - 0.06;
+    const pts = [
+      [x - 0.03, b + 0.14, yA], [x + 0.03, b + 0.14, yA], [x + 0.03, b + 0.14, yB], [x - 0.03, b + 0.14, yB],
+      [x - 0.03, b + hAt(yA), yA], [x + 0.03, b + hAt(yA), yA], [x + 0.03, b + hAt(yB), yB], [x - 0.03, b + hAt(yB), yB],
+    ];
+    const f = [0, 1, 2, 0, 2, 3, 4, 6, 5, 4, 7, 6, 0, 4, 5, 0, 5, 1, 1, 5, 6, 1, 6, 2, 2, 6, 7, 2, 7, 3, 3, 7, 4, 3, 4, 0];
+    const pos: number[] = [];
+    for (const k of f) pos.push(...pts[k]);
+    g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    g.computeVertexNormals();
+    return g;
+  };
+  if (wall === "tLaminaGalv") {
+    // caseta forrada en lámina: ondas verticales en los costados
+    for (const [x, dir] of [[x0, -1], [x1, 1]] as const) sheet(put, "tLaminaGalv", [x + dir * 0.01, b + hAt(fy - 0.06) - 0.02, fy - 0.06], [0, 0, -1], [0, -1, 0], fy - 0.06 - by, hAt(fy - 0.06) - 0.18);
+    put("tLaminaGalv", box(x0, b + 0.14, by, x1, b + hb - 0.02, by + 0.03));
+  }
+  put(wall, side(x0 + 0.03));
+  put(wall, side(x1 - 0.03));
+  put(wall, box(x0, b + 0.14, by, x1, b + hb, by + 0.06));
+  // interior oscuro
+  put("tInteriorCaseta", box(x0 + 0.06, b + 0.14, by + 0.06, x1 - 0.06, b + 0.16, fy - 0.1));
+  put("tInteriorCaseta", box(x0 + 0.06, b + 0.14, by + 0.06, x1 - 0.06, b + hb - 0.05, by + 0.08));
+  put("tInteriorCaseta", box(x0 + 0.06, b + hb - 0.06, by + 0.06, x1 - 0.06, b + hb - 0.02, fy - 0.08));
+  // pies derechos del frente y dintel
+  for (const px of [x0, x1 - 0.09]) put("tMaderaPoste", box(px, b + 0.14, fy - 0.1, px + 0.09, b + hf, fy));
+  put("tMaderaPoste", box(x0, b + hf - 0.2, fy - 0.1, x1, b + hf, fy));
+  const r = rng(900 + i * 17);
+  const GOODS = ["tCaja1", "tCaja2", "tCaja3", "tCaja4", "tCaja5", "tCaja6", "tBotella", "tPlastico"];
+  const goods = (h: number) => {
+    // estante con mercancía menuda (paquetes, frascos, botellas)
+    put("pkMaderaClara", box(x0 + 0.1, b + h, by + 0.1, x1 - 0.1, b + h + 0.025, by + 0.42));
+    let x = x0 + 0.14;
+    while (x < x1 - 0.2) {
+      const w = 0.05 + r() * 0.08;
+      const hh = 0.08 + r() * 0.14;
+      const m = GOODS[Math.floor(r() * GOODS.length)];
+      if (m === "tBotella") for (let k = 0; k < 2; k++) put(m, cyl(x + 0.025 + k * 0.045, by + 0.22, b + h + 0.025, b + h + 0.24, 0.018, 0.02, 6));
+      else for (let k = 0; k < 2; k++) put(m, box(x, b + h + 0.025, by + 0.13 + k * 0.13, x + w, b + h + 0.025 + hh, by + 0.24 + k * 0.13));
+      x += w + 0.015 + r() * 0.03;
+    }
+  };
+  if (s.front === "cerrada") {
+    put("tPersianaOxido", box(x0 + 0.09, b + 0.14, fy - 0.09, x1 - 0.09, b + hf - 0.2, fy - 0.05));
+    put("pkHierro", box((x0 + x1) / 2 - 0.04, b + 0.2, fy - 0.05, (x0 + x1) / 2 + 0.04, b + 0.3, fy - 0.01)); // candado
+  } else {
+    const shutterLow = s.front === "media" ? b + 1.55 + r() * 0.2 : b + hf - 0.42;
+    put("tPersianaOxido", box(x0 + 0.09, shutterLow, fy - 0.09, x1 - 0.09, b + hf - 0.2, fy - 0.05));
+    put("pkHierro", box(x0 + 0.09, shutterLow - 0.03, fy - 0.1, x1 - 0.09, shutterLow, fy - 0.04));
+    // mostrador: panel bajo y tablero que sale
+    put(wall === "tLaminaGalv" ? "tTablasCrema" : wall, box(x0 + 0.09, b + 0.14, fy - 0.12, x1 - 0.09, b + 0.95, fy - 0.06));
+    put("pkMaderaClara", box(x0 + 0.05, b + 0.95, fy - 0.2, x1 - 0.05, b + 1.0, fy + 0.22));
+    goods(1.15);
+    goods(1.55);
+    goods(1.95);
+    // mercancía sobre el mostrador: frascos de dulces y una vitrinita
+    for (let k = 0; k < 4; k++) {
+      const xx = x0 + 0.25 + (k * (W - 0.5)) / 4;
+      put("tBotella", cyl(xx, fy - 0.02, b + 1.0, b + 1.2, 0.06, 0.06, 10));
+      put(GOODS[(k + i) % 6], cyl(xx, fy - 0.02, b + 1.2, b + 1.24, 0.065, 0.065, 10));
+    }
+
+  }
+  // techo de una agua en lámina ondulada vieja, vuela 0.65 m hacia la calle
+  const oF = 0.6 + r() * 0.15;
+  const oB = 0.15;
+  const oS = 0.1;
+  const slope = (hf - hb) / (fy - by);
+  const yF = fy + oF;
+  const yB = by - oB;
+  const hF = b + hf + 0.04 + slope * oF;
+  const hB = b + hb + 0.04 - slope * oB;
+  sheet(put, s.roof, [x0 - oS, hF, yF], [1, 0, 0], [0, hB - hF, yB - yF], W + 2 * oS, Math.hypot(yF - yB, hF - hB));
+  if (s.patch) {
+    const px = x0 + 0.25 + r() * (W - 1.3);
+    const t0 = 0.25 + r() * 0.3;
+    sheet(put, s.patch, [px, hF + (hB - hF) * t0 + 0.022, yF + (yB - yF) * t0], [1, 0, 0], [0, hB - hF, yB - yF], 0.86, 1.1);
+  }
+  // correas (bajo el techo) y pies de amigo del alero
+  for (const yy of [fy - 0.05, (fy + by) / 2, by + 0.05]) put("tMaderaPoste", box(x0 - oS + 0.05, b + hAt(yy) - 0.03, yy - 0.04, x1 + oS - 0.05, b + hAt(yy) + 0.03, yy + 0.04));
+  put("tMaderaPoste", box(x0 - oS + 0.05, hF - 0.06 - 0.03, yF - 0.12, x1 + oS - 0.05, hF - 0.03, yF - 0.06));
+  for (const px of [x0 + 0.05, x1 - 0.05]) put("tMaderaPoste", beam([px, b + hf - 0.55, fy - 0.03], [px, hF - 0.08, yF - 0.1], 0.06, 0.06));
+  // piedras / ladrillos sobre la lámina (para que no la levante el viento)
+  if (i % 3 === 0) put("pkLadrilloMuro", box(x0 + W * 0.3, hF + (hB - hF) * 0.5 + 0.01, (yF + yB) / 2 - 0.1, x0 + W * 0.3 + 0.24, hF + (hB - hF) * 0.5 + 0.1, (yF + yB) / 2 + 0.02));
+  if (s.sign) {
+    const sw = Math.min(W - 0.3, 1.5);
+    signPlane(put, s.sign, (x0 + x1) / 2, fy + 0.012, b + hf - 0.2 - sw / 4 + 0.2, b + hf - 0.2 + 0.2, sw, Math.PI / 2);
+  }
 }
 
 export function buildCasetas(put: Put) {
-  for (let i = 0; i < CASETAS.n; i++) caseta(put, casetaX0(i), CASETAS.front, i % 3 !== 1, i);
+  const specs = casetaSpecs();
+  specs.forEach((s, i) => caseta(put, s, i));
+  const g = (x: number) => parkZ(x) + 0.012;
+  // canastas verdes de envases arrumadas detrás de una reja verde (casetas 1 y 2)
+  {
+    const a = specs[2];
+    const c = specs[1];
+    const yR = Math.max(a.fy, c.fy) + 1.05;
+    rejaVerde(put, [a.x0 + 0.1, yR], [c.x1 - 0.1, yR], g(a.x0), 1.0);
+    rejaVerde(put, [a.x0 + 0.1, yR], [a.x0 + 0.1, a.fy + 0.1], g(a.x0), 1.0);
+    rejaVerde(put, [c.x1 - 0.1, yR], [c.x1 - 0.1, c.fy + 0.1], g(c.x1), 1.0);
+    canastas(put, a.x0 + 0.25, a.fy + 0.3, g(a.x0), 0, 3, 2, 4, 11);
+    canastas(put, c.x0 + 0.3, c.fy + 0.3, g(c.x0), 0, 2, 2, 5, 12);
+  }
+  // carro de comidas en acero inoxidable y pipetas de gas (naranja y blancas)
+  {
+    const s = specs[3];
+    carroInox(put, (s.x0 + s.x1) / 2, s.fy + 0.75, g(s.x0), 0, true);
+    gas(put, s.x1 + 0.12, s.fy + 0.35, g(s.x1), "tGasNaranja");
+    gas(put, s.x0 - 0.15, s.fy + 0.3, g(s.x0), "tGasBlanco");
+    gas(put, specs[0].x0 - 0.18, specs[0].fy + 0.25, g(specs[0].x0), "tGasNaranja", false);
+  }
+  // sillas plásticas blancas arrumadas
+  pilaSillas(put, specs[4].x0 - 0.3, specs[4].fy + 0.45, g(specs[4].x0), -Math.PI / 2, 6);
+  // a la derecha (occidente, al final de la fila): mesas plásticas con mantel a cuadros rojo y blanco
+  const s5 = specs[5];
+  const s6 = specs[6];
+  for (const [x, y, a] of [[(s5.x0 + s5.x1) / 2, s5.fy + 0.9, 0], [(s6.x0 + s6.x1) / 2, s6.fy + 0.9, -0.1], [s6.x0 - 1.3, s6.fy - 0.4, 0.12]] as const) {
+    mesaPlastica(put, x, y, g(x), a, true);
+    sillaPlastica(put, x + 0.7, y, g(x), Math.PI + a);
+    sillaPlastica(put, x - 0.7, y, g(x), a);
+    sillaPlastica(put, x, y + 0.7, g(x), -Math.PI / 2 + a);
+  }
 }
 
 /** Mesa de café cuadrada con 4 sillas de madera y sombrilla cuadrada (blanca o verde claro). */

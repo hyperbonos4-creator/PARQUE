@@ -19,7 +19,7 @@ import { TOWER_FIRE_DOORS } from "../src/towerDoors.ts";
 import { APT_DOORS, aptBuilt, aptDoorsOf, aptSwingHits } from "../src/apartmentDoors.ts";
 import { PARK_BALCONY_FLOORS, ROOF_GUTTER_RECT, TERRACE_DIVIDERS, TERRACE_DIVIDER_H, VENTILADEROS, exteriorGrilles, ventWallRect, isStairArrivalDoor, isStairDoorWall, roofFacets, roofTileZ, TERRACE_PARAPET_H, TERRACE_Y, VOID_NORTH, floorZ as floorZOf, terraceParapet, TOWER_LOBBY, TOWER_SLAB, TOWER_VOID, apartmentAt, apartments, furnitureOf, parkBalconies, parkWindows, plan as towerPlan, slabHoles, towerCollision } from "../src/torre.ts";
 import { AMARILLO, BACK_Y, CASA, CHURCH, COLONIALES } from "../src/scene/entorno/hitosParque.ts";
-import { CASETAS, CIRCLE, FACADE_CX, FONDO, FONDO_SPEC, GOAL, KIOSK, L as PK, PEATONAL, STREET_AXIS_Y, TREES, casetaX0 } from "../src/scene/entorno/parqueKit.ts";
+import { CASETAS, CIRCLE, FACADE_CX, FONDO, FONDO_SPEC, GOAL, KIOSK, L as PK, PALMS, PEATONAL, PUESTO, STREET_AXIS_Y, TREES, casetaX0 } from "../src/scene/entorno/parqueKit.ts";
 import { ROW_Y0, ROW_Y1 } from "../src/scene/entorno/calleComercial.ts";
 import { BENCHES, CHAIRS, COURT, DECK, FIELD, FOUNTAIN, INLAY, PASSAGE, PLANTERS, STAIRS, TABLES, TABLE_STYLES, UMBRELLAS, VOID, TECH_ROOM, TECH_RACKS, plazaObstacles, walkablePartitions } from "../src/plaza.ts";
 
@@ -2686,11 +2686,11 @@ function fmtTower(z: number) {
     const fd = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../src/scene/entorno/fondoCl21.ts"), "utf8");
     const kq = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../src/scene/entorno/kiosco.ts"), "utf8");
     checks++;
-    // (t73) seis edificios E1–E6 con sus letreros (texturas en filaTexturas.ts) y medidas del brief
+    // (t73→t74) cinco edificios E2–E6 (sin E1 COOPICREDITO, que está al otro lado de la calle): la fila arranca con E2 en el eje
     const ftx = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../src/scene/entorno/filaTexturas.ts"), "utf8");
-    const want: Array<[string, number, number, number]> = [["E1", 8, 4, 13], ["E2", 6.5, 4, 14], ["E3", 7, 3, 12], ["E4", 5.5, 5, 17], ["E5", 6.5, 4, 14], ["E6", 8, 5, 17]];
+    const want: Array<[string, number, number, number]> = [["E2", 6.5, 4, 14], ["E3", 7, 3, 12], ["E4", 5.5, 5, 17], ["E5", 6.5, 4, 14], ["E6", 8, 5, 17]];
     checks++;
-    if (FONDO_SPEC.length !== 6 || FONDO.lens.length !== 6) fail("entorno: la fila del fondo debe tener 6 edificios (esquina … balcones azules)");
+    if (FONDO_SPEC.length !== 5 || FONDO.lens.length !== 5 || FONDO_SPEC[0].id !== "E2") fail("entorno: la fila del fondo debe tener 5 edificios, del arcoíris (E2) a los balcones azules (E6), sin COOPICREDITO");
     want.forEach(([id, len, fl, h], i) => {
       const e = FONDO_SPEC[i];
       checks++;
@@ -2698,24 +2698,37 @@ function fmtTower(z: number) {
         fail(`entorno: ${id} de la fila del fondo fuera de medidas (ancho ${e?.len}, pisos ${e?.floors}, altura ${e?.height})`);
     });
     checks++;
-    if (!/function e1\(/.test(fd) || !/function e6\(/.test(fd) || !/rail\(p, -len \+ 0\.12, -0\.12, L1 \+ 0\.02, 1\.02, "u", arco/.test(fd)) fail("entorno: faltan los edificios modelados / balcón arcoíris de balaustres individuales");
-    for (const s of ["COOPICREDITO", "EL TRAPICHE", "PLANEX", "CASCADAS", "SAZÓN CASERO", "VENUS", "FLOTA GRANADA", "Castor", "BALCÓN DE PIPE", '"Piso"', "RAÍCES", "MERCA BARATO"]) {
+    if (/function e1\(/.test(fd) || /COOPICREDITO/.test(ftx) || /sCoopicredito/.test(fd) || !/function e2\(/.test(fd) || !/function e6\(/.test(fd) || !/rail\(p, -len \+ 0\.12, -0\.12, L1 \+ 0\.02, 1\.02, "u", arco/.test(fd)) fail("entorno: faltan los edificios modelados / balcón arcoíris de balaustres individuales");
+    for (const s of ["EL TRAPICHE", "PLANEX", "CASCADAS", "SAZÓN CASERO", "VENUS", "FLOTA GRANADA", "Castor", "BALCÓN DE PIPE", '"Piso"', "RAÍCES", "MERCA BARATO"]) {
       checks++;
       if (!ftx.includes(s)) fail(`entorno: falta el letrero «${s}» de la fila del fondo`);
     }
-    for (const s of ["sCoopicredito", "sTrapiche", "sPlanex", "sCascadas", "sVenus", "sFlota", "sPipeBar", "sRestLima", "sRestBlanco", "sRaices", "sMerca", "fMatera", "fBanderines", "fFranjas"]) {
+    for (const s of ["sTrapiche", "sPlanex", "sCascadas", "sVenus", "sFlota", "sPipeBar", "sRestLima", "sRestBlanco", "sRaices", "sMerca", "fMatera", "fBanderines", "fFranjas"]) {
       checks++;
       if (!fd.includes('"' + s)) fail(`entorno: el material «${s}» no se usa en la fila del fondo`);
     }
     checks++;
     if (!/pkRojoBal/.test(kq) || !/a0: \(92 \* Math\.PI\)/.test(kq)) fail("entorno: la escalera del kiosco debe tener balaustres rojos y blancos y mirar a la calle del edificio");
+    checks++;
+    // (t74) estado ago-2025: sin pendón ni textos inventados en el kiosco; losa verde grisáceo, pies derechos ocre
+    if (/ZONA VERDE|tZonaVerde|banderines\(|tLetrero/.test(kq) || !/tLosaVerdeGris/.test(kq) || !/tPosteOcre/.test(kq)) fail("entorno: el kiosco debe ir como en la foto de ago-2025 (sin pendón, losa verde grisáceo, pies derechos ocre)");
+    checks++;
+    if (PALMS.length !== 0 || /palma\(/.test(fd)) fail("entorno: no hay palmas en el parque ni en las materas de la Cl. 21");
   }
   checks++;
-  const cx0 = casetaX0(0);
-  const cx1 = casetaX0(CASETAS.n - 1) + CASETAS.w;
-  if (CASETAS.n < 9 || CASETAS.front > PK.parkY1 || CASETAS.front < PK.parkY1 - 2 || Math.abs((cx0 + cx1) / 2 - FACADE_CX) > 0.5) fail("entorno: la fila de casetas no está en el borde cercano del parque frente a la fachada");
+  // (t74) la fila arranca al PIE de la escalera del kiosco (puesto de comidas) y sigue en una
+  // sola línea hacia −x; delante y a la izquierda (+x) del kiosco la plaza queda abierta
+  const cx0 = casetaX0(CASETAS.n - 1);
+  const cx1 = casetaX0(0) + CASETAS.w;
+  const footX = KIOSK.x + 7.05 * Math.cos((92 * Math.PI) / 180);
+  const footY = KIOSK.y + 7.65;
+  if (CASETAS.n < 5 || casetaX0(1) >= casetaX0(0) || PUESTO.x0 > footX || PUESTO.x1 < footX || Math.abs(PUESTO.y0 - footY) > 0.5 || cx1 > PUESTO.x0)
+    fail("entorno: la fila de casetas debe arrancar en el puesto al pie de la escalera del kiosco y seguir hacia −x");
   checks++;
-  if (!(KIOSK.x > FACADE_CX && KIOSK.x < FACADE_CX + 12 && KIOSK.y < CASETAS.front - CASETAS.d - KIOSK.platR)) fail("entorno: el kiosco debe ir detrás de las casetas, a la izquierda del centro (+x)");
+  if (cx1 > KIOSK.x || PUESTO.x1 > KIOSK.x + 2 || CASETAS.front - CASETAS.d < KIOSK.y + KIOSK.platR - 0.8 || CASETAS.front > PK.parkY1 - 3)
+    fail("entorno: casetas delante o a la izquierda del kiosco (esa zona es plaza abierta)");
+  checks++;
+  if (!(KIOSK.x > FACADE_CX && KIOSK.x < FACADE_CX + 12)) fail("entorno: el kiosco debe ir a la izquierda del centro (+x)");
   checks++;
   if (!(CIRCLE.x > KIOSK.x + KIOSK.platR + CIRCLE.r && GOAL.x > CIRCLE.x && GOAL.y > CIRCLE.y)) fail("entorno: círculo blanco / arco de microfútbol fuera de la izquierda del kiosco");
   checks++;
@@ -2728,7 +2741,7 @@ function fmtTower(z: number) {
   }
   ent.push(`iglesia de frente a la fachada en x ${CHURCH.x0.toFixed(1)}–${CHURCH.x1.toFixed(1)}, escalinata desde y = ${CHURCH.foot.toFixed(1)}, fachada y = ${CHURCH.fy.toFixed(1)}`);
   ent.push(`fondo de la calle: ${FONDO_SPEC.length} edificios (${FONDO_SPEC.map((e) => e.id + " " + e.len + "×" + e.height).join(", ")}) en x = ${PEATONAL.rowX}, y ${FONDO.y0.toFixed(1)}…${FONDO.y1.toFixed(1)} (eje ${STREET_AXIS_Y.toFixed(2)}), lote hasta x = ${lotEast.toFixed(2)}`);
-  ent.push(`${CASETAS.n} casetas x ${cx0.toFixed(1)}–${cx1.toFixed(1)}, kiosco (${KIOSK.x}, ${KIOSK.y}), fila comercial x ≥ ${PEATONAL.rowX} y ${ROW_Y0}…${ROW_Y1.toFixed(1)}; costados libres`);
+  ent.push(`puesto al pie de la escalera x ${PUESTO.x0}–${PUESTO.x1} y ${CASETAS.n} casetas x ${cx1.toFixed(1)}→${cx0.toFixed(1)}, kiosco (${KIOSK.x}, ${KIOSK.y}), fila comercial x ≥ ${PEATONAL.rowX} y ${ROW_Y0}…${ROW_Y1.toFixed(1)}; costados libres`);
   console.log("entorno: " + ent.join("; "));
 }
 
