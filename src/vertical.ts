@@ -253,6 +253,8 @@ export const LIFT_SPEED = 1.5; // m/s
 export const LIFT_ACCEL = 0.9; // m/s²
 export const LIFT_DOOR_SECONDS = 1.6;
 export const LIFT_DWELL = 5;
+/** Doors still open when a floor button is pressed: seconds left before they close. */
+export const LIFT_PRESS_CLOSE = 1.2;
 
 type LiftState = "closed" | "opening" | "open" | "closing" | "moving";
 
@@ -293,13 +295,15 @@ export class LiftSim {
       return;
     }
     if (!this.queue.includes(f) && this.target !== f) this.queue.push(f);
+    // a button pressed with the doors open: they close after a moment (not after the 5 s dwell)
+    if (this.state === "open") this.timer = Math.min(this.timer, LIFT_PRESS_CLOSE);
   }
   open() {
     if (this.at() && (this.state === "closed" || this.state === "closing")) this.state = "opening";
     if (this.state === "open") this.timer = LIFT_DWELL;
   }
   close() {
-    if (this.state === "open") this.state = "closing";
+    if (this.state === "open" || this.state === "opening") this.state = "closing";
   }
   lit(f: FloorId) {
     return this.queue.includes(f) || this.target === f;

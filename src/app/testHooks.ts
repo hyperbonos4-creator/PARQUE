@@ -54,6 +54,8 @@ export interface HookCtx {
   occluderStats?: () => unknown;
   readonly mode: "orbit" | "walk";
   readonly pickedDoor: string | null;
+  /** Text of the lift prompt under the crosshair (null if none). */
+  readonly pickedAimText: string | null;
 }
 
 export function installTestHooks(app: HookCtx) {
@@ -280,6 +282,7 @@ export function installTestHooks(app: HookCtx) {
     toggleDoor: (id: string) => app.doorState.toggle(id),
     doorAmounts: () => app.doorState.amounts(),
     pickedDoor: () => app.pickedDoor,
+    pickedAim: () => app.pickedAimText,
     openDoor: (id: string, on: boolean) => {
       if (app.doorState.isOpen(id) !== on) app.doorState.toggle(id);
       app.doorState.progress[id] = on ? 1 : 0;

@@ -81,7 +81,7 @@ function plate(mat: THREE.Material, w: number, h: number, x: number, hh: number,
 
 export interface LiftView {
   update(dt: number): void;
-  /** Ray targets: userData { lift: index, floor?: FloorId, action?: "open" | "close" | "call" } */
+  /** Ray targets: userData { lift: index, floor?: FloorId, action?: "open" | "close" | "call" | "landing" } */
   targets: THREE.Object3D[];
   /** Redraw the panels (lit buttons) */
   refresh(): void;
@@ -213,6 +213,14 @@ export function buildLifts(world: THREE.Object3D, sims: LiftSim[]): LiftView {
       call.userData = { lift: li, floor: f.id, action: "call" };
       stop.add(call);
       targets.push(call);
+      // the whole landing door (leaves, jambs, header): what the crosshair sees as "the lift", also
+      // with the doors open. E on it is the lift, never a flat door behind the walker (t75)
+      const hit = new THREE.Mesh(new THREE.PlaneGeometry(2 * (LIFT_DOOR_HALF + 0.1), DOOR_H + 0.4), new THREE.MeshBasicMaterial({ visible: false, side: THREE.DoubleSide }));
+      hit.position.set(c.cx, z + (DOOR_H + 0.4) / 2, y + 0.012);
+      hit.name = `lift-aim-${c.id}-${f.id}`;
+      hit.userData = { lift: li, floor: f.id, action: "landing" };
+      stop.add(hit);
+      targets.push(hit);
       calls.push({ f: f.id, t: ct });
     }
     parts.push({ car: g, carL, carR, landing, disp, panel, calls, last: "" });

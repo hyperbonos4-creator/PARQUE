@@ -48,6 +48,8 @@ export const GATE_SECONDS = 3.2;
 export const DOOR_RANGE = 2.0;
 /** Range of the crosshair raycast (m). */
 export const DOOR_RAY_RANGE = 3.0;
+/** Nearest-door fallback: cosine of the widest angle off the view direction (about 70°). */
+export const DOOR_LOOK_COS = 0.35;
 const LEAF_THICK = 0.06;
 
 type Block = (typeof audit.doors)[number];
@@ -259,7 +261,8 @@ export class DoorState {
 /**
  * Which door E acts on: the door under the crosshair if the raycast found one (`aimed`), else
  * the nearest door within DOOR_RANGE of the eye. `visible` is the line-of-sight test (plan) so a
- * door behind a wall is never picked.
+ * door behind a wall is never picked. With `look` (unit plan vector of the view) the nearest-door
+ * fallback only takes doors in front of the walker, never one behind his back (t75).
  */
 export function pickDoor(
   x: number,
@@ -267,6 +270,7 @@ export function pickDoor(
   aimed: { id: string; px: number; py: number; dist: number } | null,
   visible: (x0: number, y0: number, x1: number, y1: number) => boolean,
   defs: DoorDef[] = DOORS,
+  look?: { dx: number; dy: number },
 ): string | null {
   if (aimed && aimed.dist <= DOOR_RAY_RANGE && visible(x, y, aimed.px, aimed.py)) return aimed.id;
   let best: string | null = null;
@@ -274,6 +278,7 @@ export function pickDoor(
   for (const d of defs) {
     for (const l of d.leaves) {
       const [px, py, dist] = leafPoint(l, x, y);
+      if (look && dist > 0.6 && ((px - x) * look.dx + (py - y) * look.dy) / dist < DOOR_LOOK_COS) continue;
       if (dist < bd && visible(x, y, px, py)) {
         bd = dist;
         best = d.id;

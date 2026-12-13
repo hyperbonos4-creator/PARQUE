@@ -1,5 +1,6 @@
-/** Lift UI: arrival chime, on-screen car panel (keys 1–4) and the 3D button handler. */
+/** Lift UI: arrival chime, on-screen car panel (keys 1–7, 8 9 0) and the 3D button handler. */
 import { FLOORS, LIFT_BUTTONS, type FloorId, type LiftSim } from "../vertical.ts";
+import { LIFT_KEYS, applyLanding } from "./liftAim.ts";
 import type { buildLifts } from "../scene/circulacion/liftScene.ts";
 
 export interface LiftPanelCtx {
@@ -45,16 +46,18 @@ export function createLiftPanel(ctx: LiftPanelCtx) {
       flashLiftNote("Botón sin parada");
       return;
     }
-    if (d.action === "open") l.open();
+    if (d.action === "landing") applyLanding(l, d.floor as FloorId);
+    else if (d.action === "open") l.open();
     else if (d.action === "close") l.close();
     else if (d.floor) l.press(d.floor);
     liftView.refresh();
   }
+  const keyOf = (f: FloorId) => Object.entries(LIFT_KEYS).find(([, v]) => v === f)?.[0] ?? "";
   // On-screen panel while inside a car (same buttons as the car panel; keys 1–4).
   const liftPanel = document.createElement("div");
   liftPanel.id = "liftPanel";
   liftPanel.hidden = true;
-  liftPanel.innerHTML = `<b>Ascensor</b><span class="lp-disp"></span><div class="lp-grid">${LIFT_BUTTONS.map((q) => `<button data-floor="${q.floor ?? ""}" ${q.floor ? "" : "disabled"}>${q.label}${q.floor && ({ N1: "1", S1: "2", S2: "3", S3: "4" } as Record<string, string>)[q.floor] ? `<small>${({ N1: "1", S1: "2", S2: "3", S3: "4" } as Record<string, string>)[q.floor]}</small>` : ""}</button>`).join("")}<button data-act="open">◀▶</button><button data-act="close">▶◀</button></div><em class="lp-note"></em>`;
+  liftPanel.innerHTML = `<b>Ascensor</b><span class="lp-disp"></span><div class="lp-grid">${LIFT_BUTTONS.map((q) => `<button data-floor="${q.floor ?? ""}" ${q.floor ? "" : "disabled"}>${q.label}${q.floor && /^S/.test(q.floor) ? `<small>${keyOf(q.floor)}</small>` : ""}</button>`).join("")}<button data-act="open">◀▶</button><button data-act="close">▶◀</button></div><em class="lp-note"></em>`;
   document.body.appendChild(liftPanel);
   const lpStyle = document.createElement("style");
   lpStyle.textContent = `#liftPanel{position:fixed;right:16px;top:50%;transform:translateY(-50%);z-index:30;background:rgba(24,27,31,.88);color:#fff;border-radius:12px;padding:10px 12px;font:600 13px system-ui,sans-serif;display:flex;flex-direction:column;gap:6px;align-items:center;box-shadow:0 6px 24px rgba(0,0,0,.35)}#liftPanel[hidden]{display:none}#liftPanel .lp-disp{font:700 26px system-ui;color:#ffb000;min-width:70px;text-align:center;background:#0b0d10;border-radius:6px;padding:2px 8px}#liftPanel .lp-grid{display:grid;grid-template-columns:repeat(2,48px);gap:6px}#liftPanel button{position:relative;height:44px;border-radius:50%;border:3px solid #d9dde1;background:#2a2e33;color:#fff;font:700 15px system-ui;cursor:pointer}#liftPanel button.lit{border-color:#ffb000;color:#ffb000}#liftPanel button:disabled{opacity:.35;cursor:not-allowed}#liftPanel small{position:absolute;right:-4px;bottom:-4px;font:600 10px system-ui;background:#555;border-radius:4px;padding:0 3px;color:#fff}#liftPanel .lp-note{font:500 11px system-ui;color:#ccc;max-width:120px;text-align:center;min-height:12px}`;

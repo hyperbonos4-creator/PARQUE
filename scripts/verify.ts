@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const GATES_OPEN = ["S1-gate", "S2-gate", "S3-gate"];
+import { LIFT_KEYS, applyLanding, cabVerb, landingText, landingVerb } from "../src/app/liftAim.ts";
 import { DOORS, DOOR_BY_ID, DoorState, GATE_SECONDS, LEAF_TO_DOOR, SWING_SECONDS, pickDoor } from "../src/doors.ts";
 import { wallPieces } from "../src/walls.ts";
 import { aptPaintPieces, aptSolids, inGap as aptInGap, isIndoorPoint as aptIndoor } from "../src/scene/torre/aptPaint.ts";
@@ -14,7 +15,7 @@ import { ARRIVAL, REAR_CLEARANCES, STAIR_SETBACK, REAR_END_X, REAR_FACE_Y, REAR_
 import { SHOP_DOORS, SHOP_DOOR_WIDTH, VITRINA_GLASS_BOTTOM, VITRINA_BOTTOM_RAIL, gappedFronts } from "../src/shopDoors.ts";
 import { CORE, D as PD, W as PW, FLOOR_TO_FLOOR, GATE_HEAD, LEVELS, MIN_HEADROOM, PARKING_DOORS, SLAB_T, STALL_COUNTS, levelBarriers, levelCollision, levelGround, lowHeadroom, minHeadroom, nextWalkLevel, rampZ as parkRampZ, type Rect4 } from "../src/parking.ts";
 import { CORE_STAIR_WALLS } from "../src/parking.ts";
-import { FLOORS, FLOOR_Z, GUARD_H, HEADROOM_MIN, LIFT_ACCEL, LIFT_BUTTONS, LIFT_CARS, LIFT_DOOR_HALF, LIFT_FRONT_Y0, LIFT_FRONT_Y1, LIFT_SPEED, n1p2Start, n1p2Top, n1p2Tread1, n1p2Tread2, stairHeadroom, LiftSim, RISER, ROOF_Z, STAIR_CORES, TOWER_IDS, coreAt, coreSegs, groundOf, isTower, levelOfHeight, levelPlate, riserOf, stairSurfaces, walkFrame, walkMove, type FloorId, type WalkerEnv, type WalkerState } from "../src/vertical.ts";
+import { FLOORS, FLOOR_Z, GUARD_H, HEADROOM_MIN, LIFT_ACCEL, LIFT_BUTTONS, LIFT_DOOR_SECONDS, LIFT_PRESS_CLOSE, LIFT_CARS, LIFT_DOOR_HALF, LIFT_FRONT_Y0, LIFT_FRONT_Y1, LIFT_SPEED, n1p2Start, n1p2Top, n1p2Tread1, n1p2Tread2, stairHeadroom, LiftSim, RISER, ROOF_Z, STAIR_CORES, TOWER_IDS, coreAt, coreSegs, groundOf, isTower, levelOfHeight, levelPlate, riserOf, stairSurfaces, walkFrame, walkMove, type FloorId, type WalkerEnv, type WalkerState } from "../src/vertical.ts";
 import { TOWER_FIRE_DOORS } from "../src/towerDoors.ts";
 import { APT_DOORS, aptBuilt, aptDoorsOf, aptSwingHits } from "../src/apartmentDoors.ts";
 import { PARK_BALCONY_FLOORS, ROOF_GUTTER_RECT, TERRACE_DIVIDERS, TERRACE_DIVIDER_H, VENTILADEROS, exteriorGrilles, ventWallRect, isStairArrivalDoor, isStairDoorWall, roofFacets, roofTileZ, TERRACE_PARAPET_H, TERRACE_Y, VOID_NORTH, floorZ as floorZOf, terraceParapet, TOWER_LOBBY, TOWER_SLAB, TOWER_VOID, apartmentAt, apartments, furnitureOf, parkBalconies, parkWindows, plan as towerPlan, slabHoles, towerCollision } from "../src/torre.ts";
@@ -551,6 +552,39 @@ for (const d of SHOP_DOORS) {
   if (pickDoor(fx, fy + 1.0, { id: "fire-2", px: 21.1, py: 22.4, dist: 2.5 }, clear) !== "fire-2") fail("the aimed door must win over the nearest one");
   checks++;
   if (pickDoor(fx, fy + 1.0, null, () => false) !== null) fail("pickDoor ignored the line-of-sight test");
+  // t75: E acts on what the crosshair looks at. A door behind the walker is never taken by distance, and the
+  // lifts have their own targets and prompts (never an apartment door)
+  checks++;
+  if (pickDoor(fx, fy + 1.4, null, clear, undefined, { dx: 0, dy: 1 }) !== null || pickDoor(fx, fy - 1.4, null, clear, undefined, { dx: 0, dy: -1 }) !== null) fail("pickDoor takes a door behind the walker");
+  checks++;
+  if (pickDoor(fx, fy + 1.4, null, clear, undefined, { dx: 0, dy: -1 }) !== "fire-1" && pickDoor(fx, fy - 1.4, null, clear, undefined, { dx: 0, dy: 1 }) !== "fire-1") fail("pickDoor lost the door the walker looks at");
+  {
+    const sim = new LiftSim(LIFT_CARS[0], "P7");
+    checks++;
+    if (landingVerb(sim, "P7") !== "open" || landingVerb(sim, "P3") !== "call") fail("ascensor: verbo del rellano (abrir en su piso, llamar en otro)");
+    applyLanding(sim, "P7");
+    sim.step(LIFT_DOOR_SECONDS + 0.1);
+    checks++;
+    if (sim.state !== "open" || landingVerb(sim, "P7") !== "close" || cabVerb(sim) !== "close") fail("ascensor: E en el rellano / cabina no abre y luego cierra las puertas");
+    sim.press("P3");
+    for (let t = 0; t < LIFT_PRESS_CLOSE + 0.1; t += 0.05) sim.step(0.05);
+    checks++;
+    if (sim.state !== "closing" && sim.state !== "closed") fail("ascensor: pulsar un piso con las puertas abiertas no las cierra");
+    checks++;
+    if (landingVerb(sim, "P3") !== "wait" || !/ascensor A/.test(landingText(sim, "P3"))) fail("ascensor: texto del rellano");
+    // the car keys cover every stop exactly once and match the panel labels
+    checks++;
+    const keyed = Object.values(LIFT_KEYS);
+    if (keyed.length !== FLOORS.length || new Set(keyed).size !== FLOORS.length || !FLOORS.every((f) => keyed.includes(f.id))) fail("ascensor: las teclas de la cabina no cubren cada piso una vez");
+    checks++;
+    if (!LIFT_BUTTONS.every((b) => b.floor === null || (/^\d$/.test(b.label) ? LIFT_KEYS[b.label] === b.floor : true))) fail("ascensor: tecla distinta de la etiqueta del botón");
+    // source: one aim ray over doors + lift targets (nearest wins); every landing of every car has its aim plane
+    const liftSrc75 = readFileSync(join(SRC_DIR, "scene/circulacion/liftScene.ts"), "utf8");
+    checks++;
+    if (!/action: "landing"/.test(liftSrc75) || !/for \(const f of FLOORS\)/.test(liftSrc75)) fail("ascensor: los rellanos no tienen plano de puntería (todos los pisos y los dos ascensores)");
+    checks++;
+    if (!/function findAim/.test(srcMain) || !/intersectObjects\(\[[^;]*liftTargets/.test(srcMain) || /function liftAction|findDoor\(\)/.test(srcMain)) fail("main.ts: la puntería de E no une puertas y ascensores en un solo rayo");
+  }
   checks++;
   if (collider.lineClear(24.42, 25.0, 24.42, 27.0)) fail("lineClear passes through the closed cuarto técnico door");
   checks++;

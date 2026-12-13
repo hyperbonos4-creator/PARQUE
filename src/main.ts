@@ -10,6 +10,7 @@ import { makeCollider, pointInRing, type CollisionGeom } from "./collision";
 import { plazaObstacles, walkablePartitions } from "./plaza";
 import { gappedFronts } from "./shopDoors";
 import { DOORS, DOOR_BY_ID, DOOR_RAY_RANGE, DoorState, pickDoor } from "./doors";
+import { LIFT_KEYS, LIFT_KEY_HELP, applyCab, applyLanding, cabText, landingText, panelButtonText } from "./app/liftAim.ts";
 import { TOWER_FIRE_DOORS, TOWER_TECH_DOORS } from "./towerDoors.ts";
 import { APT_DOORS } from "./apartmentDoors.ts";
 import { SHOWROOM_BALCONY_DOORS } from "./showroomFloors.ts";
@@ -519,10 +520,10 @@ window.addEventListener("keydown", (e) => {
   }
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   const n = Number(e.key);
-  // in a lift car the number keys are its buttons: 1 Nivel 1, 2 S1, 3 S2, 4 S3
+  // in a lift car the number keys are its buttons: 1 Nivel 1, 2–7 pisos, 8 / 9 / 0 = S1 / S2 / S3
   const car = mode === "walk" ? liftOf(walk.x, walk.y) : null;
-  if (car && !e.repeat && /^Digit[1-4]$|^Numpad[1-4]$/.test(e.code)) {
-    car.press((["N1", "S1", "S2", "S3"] as FloorId[])[Number(e.code.slice(-1)) - 1]);
+  if (car && !e.repeat && /^(Digit|Numpad)[0-9]$/.test(e.code)) {
+    car.press(LIFT_KEYS[e.code.slice(-1)]);
     liftView.refresh();
     return;
   }
@@ -688,40 +689,67 @@ doorRay.far = DOOR_RAY_RANGE + 0.5;
 const doorHintEl = $<HTMLButtonElement>("#doorHint");
 const doorBtnEl = $<HTMLButtonElement>("#doorBtn");
 let pickedDoor: string | null = null;
-function findDoor(): string | null {
+let pickedKey = "";
+let pickedAimText: string | null = null;
+/** What the crosshair points at and E acts on (t75): one raycast over the doors of the level AND the lift targets, nearest hit wins. */
+type Aim = { kind: "door"; id: string } | { kind: "lift"; text: string; help?: string; run: () => void };
+const shown = (o: THREE.Object3D) => {
+  for (let q: THREE.Object3D | null = o; q; q = q.parent) if (!q.visible) return false;
+  return true;
+};
+const LIFT_AIM_RANGE = 2.6;
+function findAim(): Aim | null {
   if (camera !== persp) return null;
   const ex = persp.position.x;
   const ey = -persp.position.z;
-  let aimed: { id: string; px: number; py: number; dist: number } | null = null;
+  const car = mode === "walk" ? liftOf(walk.x, walk.y) : null;
+  // inside a car: only its own panel buttons; outside: the landing doors and call buttons of THIS floor
+  const liftTargets = mode !== "walk" ? [] : liftView.targets.filter((o) => {
+    const d = o.userData as { lift: number; floor?: FloorId; action?: string };
+    if (car) return d.lift === lifts.indexOf(car) && d.action !== "call" && d.action !== "landing" && shown(o);
+    return (d.action === "call" || d.action === "landing") && d.floor === walk.level && shown(o);
+  });
   doorRay.setFromCamera(new THREE.Vector2(0, 0), persp);
-  const hit = doorRay.intersectObjects(aimableDoors(walk.level), false)[0];
-  if (hit) aimed = { id: hit.object.userData.doorId as string, px: hit.point.x, py: -hit.point.z, dist: hit.distance };
+  const hit = doorRay.intersectObjects([...(car ? [] : aimableDoors(walk.level)), ...liftTargets], false)[0];
+  const col = activeCollider();
+  if (car) {
+    const d = hit && hit.distance <= LIFT_AIM_RANGE ? (hit.object.userData as { floor?: FloorId; action?: string; disabled?: boolean }) : null;
+    const t = d ? panelButtonText(d) : null;
+    if (d && t) return { kind: "lift", text: t, help: LIFT_KEY_HELP, run: () => liftButton(d as { lift: number; floor?: FloorId; action?: string }) };
+    return { kind: "lift", text: cabText(car), help: LIFT_KEY_HELP, run: () => applyCab(car) };
+  }
+  let aimed: { id: string; px: number; py: number; dist: number } | null = null;
+  if (hit) {
+    const ud = hit.object.userData as { doorId?: string; lift?: number; floor?: FloorId };
+    if (ud.lift !== undefined && ud.floor) {
+      // a lift is what the crosshair is on: it never falls back to a door by distance
+      if (hit.distance <= DOOR_RAY_RANGE) {
+        const px = hit.point.x;
+        const py = -hit.point.z;
+        const n = Math.hypot(ex - px, ey - py) || 1;
+        const bx = px + ((ex - px) / n) * 0.12;
+        const by = py + ((ey - py) / n) * 0.12;
+        if (col.lineClear(ex, ey, bx, by)) {
+          const sim = lifts[ud.lift];
+          const floor = ud.floor;
+          return { kind: "lift", text: landingText(sim, floor), run: () => { applyLanding(sim, floor); liftView.refresh(); } };
+        }
+      }
+    } else if (ud.doorId) aimed = { id: ud.doorId, px: hit.point.x, py: -hit.point.z, dist: hit.distance };
+  }
   const defs = doorsOf(walk.level);
   if (aimed && !defs.some((d) => d.id === aimed!.id)) aimed = null;
-  const col = activeCollider();
-  return pickDoor(ex, ey, aimed, (a, b, c, d) => col.lineClear(a, b, c, d), defs);
-}
-/** Lift at hand: inside a car (open its doors) or in front of a landing door (call it). */
-function liftAction(): boolean {
-  if (mode !== "walk") return false;
-  const inCar = liftOf(walk.x, walk.y);
-  if (inCar) {
-    inCar.open();
-    return true;
-  }
-  for (const l of lifts) {
-    if (Math.abs(walk.x - l.car.cx) < 0.95 && walk.y > LIFT_FRONT_Y1 && walk.y < LIFT_FRONT_Y1 + 1.8) {
-      l.press(walk.level as FloorId);
-      liftView.refresh();
-      return true;
-    }
-  }
-  return false;
+  const dir = persp.getWorldDirection(new THREE.Vector3());
+  const len = Math.hypot(dir.x, dir.z);
+  const look = len > 1e-3 ? { dx: dir.x / len, dy: -dir.z / len } : undefined;
+  const id = pickDoor(ex, ey, aimed, (a, b, c, d) => col.lineClear(a, b, c, d), defs, look);
+  return id ? { kind: "door", id } : null;
 }
 function doorAction() {
-  const id = findDoor();
-  if (id) doorState.toggle(id);
-  else liftAction();
+  const a = findAim();
+  if (!a) return;
+  if (a.kind === "door") doorState.toggle(a.id);
+  else a.run();
 }
 doorHintEl?.addEventListener("click", doorAction);
 doorBtnEl?.addEventListener("click", doorAction);
@@ -831,7 +859,7 @@ function walkStep(dt: number, f: number, s: number, run = false) {
 function stepLifts(dt: number) {
   for (const l of lifts) {
     const c = l.car;
-    const nearDoor = mode === "walk" && Math.abs(walk.x - c.cx) < LIFT_DOOR_HALF + 0.1 && walk.y > carInner(c).y1 - 0.3 && walk.y < LIFT_FRONT_Y1 + 0.35 && Math.abs(feetH() - l.z) < 0.5;
+    const nearDoor = mode === "walk" && Math.abs(walk.x - c.cx) < LIFT_DOOR_HALF + 0.1 && walk.y > carInner(c).y1 - 0.05 && walk.y < LIFT_FRONT_Y1 + 0.35 && Math.abs(feetH() - l.z) < 0.5;
     l.hold = nearDoor;
     l.step(dt);
   }
@@ -872,12 +900,17 @@ function tick() {
   const doorAmounts = doorState.amounts();
   update(clock.elapsedTime, doorAmounts);
   {
-    const id = findDoor();
-    if (id !== pickedDoor) {
+    const aim = findAim();
+    const id = aim?.kind === "door" ? aim.id : null;
+    const key = aim ? (aim.kind === "door" ? "d:" + aim.id : "l:" + aim.text) : "";
+    if (key !== pickedKey) {
+      pickedKey = key;
       pickedDoor = id;
+      pickedAimText = aim?.kind === "lift" ? aim.text : null;
       if (doorHintEl) {
-        doorHintEl.hidden = !id;
-        if (id) doorHintEl.innerHTML = `<kbd>E</kbd> — abrir/cerrar<span>${DOOR_LABEL[id] ?? DOOR_BY_ID[id]?.label ?? id}</span>`;
+        doorHintEl.hidden = !aim;
+        if (aim?.kind === "door") doorHintEl.innerHTML = `<kbd>E</kbd> — abrir/cerrar<span>${DOOR_LABEL[aim.id] ?? DOOR_BY_ID[aim.id]?.label ?? aim.id}</span>`;
+        else if (aim) doorHintEl.innerHTML = `<kbd>E</kbd> — ${aim.text}${aim.help ? `<span>${aim.help}</span>` : ""}`;
       }
     }
   }
@@ -1036,6 +1069,9 @@ installTestHooks({
   },
   get mode() {
     return mode;
+  },
+  get pickedAimText() {
+    return pickedAimText;
   },
   get pickedDoor() {
     return pickedDoor;

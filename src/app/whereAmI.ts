@@ -5,6 +5,7 @@ import { LEVEL_BY_ID, levelGround, rampZ, stallAt } from "../parking.ts";
 import { apartmentAt, roomAt } from "../torre.ts";
 import { D, sampleGround, sideStairZ } from "../site";
 import { FLOORS, FLOOR_Z, coreAt, isTower, type FloorId, type LiftSim } from "../vertical.ts";
+import { LIFT_KEY_HELP } from "./liftAim.ts";
 import { fmtN, pct } from "./presets.ts";
 
 export interface WhereCtx {
@@ -25,7 +26,7 @@ export function whereAmI(x: number, y: number, ctx: WhereCtx): [string, string] 
   const car = liftOf(x, y);
   if (car) {
     const f = FLOORS.find((q) => q.id === car.nearest())!;
-    return [`Ascensor ${car.car.id}`, `${f.name}${car.dir > 0 ? " ↑" : car.dir < 0 ? " ↓" : ""} · teclas 1 · 2 S1 · 3 S2 · 4 S3 · panel: pisos 2–7`];
+    return [`Ascensor ${car.car.id}`, `${f.name}${car.dir > 0 ? " ↑" : car.dir < 0 ? " ↓" : ""} · ${LIFT_KEY_HELP}`];
   }
   if (isTower(ctx.level)) {
     const lv = ctx.level;
