@@ -88,9 +88,9 @@ function caseta(put: Put, x0: number, fy: number, open: boolean, tone: number) {
   }
   // techo a cuatro aguas de teja roja con alero
   const o = 0.32;
-  put("pkTeja", hipRoof(x0 - o, x1 + o, by - o, fy + o, b + h + 0.02, 0.62));
+  put("pkLaminaRoja", hipRoof(x0 - o, x1 + o, by - o, fy + o, b + h + 0.02, 0.5, 0.03)); // lámina roja ondulada (Street View)
   // pequeño remate de cumbrera
-  put("pkTerracota", box(x0 + d / 2 + o - 0.05, b + h + 0.6, (by + fy) / 2 - 0.05, x1 - d / 2 - o + 0.05, b + h + 0.68, (by + fy) / 2 + 0.05));
+  put("pkRojoBal", box(x0 + d / 2 + o - 0.05, b + h + 0.49, (by + fy) / 2 - 0.05, x1 - d / 2 - o + 0.05, b + h + 0.56, (by + fy) / 2 + 0.05));
 }
 
 export function buildCasetas(put: Put) {

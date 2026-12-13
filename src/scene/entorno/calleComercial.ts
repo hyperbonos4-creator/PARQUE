@@ -7,7 +7,7 @@
  */
 import * as THREE from "three";
 import type { Put } from "../core/geometry.ts";
-import { L, PEATONAL, alongX, box, parkZ, placer } from "./parqueKit.ts";
+import { FONDO, L, PEATONAL, alongX, box, parkZ, placer } from "./parqueKit.ts";
 import { cafeCuadrada } from "./casetas.ts";
 
 export type Bloque = {
@@ -27,6 +27,8 @@ export type Bloque = {
   sign?: string;
   bay?: number;
   shops?: boolean;
+  /** primer piso con balcones (por defecto 1 = todos los pisos altos). */
+  balconyFrom?: number;
 };
 
 /** Edificación de fachada plana con frente hacia +y (usar placer() para otras orientaciones). */
@@ -62,9 +64,9 @@ export function bloque(put: Put, o: Bloque) {
     for (const cx of cxs) {
       put(accent, box(cx - 0.62, h + 0.1, fy - 0.02, cx + 0.62, h + 2.35, fy + 0.04));
       put("pkVidrioOscuro", box(cx - 0.48, h + 0.9, fy + 0.04, cx + 0.48, h + 2.2, fy + 0.055));
-      if (o.balcony === "ventana") rail(put, cx - 0.95, cx + 0.95, h, fy, accent);
+      if (o.balcony === "ventana" && f >= (o.balconyFrom ?? 1)) rail(put, cx - 0.95, cx + 0.95, h, fy, accent);
     }
-    if (o.balcony === "corrido") rail(put, x0 + 0.35, x1 - 0.35, h, fy, accent);
+    if (o.balcony === "corrido" && f >= (o.balconyFrom ?? 1)) rail(put, x0 + 0.35, x1 - 0.35, h, fy, accent);
   }
   // remate
   if (o.roof === "teja") {
@@ -101,8 +103,6 @@ function rail(put: Put, xa: number, xb: number, h: number, fy: number, m: string
 
 /** Fachadas de la fila oriental: [largo, pisos, muro, acento, techo, balcón, letrero]. */
 const ROW: Array<[number, number, string, string, Bloque["roof"], Bloque["balcony"], string]> = [
-  [6.5, 4, "pkBlanco", "pkMadera", "teja", "corrido", "pkLetrero1"],
-  [5.5, 3, "pkLadrilloMuro", "pkMadera", "plana", "ventana", "pkLetrero2"],
   [7.0, 5, "pkBlanco", "pkMaderaClara", "plana", "corrido", "pkLetrero3"],
   [5.0, 3, "pkCremaFachada", "pkRojoColonial", "teja", "ventana", "pkLetrero1"],
   [6.0, 4, "pkLadrilloMuro", "pkMadera", "plana", "corrido", "pkLetrero2"],
@@ -110,8 +110,8 @@ const ROW: Array<[number, number, string, string, Bloque["roof"], Bloque["balcon
   [6.5, 5, "pkBlanco", "pkMadera", "plana", "ventana", "pkLetrero1"],
   [5.0, 3, "pkCremaFachada", "pkMadera", "teja", "corrido", "pkLetrero2"],
 ];
-/** Fila oriental: de y = −11.5 hacia el fondo hasta la Calle 20. */
-export const ROW_Y0 = -11.5;
+/** Fila oriental frente al parque: sigue al sur de la fila del fondo de nuestra calle (fondoCl21.ts) hasta la Calle 20. */
+export const ROW_Y0 = FONDO.y1;
 export const ROW_Y1 = ROW_Y0 - ROW.reduce((s, r) => s + r[0], 0);
 
 export function buildCalleComercial(put: Put) {

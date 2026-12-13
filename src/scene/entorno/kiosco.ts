@@ -15,7 +15,8 @@ export const KZ = parkZ(KIOSK.x + KIOSK.platR) + 0.28;
 export const DECK_H = 3.35;
 export const EAVE_H = 6.55;
 /** Escalera: ángulos de planta (desde +x, antihorario) y radios. */
-const ST = { a0: (-42 * Math.PI) / 180, a1: (52 * Math.PI) / 180, r0: 6.45, r1: 7.65, n: 19 };
+// (t68) escalera hacia el noroccidente: se ve desde la calle frente a Edificio Parque (Street View)
+const ST = { a0: (92 * Math.PI) / 180, a1: (186 * Math.PI) / 180, r0: 6.45, r1: 7.65, n: 19 };
 
 export function buildKiosco(put: Put) {
   const { x: cx, y: cy, platR } = KIOSK;
@@ -128,16 +129,21 @@ export function buildKiosco(put: Put) {
     const [px, , py] = P(ST.r1 - 0.25, a, 0);
     put("pkBlanco", box(px - 0.15, KZ, py - 0.15, px + 0.15, KZ + DECK_H - 0.35, py + 0.15));
   }
-  // pasamanos metálico a ambos lados
-  for (const r of [ST.r0 + 0.06, ST.r1 - 0.06]) {
+  // baranda de balaustres rojos y blancos a ambos lados (Street View), pasamanos blanco
+  for (const r of [ST.r0 + 0.08, ST.r1 - 0.08]) {
     let prev: number[] | null = null;
     for (let i = 0; i <= ST.n; i++) {
       const a = ST.a0 + ((ST.a1 - ST.a0) * i) / ST.n;
       const h = KZ + rise * Math.max(1, i) + 0.92;
       const p = P(r, a, h);
-      if (i % 2 === 0) put("pkHierro", beam([p[0], h - 0.92, p[2]], p, 0.035));
-      if (prev) put("pkHierro", beam(prev, p, 0.05, 0.05));
+      if (prev) put("pkBlanco", beam(prev, p, 0.1, 0.08));
       prev = p;
+      for (const t of i < ST.n ? [0.25, 0.75] : []) {
+        const aa = a + ((ST.a1 - ST.a0) / ST.n) * t;
+        const hh = KZ + rise * (i + 1);
+        const q0 = P(r, aa, hh - 0.03);
+        put(t < 0.5 ? "pkRojoBal" : "pkBlanco", cyl(q0[0], q0[2], hh - 0.03, hh + 0.84, 0.035, 0.05, 6));
+      }
     }
   }
   // outer railing of the landing
@@ -147,14 +153,14 @@ export function buildKiosco(put: Put) {
     for (let i = 0; i <= n; i++) {
       const a = la0 + ((la1 - la0) * i) / n;
       const p = P(ST.r1 - 0.06, a, KZ + DECK_H + 0.95);
-      put("pkHierro", beam([p[0], KZ + DECK_H, p[2]], p, 0.035));
-      if (prev) put("pkHierro", beam(prev, p, 0.05, 0.05));
+      put(i % 2 ? "pkRojoBal" : "pkBlanco", beam([p[0], KZ + DECK_H, p[2]], p, 0.07));
+      if (prev) put("pkBlanco", beam(prev, p, 0.1, 0.08));
       prev = p;
     }
   }
 
   // Mesas con sombrilla sobre el andén perimetral del kiosco.
-  for (const deg of [135, 225, 292]) {
+  for (const deg of [20, 250, 300]) {
     const a = (deg * Math.PI) / 180;
     cafeSet(put, cx + 7.0 * Math.cos(a), cy + 7.0 * Math.sin(a), KZ, a, deg === 225 ? 1 : 0, 0.92);
   }

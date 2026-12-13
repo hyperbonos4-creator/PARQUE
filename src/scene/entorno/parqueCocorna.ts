@@ -26,6 +26,7 @@ import { KZ, buildKiosco } from "./kiosco.ts";
 import { arbol, banca, caneca, farol, jardineraCircular, jardineraRect, palma } from "./mobiliario.ts";
 import { buildArco, buildCasetas, buildCirculo, cafeCuadrada, moto } from "./casetas.ts";
 import { buildCalleComercial } from "./calleComercial.ts";
+import { FONDO_MATERIALS, FONDO_TILE, buildFondoCl21, fondoMaterials } from "./fondoCl21.ts";
 import { buildTerreno } from "./montanas.ts";
 import { BEDS, CURB_UP, FACADE_CX, KIOSK, L, PALMS, PEATONAL, TREES, canvasTexture, freeSpot, parkZ, slab, stZ } from "./parqueKit.ts";
 
@@ -39,6 +40,7 @@ export const PK_TILE: Record<string, number | [number, number]> = {
   pkTejaGris: [1.2, 1.2],
   pkLadrilloMuro: [1.0, 0.5],
   pkConcreto: 2.4,
+  ...FONDO_TILE,
 };
 
 /** Park materials never cast sun shadows (the sun frustum is the building's; keeps the facade lit). */
@@ -49,6 +51,7 @@ export const PK_SHADOWLESS = [
   "pkMural", "pkReloj", "pkTerracota", "pkCesped",
   "pkCasetaCrema", "pkCasetaMadera", "pkPersiana", "pkPintura", "pkMalla", "pkMotoRoja", "pkMotoAzul", "pkRojoColonial",
   "pkAmarillo", "pkCremaFachada", "pkGris", "pkGrisClaro", "pkCupula", "pkLetrero1", "pkLetrero2", "pkLetrero3",
+  ...FONDO_MATERIALS,
 ];
 
 function hash(n: number) {
@@ -257,6 +260,7 @@ export function parqueMaterials(): Record<string, THREE.Material> {
     pkLetrero1: std("#1f6f45", 0.6),
     pkLetrero2: std("#c23a2a", 0.6),
     pkLetrero3: std("#2b4f93", 0.6),
+    ...fondoMaterials(),
   };
 }
 
@@ -332,6 +336,8 @@ export function buildParqueCocorna(put: Put) {
   // ---- Calle peatonal oriental: sombrillas y la fila de edificios de 3–5 pisos
   void PEATONAL;
   buildCalleComercial(put);
+  // ---- (t68) Fondo de la calle frente al edificio: Cl. 21 y su fila comercial de frente a la cámara
+  buildFondoCl21(put);
 
   // ---- Faroles coloniales, bancas y canecas
   const lamp = (x: number, y: number) => {

@@ -19,7 +19,7 @@ import { TOWER_FIRE_DOORS } from "../src/towerDoors.ts";
 import { APT_DOORS, aptBuilt, aptDoorsOf, aptSwingHits } from "../src/apartmentDoors.ts";
 import { PARK_BALCONY_FLOORS, ROOF_GUTTER_RECT, TERRACE_DIVIDERS, TERRACE_DIVIDER_H, VENTILADEROS, exteriorGrilles, ventWallRect, isStairArrivalDoor, isStairDoorWall, roofFacets, roofTileZ, TERRACE_PARAPET_H, TERRACE_Y, VOID_NORTH, floorZ as floorZOf, terraceParapet, TOWER_LOBBY, TOWER_SLAB, TOWER_VOID, apartmentAt, apartments, furnitureOf, parkBalconies, parkWindows, plan as towerPlan, slabHoles, towerCollision } from "../src/torre.ts";
 import { AMARILLO, BACK_Y, CASA, CHURCH, COLONIALES } from "../src/scene/entorno/hitosParque.ts";
-import { CASETAS, CIRCLE, FACADE_CX, GOAL, KIOSK, L as PK, PEATONAL, TREES, casetaX0 } from "../src/scene/entorno/parqueKit.ts";
+import { CASETAS, CIRCLE, FACADE_CX, FONDO, GOAL, KIOSK, L as PK, PEATONAL, STREET_AXIS_Y, TREES, casetaX0 } from "../src/scene/entorno/parqueKit.ts";
 import { ROW_Y0, ROW_Y1 } from "../src/scene/entorno/calleComercial.ts";
 import { BENCHES, CHAIRS, COURT, DECK, FIELD, FOUNTAIN, INLAY, PASSAGE, PLANTERS, STAIRS, TABLES, TABLE_STYLES, UMBRELLAS, VOID, TECH_ROOM, TECH_RACKS, plazaObstacles, walkablePartitions } from "../src/plaza.ts";
 
@@ -2665,10 +2665,28 @@ function fmtTower(z: number) {
     ["edificio amarillo", AMARILLO.x0, BACK_Y - 11, AMARILLO.x1, BACK_Y],
     ...COLONIALES.map(([a, b], i) => ["colonial " + i, a, BACK_Y - 10, b, BACK_Y] as [string, number, number, number, number]),
     ["fila comercial", PEATONAL.rowX, ROW_Y1, PEATONAL.rowX + 13, ROW_Y0],
+    ["fila del fondo (Cl. 21)", PEATONAL.rowX, FONDO.y1, PEATONAL.rowX + 13, FONDO.y0],
   ];
-  for (const [n, , , , y1] of rects) {
+  // (t68) solo la fila del otro lado de la Cl. 21 (x ≥ 56.5, a > 25 m del lote) puede quedar a la
+  // altura de la calle frontal, cerrando el fondo de la calle; entre el lote y la Cl. 21 nada construido
+  const lotEast = PW + 2.6;
+  for (const [n, x0, , x1, y1] of rects) {
     checks++;
-    if (y1 > PK.parkY1 - 1.5) fail(`entorno: ${n} queda a la altura del edificio (y = ${y1.toFixed(2)}): los costados deben estar libres`);
+    if (y1 > PK.parkY1 - 1.5) {
+      if (x0 < PEATONAL.x1 + 2 || x0 - lotEast < 25) fail(`entorno: ${n} queda a la altura del edificio sin la Cl. 21 de por medio (x = ${x0.toFixed(2)}…${x1.toFixed(2)}, y = ${y1.toFixed(2)}): los costados deben estar libres`);
+      if (y1 > FONDO.northEnd) fail(`entorno: ${n} sigue al norte a lo largo del costado del edificio (y = ${y1.toFixed(2)})`);
+    }
+  }
+  checks++;
+  if (!(FONDO.y0 > PK.northY + 3 && FONDO.y1 < PK.parkY1 - 3) || Math.abs(FONDO.y0 - FONDO.lens[0] - FONDO.lens[1] - FONDO.lens[2] / 2 - STREET_AXIS_Y) > 1e-6 || Math.abs(FONDO.y1 - ROW_Y0) > 1e-6)
+    fail("entorno: la fila del fondo no cierra la calle frente al edificio (centrada en su eje) o no empalma con la fila frente al parque");
+  {
+    const fd = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../src/scene/entorno/fondoCl21.ts"), "utf8");
+    const kq = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../src/scene/entorno/kiosco.ts"), "utf8");
+    checks++;
+    if (!/PLANEX/.test(fd) || !/EL TRAPICHE/.test(fd) || !/SAZÓN CASERO/.test(fd) || !/CASCADAS/.test(fd) || !/XICRED/.test(fd) || !/pkMateraMural/.test(fd)) fail("entorno: faltan letreros / materas pintadas de la fila del fondo de la calle");
+    checks++;
+    if (!/pkRojoBal/.test(kq) || !/a0: \(92 \* Math\.PI\)/.test(kq)) fail("entorno: la escalera del kiosco debe tener balaustres rojos y blancos y mirar a la calle del edificio");
   }
   checks++;
   const cx0 = casetaX0(0);
@@ -2687,6 +2705,7 @@ function fmtTower(z: number) {
     if (!/GRIS CLARO/.test(pq) || /Ladrillo terracota del piso del parque/.test(pq)) fail("entorno: la plaza del parque debe ser gris claro (no ladrillo terracota)");
   }
   ent.push(`iglesia de frente a la fachada en x ${CHURCH.x0.toFixed(1)}–${CHURCH.x1.toFixed(1)}, escalinata desde y = ${CHURCH.foot.toFixed(1)}, fachada y = ${CHURCH.fy.toFixed(1)}`);
+  ent.push(`fondo de la calle: 5 fachadas en x = ${PEATONAL.rowX}, y ${FONDO.y0.toFixed(1)}…${FONDO.y1.toFixed(1)} (eje ${STREET_AXIS_Y.toFixed(2)}), lote hasta x = ${lotEast.toFixed(2)}`);
   ent.push(`${CASETAS.n} casetas x ${cx0.toFixed(1)}–${cx1.toFixed(1)}, kiosco (${KIOSK.x}, ${KIOSK.y}), fila comercial x ≥ ${PEATONAL.rowX} y ${ROW_Y0}…${ROW_Y1.toFixed(1)}; costados libres`);
   console.log("entorno: " + ent.join("; "));
 }
