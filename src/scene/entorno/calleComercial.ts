@@ -107,8 +107,6 @@ const ROW: Array<[number, number, string, string, Bloque["roof"], Bloque["balcon
   [5.0, 3, "pkCremaFachada", "pkRojoColonial", "teja", "ventana", "pkLetrero1"],
   [6.0, 4, "pkLadrilloMuro", "pkMadera", "plana", "corrido", "pkLetrero2"],
   [5.5, 4, "pkBlanco", "pkRojoColonial", "teja", "corrido", "pkLetrero3"],
-  [6.5, 5, "pkBlanco", "pkMadera", "plana", "ventana", "pkLetrero1"],
-  [5.0, 3, "pkCremaFachada", "pkMadera", "teja", "corrido", "pkLetrero2"],
 ];
 /** Fila oriental frente al parque: sigue al sur de la fila del fondo de nuestra calle (fondoCl21.ts) hasta la Calle 20. */
 export const ROW_Y0 = FONDO.y1;
@@ -125,11 +123,11 @@ export function buildCalleComercial(put: Put) {
     y -= len;
   });
   // dos filas de mesas con sombrillas cuadradas verde claro / blancas a lo largo de la peatonal
-  const xs = [PEATONAL.x0 + 2.2, PEATONAL.x1 - 2.0];
+  const xs = [PEATONAL.rowX - 4.5, PEATONAL.rowX - 9.5];
   xs.forEach((x, r) => {
     let k = 0;
     for (let yy = ROW_Y0 - 1.5; yy > L.parkY0 + 1.6; yy -= 3.3) {
-      cafeCuadrada(put, x, yy, parkZ(x) - 0.15 + 0.005, (k % 2) * 0.25, (k + r) % 4 !== 3);
+      cafeCuadrada(put, x, yy, parkZ(x) + 0.005, (k % 2) * 0.25, (k + r) % 4 !== 3);
       k++;
     }
   });

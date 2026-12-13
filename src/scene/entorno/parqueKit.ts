@@ -61,21 +61,24 @@ export const CIRCLE = { x: 39.2, y: -21.5, r: 3.0 };
 export const GOAL = { x: 44.2, y: -14.6, w: 3.0, h: 2.0, d: 0.9 };
 
 /** Calle oriental = Cl. 21 (izquierda desde los balcones) y la fila de edificios al otro lado. */
-export const PEATONAL = { x0: 46, x1: 54, rowX: 56.5 };
+export const PEATONAL = { x0: 46, x1: 54, rowX: 68 };
 
 /** Eje de la calle frente al edificio (entre la cuneta y el bordillo del parque). */
 export const STREET_AXIS_Y = (L.northY + L.parkY1) / 2;
 /**
  * (t68) Fila comercial del fondo de nuestra calle, de frente a la cámara sobre la Cl. 21: largos
- * de las 5 fachadas de norte a sur; la central (PLANEX / EL TRAPICHE) centrada en el eje.
+ * de las 5 fachadas de norte a sur; la primera (…XICRED) empieza en el eje de la calle.
  */
 const FONDO_LENS = [6.5, 7.0, 8.0, 7.0, 6.0];
 export const FONDO = {
   lens: FONDO_LENS,
-  y0: STREET_AXIS_Y + FONDO_LENS[2] / 2 + FONDO_LENS[0] + FONDO_LENS[1],
-  y1: STREET_AXIS_Y - FONDO_LENS[2] / 2 - FONDO_LENS[3] - FONDO_LENS[4],
-  /** borde norte de la Cl. 21 / del andén abierto al oriente del edificio. */
+  /** (t71) la fila arranca en el EJE de nuestra calle (punto de fuga) y sigue hacia el parque (−y). */
+  y0: STREET_AXIS_Y,
+  y1: STREET_AXIS_Y - FONDO_LENS.reduce((s, v) => s + v, 0),
+  /** borde norte de la plazoleta abierta al oriente del edificio. */
   northEnd: 16,
+  /** la Cl. 21 y su andén siguen de largo hacia el norte (sin edificios de frente). */
+  streetEnd: 70,
 };
 
 /** Ceibas / samanes: x, y, altura, radio de copa (mitad derecha y detrás del kiosco). */

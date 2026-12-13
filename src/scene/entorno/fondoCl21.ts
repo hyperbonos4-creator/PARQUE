@@ -13,7 +13,7 @@
  *  5. blanco con letrero verde "RESTAURANTE".
  * Delante: mesas de madera con sombrillas cuadradas blancas, materas cuadradas de concreto
  * pintadas con murales (azul, verde, rojo) con palmas y plantas, motos y carros parqueados.
- * Todo queda al otro lado de la Cl. 21 (x ≥ 56.5): ninguna edificación toca los costados del
+ * Todo queda al otro lado de la Cl. 21 (x ≥ PEATONAL.rowX): ninguna edificación toca los costados del
  * edificio; entre él y la Cl. 21 solo hay andén / plazoleta abierta.
  */
 import * as THREE from "three";
@@ -341,23 +341,27 @@ function carro(put: Put, x: number, y: number, h: number, a: number, m: string) 
 export function buildFondoCl21(put: Put) {
   // piso: Cl. 21 (x 46–54) y su andén oriental siguen al norte de nuestra calle; al oriente del
   // edificio, entre su lote y la Cl. 21, solo andén / plazoleta abierta (sin edificaciones)
-  slab(put, "pkAdoquin", PEATONAL.x0, PEATONAL.x1, L.northY, FONDO.northEnd, 0, 0.55);
-  slab(put, "andenTile", PEATONAL.x1, PEATONAL.rowX, L.northY - 0.3, FONDO.northEnd, CURB_UP, 0.7);
+  slab(put, "pkAdoquin", PEATONAL.x0, PEATONAL.x1, L.northY, FONDO.streetEnd, 0, 0.55);
+  slab(put, "andenTile", PEATONAL.x1, PEATONAL.rowX, L.northY - 0.3, FONDO.streetEnd, CURB_UP, 0.7);
+  // bordillo del lado occidental de la Cl. 21 más allá de la plazoleta (sigue de largo al norte)
+  slab(put, "pkConcreto", PEATONAL.x0 - 0.3, PEATONAL.x0, FONDO.northEnd, FONDO.streetEnd, CURB_UP, 0.7);
   slab(put, "andenTile", BASE_X1 + 0.1, PEATONAL.x0, L.northY, FONDO.northEnd, CURB_UP, 0.7);
   slab(put, "pkConcreto", BASE_X1 + 0.1, PEATONAL.x0, L.northY - 0.3, L.northY, CURB_UP, 0.7);
   edificiosFondo(put);
   // mesas con sombrilla cuadrada blanca y materas pintadas delante de la fila del fondo
   const hz = parkZ(50) - CURB_UP + 0.005;
   let k = 0;
+  const hzA = parkZ(PEATONAL.rowX) + 0.005;
   for (let yy = FONDO.y0 - 1.6; yy > FONDO.y1 + 1.5; yy -= 3.1) {
-    cafeCuadrada(put, PEATONAL.x1 - 2.0, yy, hz, 0, false);
-    matera(put, PEATONAL.x1 - 4.4, yy - 1.55, hz, k);
+    cafeCuadrada(put, PEATONAL.rowX - 4.5, yy, hzA, 0, false);
+    matera(put, PEATONAL.rowX - 6.9, yy - 1.55, hzA - 0.005, k);
     k++;
   }
   // motos y carros parqueados sobre la Cl. 21 (lado del parque/edificio)
-  for (let i = 0; i < 6; i++) moto(put, PEATONAL.x0 + 1.0, FONDO.y0 - 2 - i * 1.1, hz, 0.05 * (i % 2), i + 1);
+  for (let i = 0; i < 6; i++) moto(put, PEATONAL.x0 + 1.0, FONDO.y0 - 3 - i * 1.1, hz, 0.05 * (i % 2), i + 1);
   carro(put, PEATONAL.x0 + 1.2, 13.4, hz, Math.PI / 2, "pkCarro1");
-  carro(put, PEATONAL.x0 + 1.2, -15.8, hz, Math.PI / 2, "pkCarro2");
+  carro(put, PEATONAL.x0 + 1.2, FONDO.y0 - 11.5, hz, Math.PI / 2, "pkCarro2");
+  carro(put, PEATONAL.x1 - 1.4, FONDO.y0 - 7, hz, Math.PI / 2, "pkCarro1");
   // del lado de nuestro edificio, mesas de café con sombrillas blancas en la plazoleta
   for (const x of [34.5, 38.5, 42.5]) cafeCuadrada(put, x, 0.6, parkZ(x) + 0.012, 0, false);
 }

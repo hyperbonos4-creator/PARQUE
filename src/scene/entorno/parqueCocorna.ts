@@ -275,10 +275,10 @@ export function buildParqueCocorna(put: Put) {
   slab(put, "pkAdoquin", BASE_X1, stX1, parkY1, northY, 0, 0.55);
   // bordillo norte de las prolongaciones de la Calle 21 (borde del entorno)
   slab(put, "pkConcreto", stX0 - walk, BASE_X0, northY - 0.3, northY, CURB_UP, 0.7);
-  slab(put, "pkConcreto", BASE_X1, stX1 + walk, northY - 0.3, northY, CURB_UP, 0.7);
+  slab(put, "pkConcreto", BASE_X1, PEATONAL.x1, northY - 0.3, northY, CURB_UP, 0.7);
   // andenes exteriores (oriente frente a la iglesia, sur frente a la Casa de la Cultura, occidente)
   slab(put, "andenTile", stX0 - walk, stX0, stY0 - walk - 0.5, northY - 0.3, CURB_UP, 0.7);
-  slab(put, "andenTile", stX1, stX1 + walk, stY0 - walk - 0.5, northY - 0.3, CURB_UP, 0.7);
+  slab(put, "andenTile", stX1, PEATONAL.rowX, stY0 - walk - 0.5, northY - 0.3, CURB_UP, 0.7);
   slab(put, "andenTile", stX0, stX1, stY0 - walk - 0.5, stY0, CURB_UP, 0.7);
   // marcas viales blancas desgastadas: ejes discontinuos y flechas
   for (let y = stY0 + 2; y < parkY1 - 2; y += 3.2) {

@@ -2670,6 +2670,8 @@ function fmtTower(z: number) {
   // (t68) solo la fila del otro lado de la Cl. 21 (x ≥ 56.5, a > 25 m del lote) puede quedar a la
   // altura de la calle frontal, cerrando el fondo de la calle; entre el lote y la Cl. 21 nada construido
   const lotEast = PW + 2.6;
+  checks++;
+  if (FONDO.y0 > STREET_AXIS_Y + 1e-6 || PEATONAL.rowX - lotEast < 30) fail("entorno: hay edificios del fondo al norte del eje de la calle o demasiado cerca del lote");
   for (const [n, x0, , x1, y1] of rects) {
     checks++;
     if (y1 > PK.parkY1 - 1.5) {
@@ -2678,8 +2680,8 @@ function fmtTower(z: number) {
     }
   }
   checks++;
-  if (!(FONDO.y0 > PK.northY + 3 && FONDO.y1 < PK.parkY1 - 3) || Math.abs(FONDO.y0 - FONDO.lens[0] - FONDO.lens[1] - FONDO.lens[2] / 2 - STREET_AXIS_Y) > 1e-6 || Math.abs(FONDO.y1 - ROW_Y0) > 1e-6)
-    fail("entorno: la fila del fondo no cierra la calle frente al edificio (centrada en su eje) o no empalma con la fila frente al parque");
+  if (!(FONDO.y0 < PK.northY && FONDO.y0 > FONDO.y1 && FONDO.y1 > PK.stY0 - 6) || Math.abs(FONDO.y0 - STREET_AXIS_Y) > 1e-6 || Math.abs(FONDO.y1 - ROW_Y0) > 1e-6)
+    fail("entorno: la fila del fondo no arranca en el eje de la calle frente al edificio o no empalma con la fila frente al parque");
   {
     const fd = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../src/scene/entorno/fondoCl21.ts"), "utf8");
     const kq = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../src/scene/entorno/kiosco.ts"), "utf8");
