@@ -118,6 +118,10 @@ export function propsMaterials(): Record<string, THREE.Material> {
     ppPosteAmarillo: std("#f0c419", 0.4, { metalness: 0.4 }),
     ppVerdeOscuro: std("#1f3b27", 0.45, { metalness: 0.35 }),
     ppAzulPad: std("#2152a6", 0.55),
+    ppRojoPad: std("#b8231f", 0.55),
+    ppGloboVerde: std("#3fae3a", 0.3),
+    ppGloboRosa: std("#ee6fae", 0.3),
+    ppGloboAzul: std("#2f7fe0", 0.3),
     ppVerdePad: std("#2f8a3a", 0.55),
     ppBola0: std("#e53935", 0.4),
     ppBola1: std("#fdd835", 0.4),
@@ -146,7 +150,7 @@ export function propsMaterials(): Record<string, THREE.Material> {
 }
 export const PROPS_MATERIALS = [
   "ppAdoquinRojo", "ppTierra", "ppMos0", "ppMos1", "ppMos2", "ppMos3", "ppMos4", "ppAmarillo", "ppAzul", "ppNegro", "ppNet",
-  "ppPosteRojo", "ppPosteAmarillo", "ppVerdeOscuro", "ppAzulPad", "ppVerdePad", "ppBola0", "ppBola1", "ppBola2", "ppBola3",
+  "ppPosteRojo", "ppPosteAmarillo", "ppVerdeOscuro", "ppAzulPad", "ppVerdePad", "ppRojoPad", "ppGloboVerde", "ppGloboRosa", "ppGloboAzul", "ppBola0", "ppBola1", "ppBola2", "ppBola3",
   "ppBlancoMetal", "ppGrisPoste", "ppLuz", "ppCono", "ppLona", "ppSombAzul", "ppSombRoja", "ppSombBlanca", "ppTechoVerde",
   "ppAutoBlanco", "ppVidrioAuto", "ppLlanta", "ppFaro", "ppStop", "ppMotoNegra", "ppMotoAzul", "ppMotoRoja", "ppMotoBlanca", "ppMotoGris",
 ];
@@ -298,7 +302,9 @@ export function letrasCocorna(put: Put, x: number, y: number, h: number, a: numb
   const gap = 0.12;
   const total = widths.reduce((s, w) => s + w, 0) + gap * (word.length - 1);
   const plinthH = 0.45;
-  p("ppAmarillo", box(-total / 2 - 0.35, 0, -0.5, total / 2 + 0.35, plinthH - 0.12, 0.5));
+  // pedestal amarillo con franja roja fina y remate azul
+  p("ppAmarillo", box(-total / 2 - 0.35, 0, -0.5, total / 2 + 0.35, plinthH - 0.17, 0.5));
+  p("ppRojoPad", box(-total / 2 - 0.36, plinthH - 0.17, -0.51, total / 2 + 0.36, plinthH - 0.12, 0.51));
   p("ppAzul", box(-total / 2 - 0.37, plinthH - 0.12, -0.52, total / 2 + 0.37, plinthH, 0.52));
   let cx = -total / 2;
   geos.forEach((g, i) => {
@@ -346,7 +352,7 @@ function pelotas(put: Put, x: number, y: number, h: number, ax: number, ay: numb
 }
 
 /** Cama elástica redonda con malla negra; poste/marco/protector según la foto. */
-export function trampolinRedondo(put: Put, x: number, y: number, h: number, R: number, poste: string, marco: string, pad: string, bolas: number, seed: number) {
+export function trampolinRedondo(put: Put, x: number, y: number, h: number, R: number, poste: string, marco: string, pad: string, bolas: number, seed: number, globos = false) {
   const p = placer(put, x, y, h, 0);
   const top = 0.78;
   for (let k = 0; k < 6; k++) {
@@ -370,6 +376,13 @@ export function trampolinRedondo(put: Put, x: number, y: number, h: number, R: n
     p(poste, limb([R * c, top, R * s], [R * c, 2.35, R * s], 0.024, 0.024, 6));
     p(poste, limb([R * c, 2.35, R * s], [(R - 0.12) * c, 2.68, (R - 0.12) * s], 0.024, 0.024, 6));
     p("ppNegro", limb([R * c, top + 0.05, R * s], [R * c, 1.5, R * s], 0.04, 0.04, 6)); // espuma
+    if (globos) {
+      // globos de colores (verde, rosa, azul) sobre la punta de cada poste
+      const gl = new THREE.SphereGeometry(0.17, 10, 8);
+      gl.scale(1, 1.15, 1);
+      gl.translate((R - 0.12) * c, 2.68 + 0.19, (R - 0.12) * s);
+      p(["ppGloboVerde", "ppGloboRosa", "ppGloboAzul"][k % 3], gl);
+    }
   }
   p("ppNet", malla(R - 0.03, top + 0.05, 2.62));
   const ring = new THREE.TorusGeometry(R - 0.12, 0.012, 4, 48);
@@ -380,28 +393,28 @@ export function trampolinRedondo(put: Put, x: number, y: number, h: number, R: n
 }
 
 /** Cama elástica rectangular de postes rojos con pelotas de colores. */
-export function trampolinRect(put: Put, x: number, y: number, h: number, a: number, w: number, d: number, bolas: number, seed: number) {
+export function trampolinRect(put: Put, x: number, y: number, h: number, a: number, w: number, d: number, bolas: number, seed: number, poste = "ppPosteRojo", pad = "ppAzulPad") {
   const p = placer(put, x, y, h, a);
   const top = 0.8;
   const hw = w / 2;
   const hd = d / 2;
   const corners = [[-hw, -hd], [hw, -hd], [hw, hd], [-hw, hd]];
-  for (const [cx, cz] of corners) p("ppPosteRojo", limb([cx, 0, cz], [cx, top, cz], 0.03, 0.03, 6));
+  for (const [cx, cz] of corners) p(poste, limb([cx, 0, cz], [cx, top, cz], 0.03, 0.03, 6));
   for (let i = 0; i < 4; i++) {
     const [ax, az] = corners[i];
     const [bx, bz] = corners[(i + 1) % 4];
-    p("ppPosteRojo", limb([ax, top, az], [bx, top, bz], 0.035, 0.035, 6));
-    p("ppPosteRojo", limb([ax, 0.03, az], [bx, 0.03, bz], 0.025, 0.025, 5));
+    p(poste, limb([ax, top, az], [bx, top, bz], 0.035, 0.035, 6));
+    p(poste, limb([ax, 0.03, az], [bx, 0.03, bz], 0.025, 0.025, 5));
   }
-  p("ppAzulPad", box(-hw - 0.05, top - 0.01, -hd - 0.05, hw + 0.05, top + 0.06, -hd + 0.25));
-  p("ppAzulPad", box(-hw - 0.05, top - 0.01, hd - 0.25, hw + 0.05, top + 0.06, hd + 0.05));
-  p("ppAzulPad", box(-hw - 0.05, top - 0.01, -hd + 0.25, -hw + 0.25, top + 0.06, hd - 0.25));
-  p("ppAzulPad", box(hw - 0.25, top - 0.01, -hd + 0.25, hw + 0.05, top + 0.06, hd - 0.25));
+  p(pad, box(-hw - 0.05, top - 0.01, -hd - 0.05, hw + 0.05, top + 0.06, -hd + 0.25));
+  p(pad, box(-hw - 0.05, top - 0.01, hd - 0.25, hw + 0.05, top + 0.06, hd + 0.05));
+  p(pad, box(-hw - 0.05, top - 0.01, -hd + 0.25, -hw + 0.25, top + 0.06, hd - 0.25));
+  p(pad, box(hw - 0.25, top - 0.01, -hd + 0.25, hw + 0.05, top + 0.06, hd - 0.25));
   p("ppNegro", box(-hw + 0.25, top - 0.03, -hd + 0.25, hw - 0.25, top, hd - 0.25));
   const posts = [[-hw, -hd], [0, -hd], [hw, -hd], [hw, hd], [0, hd], [-hw, hd]];
-  for (const [cx, cz] of posts) p("ppPosteRojo", limb([cx, top, cz], [cx, 2.6, cz], 0.028, 0.028, 6));
+  for (const [cx, cz] of posts) p(poste, limb([cx, top, cz], [cx, 2.6, cz], 0.028, 0.028, 6));
   for (const [ax, az, bx, bz] of [[-hw, -hd, hw, -hd], [-hw, hd, hw, hd], [-hw, -hd, -hw, hd], [hw, -hd, hw, hd]])
-    p("ppPosteRojo", limb([ax, 2.6, az], [bx, 2.6, bz], 0.022, 0.022, 5));
+    p(poste, limb([ax, 2.6, az], [bx, 2.6, bz], 0.022, 0.022, 5));
   const sides: Array<[number, number, number, number]> = [
     [0, -hd, w, 0],
     [0, hd, w, 0],
@@ -414,7 +427,7 @@ export function trampolinRect(put: Put, x: number, y: number, h: number, a: numb
     g.translate(cx, (2.6 + top + 0.05) / 2, cz);
     p("ppNet", g);
   }
-  pelotas(p, 0, 0, top, hw - 0.4, hd - 0.4, bolas, seed);
+  if (bolas) pelotas(p, 0, 0, top, hw - 0.4, hd - 0.4, bolas, seed);
 }
 
 /** Valla metálica blanca de contención (tramos de 2 m sobre patas planas). */

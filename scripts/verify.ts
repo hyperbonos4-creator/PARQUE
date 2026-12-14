@@ -20,7 +20,7 @@ import { TOWER_FIRE_DOORS } from "../src/towerDoors.ts";
 import { APT_DOORS, aptBuilt, aptDoorsOf, aptSwingHits } from "../src/apartmentDoors.ts";
 import { PARK_BALCONY_FLOORS, ROOF_GUTTER_RECT, TERRACE_DIVIDERS, TERRACE_DIVIDER_H, VENTILADEROS, exteriorGrilles, ventWallRect, isStairArrivalDoor, isStairDoorWall, roofFacets, roofTileZ, TERRACE_PARAPET_H, TERRACE_Y, VOID_NORTH, floorZ as floorZOf, terraceParapet, TOWER_LOBBY, TOWER_SLAB, TOWER_VOID, apartmentAt, apartments, furnitureOf, parkBalconies, parkWindows, plan as towerPlan, slabHoles, towerCollision } from "../src/torre.ts";
 import { AMARILLO, BACK_Y, CASA, CHURCH, COLONIALES } from "../src/scene/entorno/hitosParque.ts";
-import { CASETAS, CIRCLE, FACADE_CX, FAN_PALM, FONDO, FONDO_SPEC, GOAL, KIOSK, L as PK, PALMS, PEATONAL, PUESTO, TERRAZA_K, MOTO_K, STREET_AXIS_Y, TREES, TREE_KIND, casetaX0, freeSpot, motoRows, planterR } from "../src/scene/entorno/parqueKit.ts";
+import { BEDS, CASETAS, CIRCLE, FACADE_CX, FAN_PALM, LETRAS, TRAMPOLINES, FONDO, FONDO_SPEC, GOAL, KIOSK, L as PK, PALMS, PEATONAL, PUESTO, TERRAZA_K, MOTO_K, STREET_AXIS_Y, TREES, TREE_KIND, casetaX0, freeSpot, motoRows, planterR } from "../src/scene/entorno/parqueKit.ts";
 import { arbolTropical } from "../src/scene/entorno/arboles.ts";
 import { ROW_Y0, ROW_Y1 } from "../src/scene/entorno/calleComercial.ts";
 import { BENCHES, CHAIRS, COURT, DECK, FIELD, FOUNTAIN, INLAY, PASSAGE, PLANTERS, STAIRS, TABLES, TABLE_STYLES, UMBRELLAS, VOID, TECH_ROOM, TECH_RACKS, plazaObstacles, walkablePartitions } from "../src/plaza.ts";
@@ -2829,7 +2829,7 @@ function fmtTower(z: number) {
     if (PALMS.length !== 0 || (pq.match(/palmaAbanico\(put/g) ?? []).length !== 1 || FAN_PALM[1] > PK.parkY0 + 4) fail("entorno: una sola palma (de abanico) y en el lado de la Cl. 20");
     for (const [what, re] of [
       ["letras COCORNÁ", /letrasCocorna\(put/],
-      ["camas elásticas", /trampolinRedondo\(put[\s\S]*trampolinRect\(put[\s\S]*trampolinRedondo\(put/],
+      ["camas elásticas", /trampolinRect\(put[\s\S]*trampolinRedondo\(put[\s\S]*trampolinRedondo\(put/],
       ["valla blanca", /vallaBlanca\(put/],
       ["graderío", /graderio\(put/],
       ["kiosquito de techo verde", /pergolaVerde\(put/],
@@ -2849,6 +2849,67 @@ function fmtTower(z: number) {
     if (!/ÁRBOL|tilde de la Á/.test(pp)) fail("entorno: las letras deben decir COCORNÁ con tilde");
     checks++;
     if (freeSpot(11.5, -37, 0.5) || freeSpot(FAN_PALM[0], FAN_PALM[1], 0.3)) fail("entorno: freeSpot no respeta las jardineras");
+    {
+      // (t84) sitios marcados por el cliente: 1 = cama rectangular donde estaba la redonda de borde
+      // azul (+x, al norte del kiosco); 2 = redonda de postes rojos con globos y letras COCORNÁ
+      // frente a la iglesia, mirando a la iglesia; 3 = redonda verde y valla blanca en la esquina
+      // −x / −y. Exactamente 3 camas elásticas y unas letras en todo el parque.
+      const T = TRAMPOLINES;
+      const nRect = (pq.match(/trampolinRect\(put/g) ?? []).length;
+      const nRound = (pq.match(/trampolinRedondo\(put/g) ?? []).length;
+      const nLet = (pq.match(/letrasCocorna\(put/g) ?? []).length;
+      const nBar = (pq.match(/vallaBlanca\(put/g) ?? []).length;
+      checks++;
+      if (nRect + nRound !== 3 || nRect !== 1 || nRound !== 2) fail("entorno: deben haber exactamente 3 camas elásticas (1 rectangular + 2 redondas), hay " + (nRect + nRound));
+      checks++;
+      if (nLet !== 1 || nBar !== 1) fail("entorno: unas solas letras COCORNÁ y una sola valla blanca");
+      checks++;
+      if (!/trampolinRect\(put, T\.cuadrado\.x/.test(pq) || Math.hypot(T.cuadrado.x - 40.5, T.cuadrado.y + 37.6) > 1.0 || !(T.cuadrado.x > KIOSK.x + KIOSK.platR && T.cuadrado.y < KIOSK.y))
+        fail("entorno: sitio 1: la cama rectangular debe ir donde estaba la redonda (+x, al norte del kiosco)");
+      checks++;
+      if (!/trampolinRect\([^;]*"ppPosteAmarillo", "ppNegro"\)/.test(pq)) fail("entorno: sitio 1: la cama rectangular lleva postes amarillos y lona oscura");
+      const churchAxis = 17.7;
+      checks++;
+      if (!/trampolinRedondo\(put, T\.redondo\.x/.test(pq) || !/letrasCocorna\(put, LETRAS\.x, LETRAS\.y/.test(pq)) fail("entorno: sitio 2: faltan la cama redonda o las letras");
+      checks++;
+      if (Math.abs(T.redondo.x - churchAxis) > 6.5 || Math.abs(LETRAS.x - churchAxis) > 4 || T.redondo.y > PK.parkY0 + 6 || LETRAS.y > PK.parkY0 + 3.5)
+        fail("entorno: sitio 2: la cama redonda y las letras deben ir en el borde norte, frente a la iglesia");
+      checks++;
+      if (!(LETRAS.y < T.redondo.y) || Math.hypot(T.redondo.x - LETRAS.x, T.redondo.y - LETRAS.y) > 9) fail("entorno: sitio 2: las letras van al lado iglesia de la cama redonda, junto a ella");
+      checks++;
+      if (Math.abs(LETRAS.a - Math.PI) > 1e-6 || !/letrasCocorna\(put, LETRAS\.x, LETRAS\.y, parkZ\(LETRAS\.x\) \+ 0\.012, LETRAS\.a\)/.test(pq))
+        fail("entorno: sitio 2: las letras deben mirar hacia la iglesia (frente a −y)");
+      checks++;
+      if (!(T.redondo.x > LETRAS.x + LETRAS.len / 2 - 0.5)) fail("entorno: sitio 2: la cama redonda va a la izquierda de las letras vista desde dentro del parque (+x)");
+      checks++;
+      if (!/trampolinRedondo\(put, T\.redondo\.x[^;]*"ppPosteRojo"[^;]*"ppRojoPad"[^;]*, true\)/.test(pq)) fail("entorno: sitio 2: la cama redonda lleva postes rojos con globos y borde rojo");
+      checks++;
+      if (LETRAS.y - LETRAS.d / 2 < PK.parkY0 + 0.3 || (LETRAS.y + LETRAS.d / 2 > BEDS[1][1] && LETRAS.x + LETRAS.len / 2 > BEDS[1][0] && LETRAS.x - LETRAS.len / 2 < BEDS[1][2]))
+        fail("entorno: sitio 2: las letras se salen del parque o pisan la jardinera frente a la iglesia");
+      checks++;
+      if (!/trampolinRedondo\(put, T\.verde\.x/.test(pq) || T.verde.x > PK.parkX0 + 4 || T.verde.y > PK.parkY0 + 5 || T.verde.x - T.verde.R < PK.parkX0 || T.verde.y - T.verde.R < PK.parkY0)
+        fail("entorno: sitio 3: la cama redonda verde debe ir en la esquina −x / −y del parque");
+      checks++;
+      if (!/trampolinRedondo\(put, T\.verde\.x[^;]*"ppVerdeOscuro", "ppVerdeOscuro"/.test(pq)) fail("entorno: sitio 3: la cama redonda lleva marco y postes verde oscuro");
+      checks++;
+      const vb = T.valla;
+      const vx = (vb[0] + vb[2]) / 2;
+      if (!/vallaBlanca\(put, T\.valla\[0\]/.test(pq) || vx > T.verde.x - T.verde.R + 0.3 || vx < PK.parkX0 || Math.hypot(vx - T.verde.x, (vb[1] + vb[3]) / 2 - T.verde.y) > 3.5)
+        fail("entorno: sitio 3: la valla blanca va junto a la cama verde, al lado del bordillo");
+      for (let i = 0; i < TREES.length; i++) {
+        const [tx, ty] = TREES[i];
+        const [rx, ry] = planterR(i);
+        for (const [nm, t, rr] of [["redonda", T.redondo, T.redondo.R], ["verde", T.verde, T.verde.R]] as Array<[string, { x: number; y: number }, number]>) {
+          checks++;
+          if (Math.hypot((t.x - tx) / (rx + rr), (t.y - ty) / (ry + rr)) < 1) fail("entorno: la cama " + nm + " pisa la jardinera del árbol " + i);
+        }
+      }
+      checks++;
+      const kit = readFileSync(join(here, "../src/scene/entorno/parqueKit.ts"), "utf8");
+      const tdef = kit.slice(kit.indexOf("export const TRAMPOLINES"), kit.indexOf("export const GRADERIO"));
+      if (/T\.(amarillo|rojo)\b/.test(pq) || /amarillo:|rojo:/.test(tdef)) fail("entorno: quedan camas elásticas en los sitios viejos");
+      console.log("entorno t84: sitio 1 rectangular (" + T.cuadrado.x + ", " + T.cuadrado.y + "); sitio 2 redonda (" + T.redondo.x + ", " + T.redondo.y + ") + letras (" + LETRAS.x + ", " + LETRAS.y + "); sitio 3 verde (" + T.verde.x + ", " + T.verde.y + ")");
+    }
     console.log("entorno t83: " + TREES.length + " árboles procedimentales (" + TREE_KIND.join("/") + "), " + (rows.sur.length + rows.oeste.length) + " motos, 1 palma de abanico");
   }
   checks++;

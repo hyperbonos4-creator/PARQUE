@@ -147,12 +147,20 @@ export const BEDS: Array<[number, number, number, number]> = [
 ];
 
 /** (t83) Elementos del interior / bordes según las fotos (parqueProps.ts). */
-export const LETRAS = { x: 44.2, y: -29.8, a: Math.PI / 2, len: 9.2, d: 1.05 };
+/**
+ * (t84) Sitios marcados por el cliente (vista cenital, iglesia arriba, Cl. 21 a la izquierda):
+ *  1 = donde estaba la cama redonda de borde azul (+x, al norte del kiosco): solo la rectangular.
+ *  2 = borde norte, frente a la iglesia: cama redonda de postes rojos con globos y, al lado
+ *      iglesia, las letras COCORNÁ mirando hacia la iglesia (a = π: el frente mira a −y).
+ *  3 = esquina −x / −y (extremo iglesia, lado opuesto a la Cl. 21): cama redonda verde con la
+ *      valla blanca junto al bordillo.
+ */
+export const LETRAS = { x: 15.4, y: -52.7, a: Math.PI, len: 9.6, d: 1.05 };
 export const TRAMPOLINES = {
-  amarillo: { x: 40.5, y: -37.6, R: 1.85 },
-  rojo: { x: 41.2, y: -42.4, w: 3.4, d: 2.4 },
-  verde: { x: 36.6, y: -41.2, R: 1.45 },
-  valla: [37.2, -45.0, 41.6, -45.0] as [number, number, number, number],
+  cuadrado: { x: 40.5, y: -37.6, w: 3.4, d: 2.4 },
+  redondo: { x: 23.2, y: -50.4, R: 1.6 },
+  verde: { x: -12.3, y: -52.3, R: 1.45 },
+  valla: [-13.85, -53.8, -13.85, -50.4] as [number, number, number, number],
 };
 export const GRADERIO = { x0: -1.5, x1: 8.5, yFront: -50.9, yBack: -53.9 };
 export const PERGOLA = { x: 11.5, y: -28.6, w: 3.0 };
@@ -186,12 +194,12 @@ export function freeSpot(x: number, y: number, rad: number) {
   for (const [px, py] of PALMS) if (Math.hypot(x - px, y - py) < 1.2 + rad) return false;
   if (Math.hypot(x - FAN_PALM[0], y - FAN_PALM[1]) < 1.4 + rad) return false;
   const inR = (x0: number, y0: number, x1: number, y1: number) => x > x0 - rad && x < x1 + rad && y > y0 - rad && y < y1 + rad;
-  if (inR(LETRAS.x - LETRAS.d / 2 - 0.3, LETRAS.y - LETRAS.len / 2, LETRAS.x + LETRAS.d / 2 + 0.3, LETRAS.y + LETRAS.len / 2)) return false;
-  for (const t of [TRAMPOLINES.amarillo, TRAMPOLINES.verde]) if (Math.hypot(x - t.x, y - t.y) < t.R + 0.3 + rad) return false;
-  const tr = TRAMPOLINES.rojo;
+  if (inR(LETRAS.x - LETRAS.len / 2, LETRAS.y - LETRAS.d / 2 - 0.3, LETRAS.x + LETRAS.len / 2, LETRAS.y + LETRAS.d / 2 + 0.3)) return false;
+  for (const t of [TRAMPOLINES.redondo, TRAMPOLINES.verde]) if (Math.hypot(x - t.x, y - t.y) < t.R + 0.3 + rad) return false;
+  const tr = TRAMPOLINES.cuadrado;
   if (inR(tr.x - tr.w / 2 - 0.3, tr.y - tr.d / 2 - 0.3, tr.x + tr.w / 2 + 0.3, tr.y + tr.d / 2 + 0.3)) return false;
   const tv = TRAMPOLINES.valla;
-  if (inR(tv[0], tv[1] - 0.4, tv[2], tv[3] + 0.4)) return false;
+  if (inR(Math.min(tv[0], tv[2]) - 0.4, Math.min(tv[1], tv[3]), Math.max(tv[0], tv[2]) + 0.4, Math.max(tv[1], tv[3]))) return false;
   if (inR(GRADERIO.x0 - 0.3, GRADERIO.yBack, GRADERIO.x1 + 0.3, GRADERIO.yFront + 0.3)) return false;
   if (inR(PERGOLA.x - PERGOLA.w / 2 - 0.9, PERGOLA.y - PERGOLA.w / 2 - 0.9, PERGOLA.x + PERGOLA.w / 2 + 0.9, PERGOLA.y + PERGOLA.w / 2 + 0.9)) return false;
   if (inR(VENTAS.x0, VENTAS.y0, VENTAS.x1, VENTAS.y1)) return false;

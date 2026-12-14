@@ -255,9 +255,12 @@ const PARK_IN = 2.4; // ancho del andén perimetral del parque
 function buildInteriorT83(put: Put) {
   letrasCocorna(put, LETRAS.x, LETRAS.y, parkZ(LETRAS.x) + 0.012, LETRAS.a);
   const T = TRAMPOLINES;
-  trampolinRedondo(put, T.amarillo.x, T.amarillo.y, parkZ(T.amarillo.x) + 0.012, T.amarillo.R, "ppPosteAmarillo", "ppGrisPoste", "ppAzulPad", 0, 5);
-  trampolinRect(put, T.rojo.x, T.rojo.y, parkZ(T.rojo.x) + 0.012, 0, T.rojo.w, T.rojo.d, 46, 9);
-  trampolinRedondo(put, T.verde.x, T.verde.y, parkZ(T.verde.x) + 0.012, T.verde.R, "ppPosteRojo", "ppVerdeOscuro", "ppVerdePad", 28, 13);
+  // (t84) sitio 1: la rectangular, postes amarillos y lona oscura
+  trampolinRect(put, T.cuadrado.x, T.cuadrado.y, parkZ(T.cuadrado.x) + 0.012, 0, T.cuadrado.w, T.cuadrado.d, 0, 9, "ppPosteAmarillo", "ppNegro");
+  // (t84) sitio 2: redonda de postes rojos con globos y borde rojo, frente a la iglesia
+  trampolinRedondo(put, T.redondo.x, T.redondo.y, parkZ(T.redondo.x) + 0.012, T.redondo.R, "ppPosteRojo", "ppGrisPoste", "ppRojoPad", 0, 5, true);
+  // (t84) sitio 3: redonda verde oscuro en la esquina −x / −y
+  trampolinRedondo(put, T.verde.x, T.verde.y, parkZ(T.verde.x) + 0.012, T.verde.R, "ppVerdeOscuro", "ppVerdeOscuro", "ppVerdePad", 0, 13);
   vallaBlanca(put, T.valla[0], T.valla[1], T.valla[2], T.valla[3], parkZ(T.valla[0]) + 0.012);
   graderio(put, GRADERIO.x0, GRADERIO.x1, GRADERIO.yFront, GRADERIO.yBack, parkZ(GRADERIO.x0) + 0.012);
   pergolaVerde(put, PERGOLA.x, PERGOLA.y, parkZ(PERGOLA.x) + 0.012, PERGOLA.w);
