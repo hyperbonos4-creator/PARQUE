@@ -1,0 +1,48 @@
+  Importación de refuerzo desde un archivo de texto
+                  en DL-NET NIMBUS
+                                                    Para importar refuerzo desde un archivo
+                                                      de texto siga los siguientes pasos:
+
+                                                      1. Desde un block de notas cree un
+                                                   archivo sin formato con las características
+                                                                 abajo descritas.
+
+                                                    2. Desde el menú ARCHIVO de la cartilla
+                                                   o desde ABRIR del menú principal haga la
+                                                                 importación.
+
+
+
+
+           4                                    Cantidad elementos
+           viga 1                               Nombre del elemento
+           12                                   Cantidad
+           5                                    Número de lineas de refuerzo
+           3 p 4 .5 .6                          Linea de refuerzo 1
+           4 e 2 .4*.6                          Linea de refuerzo 2
+           556                                  .....
+           7 8 6 l.2 l.6                        .....
+           34 e 3 .6*.3 g.2
+           Columnas vertical
+           34                                   Se repite hasta completar la
+           1                                    cantidad de elementos señalados
+           12 4 8 l l                           en el primer renglón.
+           Ménsula
+           3
+           5
+           2 p 4 .5y .5x -.2 .3<225
+           5 g 2 .3
+           7 e 3 .5*.4
+           2 5 6 u -u
+           12 7 3 l.2 l.5
+           Zapata
+           17
+           3
+           12 6 3 l l
+           19 7 5 l l
+           18 p 3 .4 .4 -.5 -.6
+
+Para conocer más acerca de las lineas de refuerzo puede entrar a la sección ﬁguras de:
+
+               https://www.dlnetnimbus.com/manual/
+

@@ -1,0 +1,530 @@
+{
+  "note": "propuesta, no está en el plano — una hoja de vidrio de 0,90 m por local; no aparece en el DWG, AR_02 ni el SketchUp.",
+  "width": 0.9,
+  "sill": 0.02,
+  "head": 2.107,
+  "doors": [
+    {
+      "id": "shop-101",
+      "local": "101",
+      "source": "propuesta, no está en el plano",
+      "front": [
+        16.41,
+        2.9,
+        16.56,
+        14.324
+      ],
+      "axis": "y",
+      "edge": null,
+      "bbox": [
+        16.41,
+        6.79,
+        16.56,
+        7.69
+      ],
+      "hinge": [
+        16.485,
+        7.69
+      ],
+      "leafDir": -1,
+      "inward": [
+        -1,
+        0
+      ],
+      "width": 0.9
+    },
+    {
+      "id": "shop-102",
+      "local": "102",
+      "source": "propuesta, no está en el plano",
+      "front": [
+        18.86,
+        2.9,
+        19.01,
+        13.118
+      ],
+      "axis": "y",
+      "edge": null,
+      "bbox": [
+        18.86,
+        6.3,
+        19.01,
+        7.2
+      ],
+      "hinge": [
+        18.935,
+        7.2
+      ],
+      "leafDir": -1,
+      "inward": [
+        1,
+        0
+      ],
+      "width": 0.9
+    },
+    {
+      "id": "shop-103",
+      "local": "103",
+      "source": "propuesta, no está en el plano",
+      "front": [
+        16.41,
+        14.474,
+        16.56,
+        17.661
+      ],
+      "axis": "y",
+      "edge": null,
+      "bbox": [
+        16.41,
+        16.088,
+        16.56,
+        16.988
+      ],
+      "hinge": [
+        16.485,
+        16.988
+      ],
+      "leafDir": -1,
+      "inward": [
+        -1,
+        0
+      ],
+      "width": 0.9
+    },
+    {
+      "id": "shop-104",
+      "local": "104",
+      "source": "propuesta, no está en el plano",
+      "front": [
+        18.86,
+        13.268,
+        19.01,
+        17.56
+      ],
+      "axis": "y",
+      "edge": null,
+      "bbox": [
+        18.86,
+        15.434,
+        19.01,
+        16.334
+      ],
+      "hinge": [
+        18.935,
+        16.334
+      ],
+      "leafDir": -1,
+      "inward": [
+        1,
+        0
+      ],
+      "width": 0.9
+    },
+    {
+      "id": "shop-105",
+      "local": "105",
+      "source": "propuesta, no está en el plano",
+      "front": [
+        21.72,
+        18.011,
+        21.87,
+        21.309
+      ],
+      "axis": "y",
+      "edge": null,
+      "bbox": [
+        21.72,
+        18.74,
+        21.87,
+        19.64
+      ],
+      "hinge": [
+        21.795,
+        18.74
+      ],
+      "leafDir": 1,
+      "inward": [
+        1,
+        0
+      ],
+      "width": 0.9
+    },
+    {
+      "id": "shop-106",
+      "local": "106",
+      "source": "propuesta, no está en el plano",
+      "front": [
+        21.72,
+        27.774,
+        21.87,
+        30.129
+      ],
+      "axis": "y",
+      "edge": null,
+      "bbox": [
+        21.72,
+        29.102,
+        21.87,
+        30.002
+      ],
+      "hinge": [
+        21.795,
+        29.102
+      ],
+      "leafDir": 1,
+      "inward": [
+        1,
+        0
+      ],
+      "width": 0.9
+    },
+    {
+      "id": "shop-107",
+      "local": "107",
+      "source": "propuesta, no está en el plano",
+      "front": [
+        21.72,
+        32.082,
+        21.87,
+        36.239
+      ],
+      "axis": "y",
+      "edge": null,
+      "bbox": [
+        21.72,
+        33.24,
+        21.87,
+        34.14
+      ],
+      "hinge": [
+        21.795,
+        33.24
+      ],
+      "leafDir": 1,
+      "inward": [
+        1,
+        0
+      ],
+      "width": 0.9
+    },
+    {
+      "id": "shop-108",
+      "local": "108",
+      "source": "propuesta, no está en el plano",
+      "front": [
+        20.426,
+        36.389,
+        20.576,
+        39.739
+      ],
+      "axis": "y",
+      "edge": null,
+      "bbox": [
+        20.426,
+        37.144,
+        20.576,
+        38.044
+      ],
+      "hinge": [
+        20.501,
+        37.144
+      ],
+      "leafDir": 1,
+      "inward": [
+        1,
+        0
+      ],
+      "width": 0.9
+    },
+    {
+      "id": "shop-109",
+      "local": "109",
+      "source": "propuesta, no está en el plano",
+      "front": [
+        20.426,
+        39.889,
+        20.576,
+        43.239
+      ],
+      "axis": "y",
+      "edge": null,
+      "bbox": [
+        20.426,
+        40.644,
+        20.576,
+        41.544
+      ],
+      "hinge": [
+        20.501,
+        40.644
+      ],
+      "leafDir": 1,
+      "inward": [
+        1,
+        0
+      ],
+      "width": 0.9
+    },
+    {
+      "id": "shop-110",
+      "local": "110",
+      "source": "propuesta, no está en el plano",
+      "front": [
+        17.975,
+        37.039,
+        18.126,
+        43.239
+      ],
+      "axis": "y",
+      "edge": null,
+      "bbox": [
+        17.975,
+        40.159,
+        18.126,
+        41.059
+      ],
+      "hinge": [
+        18.05,
+        41.059
+      ],
+      "leafDir": -1,
+      "inward": [
+        -1,
+        0
+      ],
+      "width": 0.9
+    },
+    {
+      "id": "shop-111",
+      "local": "111",
+      "source": "propuesta, no está en el plano",
+      "front": [
+        17.976,
+        32.079,
+        18.126,
+        36.889
+      ],
+      "axis": "y",
+      "edge": null,
+      "bbox": [
+        17.976,
+        33.564,
+        18.126,
+        34.464
+      ],
+      "hinge": [
+        18.051,
+        33.564
+      ],
+      "leafDir": 1,
+      "inward": [
+        -1,
+        0
+      ],
+      "width": 0.9
+    },
+    {
+      "id": "shop-112",
+      "local": "112",
+      "source": "propuesta, no está en el plano",
+      "front": [
+        6.941,
+        43.239,
+        10.486,
+        43.389
+      ],
+      "axis": "x",
+      "edge": "rear",
+      "bbox": [
+        8.264,
+        43.239,
+        9.163,
+        43.389
+      ],
+      "hinge": [
+        8.264,
+        43.314
+      ],
+      "leafDir": 1,
+      "inward": [
+        0,
+        -1
+      ],
+      "width": 0.9
+    },
+    {
+      "id": "shop-113",
+      "local": "113",
+      "source": "propuesta, no está en el plano",
+      "front": [
+        6.941,
+        31.929,
+        12.421,
+        32.079
+      ],
+      "axis": "x",
+      "edge": null,
+      "bbox": [
+        8.761,
+        31.929,
+        9.661,
+        32.079
+      ],
+      "hinge": [
+        8.761,
+        32.004
+      ],
+      "leafDir": 1,
+      "inward": [
+        0,
+        1
+      ],
+      "width": 0.9
+    },
+    {
+      "id": "shop-114",
+      "local": "114",
+      "source": "propuesta, no está en el plano",
+      "front": [
+        1.452,
+        43.239,
+        5.025,
+        43.389
+      ],
+      "axis": "x",
+      "edge": "rear",
+      "bbox": [
+        2.788,
+        43.239,
+        3.689,
+        43.389
+      ],
+      "hinge": [
+        2.788,
+        43.314
+      ],
+      "leafDir": 1,
+      "inward": [
+        0,
+        -1
+      ],
+      "width": 0.9
+    },
+    {
+      "id": "shop-115",
+      "local": "115",
+      "source": "propuesta, no está en el plano",
+      "front": [
+        3.026,
+        31.929,
+        6.791,
+        32.079
+      ],
+      "axis": "x",
+      "edge": null,
+      "bbox": [
+        3.086,
+        31.929,
+        3.986,
+        32.079
+      ],
+      "hinge": [
+        3.086,
+        32.004
+      ],
+      "leafDir": 1,
+      "inward": [
+        0,
+        1
+      ],
+      "width": 0.9
+    },
+    {
+      "id": "shop-116",
+      "local": "116",
+      "source": "propuesta, no está en el plano",
+      "front": [
+        9.716,
+        26.354,
+        9.866,
+        30.129
+      ],
+      "axis": "y",
+      "edge": null,
+      "bbox": [
+        9.716,
+        28.262,
+        9.866,
+        29.162
+      ],
+      "hinge": [
+        9.791,
+        29.162
+      ],
+      "leafDir": -1,
+      "inward": [
+        -1,
+        0
+      ],
+      "width": 0.9
+    },
+    {
+      "id": "shop-117",
+      "local": "117",
+      "source": "propuesta, no está en el plano",
+      "front": [
+        9.716,
+        22.204,
+        9.866,
+        24.079
+      ],
+      "axis": "y",
+      "edge": null,
+      "bbox": [
+        9.716,
+        23.054,
+        9.866,
+        23.954
+      ],
+      "hinge": [
+        9.791,
+        23.054
+      ],
+      "leafDir": 1,
+      "inward": [
+        -1,
+        0
+      ],
+      "width": 0.9
+    },
+    {
+      "id": "shop-118",
+      "local": "118",
+      "source": "propuesta, no está en el plano",
+      "front": [
+        9.716,
+        18.311,
+        9.866,
+        22.054
+      ],
+      "axis": "y",
+      "edge": null,
+      "bbox": [
+        9.716,
+        20.202,
+        9.866,
+        21.102
+      ],
+      "hinge": [
+        9.791,
+        21.102
+      ],
+      "leafDir": -1,
+      "inward": [
+        -1,
+        0
+      ],
+      "width": 0.9
+    }
+  ]
+}
