@@ -1,9 +1,9 @@
 /** Walk-mode minimap (Nivel 1 or the current basement). */
-import geom from "../data/nivel1.geometry.json";
+import geom from "../data/nivel1.geometry.json" with { type: "json" };
 import { LEVEL_BY_ID } from "../parking.ts";
 import { TOWER_VOID, apartments, plan } from "../torre.ts";
 import { FLOOR_Z, isTower, type FloorId } from "../vertical.ts";
-import { D, W } from "../site";
+import { D, W } from "../site.ts";
 import { $ } from "./dom.ts";
 import { fmtN } from "./presets.ts";
 

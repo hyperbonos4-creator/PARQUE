@@ -2,9 +2,9 @@
  * Fachada posterior: vanos, portones, puerta de acceso y la escalera lateral a la calle.
  */
 import * as THREE from "three";
-import geom from "../../data/nivel1.geometry.json";
-import { SHOP_DOORS, SHOP_DOOR_HEAD, VITRINA_BOTTOM_RAIL } from "../../shopDoors";
-import { ARRIVAL, D, STAIR_RISER, STAIR_STEPS, STAIR_TREAD, sideStair, streetZ } from "../../site";
+import geom from "../../data/nivel1.geometry.json" with { type: "json" };
+import { SHOP_DOORS, SHOP_DOOR_HEAD, VITRINA_BOTTOM_RAIL } from "../../shopDoors.ts";
+import { ARRIVAL, D, STAIR_RISER, STAIR_STEPS, STAIR_TREAD, sideStair, streetZ } from "../../site.ts";
 import { shopLeaf } from "../core/doorLeaves.ts";
 import { type Put, archShape, archSurround, box, extrudeZ, spandrel } from "../core/geometry.ts";
 import { SLAB } from "../core/levels.ts";

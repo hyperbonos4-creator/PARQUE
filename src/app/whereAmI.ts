@@ -1,9 +1,9 @@
 /** "Where am I" of the walk mode: local, plazuela, stair core, lift car, basement stall… */
-import geom from "../data/nivel1.geometry.json";
-import { pointInRing } from "../collision";
+import geom from "../data/nivel1.geometry.json" with { type: "json" };
+import { pointInRing } from "../collision.ts";
 import { LEVEL_BY_ID, levelGround, rampZ, stallAt } from "../parking.ts";
 import { apartmentAt, roomAt } from "../torre.ts";
-import { D, sampleGround, sideStairZ } from "../site";
+import { D, sampleGround, sideStairZ } from "../site.ts";
 import { FLOORS, FLOOR_Z, coreAt, isTower, type FloorId, type LiftSim } from "../vertical.ts";
 import { LIFT_KEY_HELP } from "./liftAim.ts";
 import { fmtN, pct } from "./presets.ts";

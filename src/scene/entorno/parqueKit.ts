@@ -110,6 +110,14 @@ export const FONDO = {
 };
 
 /**
+ * (t86) Esquina del fondo de la Cl. 21 (Street View): la fila termina en HOTEL LAS ACACIAS, cuyo
+ * costado (yFin) queda a un andén de 2.5 m con bordillo de la calzada que se abre ahí; esa calzada
+ * (prolongación de la calle de la iglesia, y ∈ [stY0, parkY0]) sigue al oriente hasta xRoad, libre de
+ * edificaciones, con la casa 3a de la iglesia al otro lado (andén sur hasta BACK_Y).
+ */
+export const ESQ_CL21 = { yFin: L.parkY0 + L.walk, xAnden: 82, xRoad: 84 };
+
+/**
  * Árboles de sombra tropicales (t83, árboles procedimentales en arboles.ts): x, y, altura,
  * radio de copa. Dosel casi continuo sobre el interior del parque (mitad derecha y detrás del
  * kiosco); cada uno en su jardinera elevada de ladrillo con reja verde.

@@ -8,7 +8,7 @@
 import * as THREE from "three";
 import type { Put } from "../core/geometry.ts";
 import { L, fbm, smooth, stZ } from "./parqueKit.ts";
-import { BASE_X0, BASE_X1 } from "../../site";
+import { BASE_X0, BASE_X1 } from "../../site.ts";
 
 const CX = 16;
 const CY = L.northY;

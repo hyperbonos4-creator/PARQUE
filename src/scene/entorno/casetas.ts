@@ -139,8 +139,9 @@ function caseta(put: Put, s: CasetaSpec, i: number) {
   put("tInteriorCaseta", box(x0 + 0.06, b + 0.14, by + 0.06, x1 - 0.06, b + hb - 0.05, by + 0.08));
   put("tInteriorCaseta", box(x0 + 0.06, b + hb - 0.06, by + 0.06, x1 - 0.06, b + hb - 0.02, fy - 0.08));
   // pies derechos del frente y dintel
-  for (const px of [x0, x1 - 0.09]) put("tMaderaPoste", box(px, b + 0.14, fy - 0.1, px + 0.09, b + hf, fy));
-  put("tMaderaPoste", box(x0, b + hf - 0.2, fy - 0.1, x1, b + hf, fy));
+  // (t86) pies derechos y dintel 6 mm más gruesos que el forro: sin caras coplanares (parpadeo)
+  for (const px of [x0, x1 - 0.09]) put("tMaderaPoste", box(px - 0.006, b + 0.14, fy - 0.106, px + 0.096, b + hf, fy + 0.006));
+  put("tMaderaPoste", box(x0 - 0.008, b + hf - 0.2, fy - 0.108, x1 + 0.008, b + hf + 0.004, fy + 0.008));
   const r = rng(900 + i * 17);
   const GOODS = ["tCaja1", "tCaja2", "tCaja3", "tCaja4", "tCaja5", "tCaja6", "tBotella", "tPlastico"];
   const goods = (h: number) => {

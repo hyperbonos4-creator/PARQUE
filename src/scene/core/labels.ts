@@ -3,9 +3,9 @@
  */
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import geom from "../../data/nivel1.geometry.json";
+import geom from "../../data/nivel1.geometry.json" with { type: "json" };
 import { ENTRY, P0, P1, RAMP, STREET_Y, rampSlopeAt, rampZ } from "../../front.ts";
-import { D, W } from "../../site";
+import { D, W } from "../../site.ts";
 import { rectRing } from "./geometry.ts";
 import { SLAB } from "./levels.ts";
 

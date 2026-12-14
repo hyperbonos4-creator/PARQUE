@@ -3,7 +3,7 @@
  */
 import * as THREE from "three";
 import { DOORS, type DoorLeaf } from "../../doors.ts";
-import { SHOP_DOOR_HEAD, SHOP_DOOR_SILL, type ShopDoor } from "../../shopDoors";
+import { SHOP_DOOR_HEAD, SHOP_DOOR_SILL, type ShopDoor } from "../../shopDoors.ts";
 import { isChuteLeaf } from "../../walls.ts";
 import { slat } from "../nivel1/plazuela.ts";
 import { type Put, box } from "./geometry.ts";

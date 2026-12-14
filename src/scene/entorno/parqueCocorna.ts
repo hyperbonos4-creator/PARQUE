@@ -19,7 +19,7 @@
  * los cortes de sótano ocultan igual que el terreno.
  */
 import * as THREE from "three";
-import { BASE_X0, BASE_X1 } from "../../site";
+import { BASE_X0, BASE_X1 } from "../../site.ts";
 import type { Put } from "../core/geometry.ts";
 import { buildHitos } from "./hitosParque.ts";
 import { KZ, buildKiosco } from "./kiosco.ts";
@@ -33,10 +33,11 @@ import {
 import { buildCalleComercial } from "./calleComercial.ts";
 import { FONDO_MATERIALS, FONDO_TILE, buildFondoCl21, fondoMaterials } from "./fondoCl21.ts";
 import { FILA_MATERIALS, FILA_TILE, filaMaterials } from "./filaTexturas.ts";
+import { REMATE_MATERIALS, REMATE_TILE, remateMaterials } from "./remateTexturas.ts";
 import { FRENTE_MATERIALS, FRENTE_TILE, adoquinPiedra, frenteMaterials, plazaPiedra } from "./frenteTexturas.ts";
 import { buildTerreno } from "./montanas.ts";
 import {
-  BEDS, CURB_UP, FAN_PALM, GRADERIO, KIOSK, L, LETRAS, PEATONAL, PERGOLA, TRAMPOLINES, TREES, TREE_KIND, VENTAS, canvasTexture, freeSpot, motoRows, parkZ, planterR, slab, stZ,
+  BEDS, CURB_UP, ESQ_CL21, FAN_PALM, GRADERIO, KIOSK, L, LETRAS, PEATONAL, PERGOLA, TRAMPOLINES, TREES, TREE_KIND, VENTAS, canvasTexture, freeSpot, motoRows, parkZ, planterR, slab, stZ,
 } from "./parqueKit.ts";
 
 export { KZ };
@@ -51,6 +52,7 @@ export const PK_TILE: Record<string, number | [number, number]> = {
   pkConcreto: 2.4,
   ...FONDO_TILE,
   ...FILA_TILE,
+  ...REMATE_TILE,
   ...FRENTE_TILE,
   ...PROPS_TILE,
 };
@@ -65,6 +67,7 @@ export const PK_SHADOWLESS = [
   "pkAmarillo", "pkCremaFachada", "pkGris", "pkGrisClaro", "pkCupula", "pkLetrero1", "pkLetrero2", "pkLetrero3",
   ...FONDO_MATERIALS,
   ...FILA_MATERIALS,
+  ...REMATE_MATERIALS,
   ...FRENTE_MATERIALS,
   ...ARBOLES_MATERIALS,
   ...PROPS_MATERIALS,
@@ -236,6 +239,7 @@ export function parqueMaterials(): Record<string, THREE.Material> {
     pkLetrero3: std("#2b4f93", 0.6),
     ...fondoMaterials(),
     ...filaMaterials(),
+    ...remateMaterials(),
     ...frenteMaterials(),
     ...arbolesMaterials(),
     ...propsMaterials(),
@@ -288,38 +292,55 @@ function buildInteriorT83(put: Put) {
   camioneta(put, 30, L.stY0 + 1.3, stZ(30), Math.PI, true);
 }
 
-export function buildParqueCocorna(put: Put) {
-  const { stX0, stX1, stY0, parkX0, parkX1, parkY0, parkY1, northY, walk } = L;
+/** Ancho del bordillo perimetral del parque (anillo de concreto). */
+export const PARK_CURB = 0.25;
 
+/** (t86) Pisos: calles, andenes, bordillos y plaza del parque (auditados sin caras coplanares en verify). */
+export function suelosParque(put: Put) {
+  const { stX0, stX1, stY0, parkX0, parkX1, parkY0, parkY1, northY, walk } = L;
   // ---- Calles adoquinadas alrededor del parque (la Calle 21 frente a la fachada está en parque.ts)
   slab(put, "pkAdoquin", stX0, stX1, stY0, parkY1, 0, 0.55);
-  slab(put, "pkAdoquin", stX0, BASE_X0, parkY1, northY, 0, 0.55);
-  slab(put, "pkAdoquin", BASE_X1, stX1, parkY1, northY, 0, 0.55);
+  slab(put, "pkAdoquin", stX0, BASE_X0, parkY1, northY - 0.3, 0, 0.55);
+  slab(put, "pkAdoquin", BASE_X1, stX1, parkY1, northY - 0.3, 0, 0.55);
   // bordillo norte de las prolongaciones de la Calle 21 (borde del entorno)
   slab(put, "pkConcreto", stX0 - walk, BASE_X0, northY - 0.3, northY, CURB_UP, 0.7);
   slab(put, "pkConcreto", BASE_X1, PEATONAL.x1, northY - 0.3, northY, CURB_UP, 0.7);
-  // andenes exteriores (oriente frente a la iglesia, sur frente a la Casa de la Cultura, occidente)
+  // andenes exteriores (occidente, oriente frente a la fila de la Cl. 21 y sur frente a la iglesia)
   slab(put, "andenTile", stX0 - walk, stX0, stY0 - walk - 0.5, northY - 0.3, CURB_UP, 0.7);
-  slab(put, "andenTile", stX1, PEATONAL.rowX, stY0 - walk - 0.5, northY - 0.3, CURB_UP, 0.7);
-  slab(put, "andenTile", stX0, stX1, stY0 - walk - 0.5, stY0, CURB_UP, 0.7);
+  // (t86) el andén de la fila de la Cl. 21 termina con bordillo en la calzada que se abre en la
+  // esquina de LAS ACACIAS; esa calzada sigue al oriente, libre, con el andén sur delante de la casa 3a
+  slab(put, "andenTile", stX1, PEATONAL.rowX, parkY0, northY - 0.3, CURB_UP, 0.7);
+  slab(put, "andenTile", PEATONAL.rowX, ESQ_CL21.xAnden, parkY0, ESQ_CL21.yFin, CURB_UP, 0.7);
+  slab(put, "pkAdoquin", stX1, ESQ_CL21.xRoad, stY0, parkY0, 0, 0.55);
+  slab(put, "andenTile", stX0, ESQ_CL21.xRoad, stY0 - walk - 0.5, stY0, CURB_UP, 0.7);
   // marcas viales blancas desgastadas: ejes discontinuos y flechas
   for (let y = stY0 + 2; y < parkY1 - 2; y += 3.2) {
     slab(put, "pkLinea", stX0 + 3.95, stX0 + 4.05, y, y + 1.4, 0.008, 0.012);
   }
-  for (let x = stX0 + 2; x < stX1 - 3; x += 3.2) slab(put, "pkLinea", x, x + 1.4, stY0 + 3.95, stY0 + 4.05, 0.008, 0.012);
+  for (let x = stX0 + 2; x < ESQ_CL21.xRoad - 3; x += 3.2) slab(put, "pkLinea", x, x + 1.4, stY0 + 3.95, stY0 + 4.05, 0.008, 0.012);
   for (let x = stX0 + 1; x < BASE_X0 - 1.6; x += 3.2) slab(put, "pkLinea", x, x + 1.4, -5.8, -5.7, 0.008, 0.012);
   for (let x = BASE_X1 + 1; x < stX1 - 1.6; x += 3.2) slab(put, "pkLinea", x, x + 1.4, -5.8, -5.7, 0.008, 0.012);
   arrow(put, stX0 + 2, -22, -1);
   arrow(put, stX0 + 6, -46, 1);
 
-  // ---- Plazoleta del parque: losa gris claro, andén perimetral y senderos en concreto claro
-  slab(put, "pkLadrillo", parkX0, parkX1, parkY0, parkY1, CURB_UP, 0.6);
-  slab(put, "pkConcreto", parkX0 - 0.02, parkX1 + 0.02, parkY1 - 0.25, parkY1, CURB_UP + 0.02, 0.6);
+  // ---- Plazoleta del parque: losa gris claro, bordillo perimetral y senderos en concreto claro.
+  // (t86) Sin caras coplanares en el borde: antes la losa de la plaza y el bordillo de concreto
+  // compartían la cara vertical frente a la calle (y = parkY1) y las franjas de concreto compartían
+  // con la losa las caras de los costados y del borde sur: dos materiales en el mismo plano
+  // parpadeaban (z-fighting) al mover la cámara a lo largo de las casetas. Ahora el bordillo es un
+  // anillo de 0.25 m en los cuatro lados, la losa queda dentro del anillo y las franjas arrancan en
+  // la cara interior del bordillo; cada cara visible del borde pertenece a un solo material.
+  const CB = PARK_CURB;
+  slab(put, "pkLadrillo", parkX0 + CB, parkX1 - CB, parkY0 + CB, parkY1 - CB, CURB_UP, 0.6);
+  slab(put, "pkConcreto", parkX0, parkX1, parkY1 - CB, parkY1, CURB_UP + 0.02, 0.62);
+  slab(put, "pkConcreto", parkX0, parkX1, parkY0, parkY0 + CB, CURB_UP + 0.02, 0.62);
+  slab(put, "pkConcreto", parkX0, parkX0 + CB, parkY0 + CB, parkY1 - CB, CURB_UP + 0.02, 0.62);
+  slab(put, "pkConcreto", parkX1 - CB, parkX1, parkY0 + CB, parkY1 - CB, CURB_UP + 0.02, 0.62);
   const band = (x0: number, x1: number, y0: number, y1: number) => slab(put, "pkConcreto", x0, x1, y0, y1, CURB_UP + 0.012, 0.05);
-  band(parkX0, parkX1, parkY1 - PARK_IN, parkY1 - 0.25);
-  band(parkX0, parkX1, parkY0, parkY0 + PARK_IN);
-  band(parkX0, parkX0 + PARK_IN, parkY0 + PARK_IN, parkY1 - PARK_IN);
-  band(parkX1 - PARK_IN, parkX1, parkY0 + PARK_IN, parkY1 - PARK_IN);
+  band(parkX0 + CB, parkX1 - CB, parkY1 - PARK_IN, parkY1 - CB);
+  band(parkX0 + CB, parkX1 - CB, parkY0 + CB, parkY0 + PARK_IN);
+  band(parkX0 + CB, parkX0 + PARK_IN, parkY0 + PARK_IN, parkY1 - PARK_IN);
+  band(parkX1 - PARK_IN, parkX1 - CB, parkY0 + PARK_IN, parkY1 - PARK_IN);
   // (t83) senderos en adoquín de arcilla rojo/terracota con bordes de concreto gris
   band(KIOSK.x - 1.5, KIOSK.x + 1.5, parkY0 + PARK_IN, parkY1 - PARK_IN);
   band(parkX0 + PARK_IN, parkX1 - PARK_IN, KIOSK.y - 1.5, KIOSK.y + 1.5);
@@ -329,6 +350,12 @@ export function buildParqueCocorna(put: Put) {
   brick(parkX0 + 0.35, parkX1 - 0.35, parkY0 + 0.35, parkY0 + PARK_IN - 0.35);
   brick(parkX0 + 0.35, parkX0 + PARK_IN - 0.35, parkY0 + PARK_IN - 0.35, parkY1 - PARK_IN + 0.35);
   brick(parkX1 - PARK_IN + 0.35, parkX1 - 0.35, parkY0 + PARK_IN - 0.35, parkY1 - PARK_IN + 0.35);
+}
+
+export function buildParqueCocorna(put: Put) {
+  const { parkX0, parkX1, parkY0, parkY1 } = L;
+
+  suelosParque(put);
 
   buildKiosco(put);
 

@@ -5,7 +5,7 @@
 import * as THREE from "three";
 import { STREET_DROP, STREET_Y } from "../../front.ts";
 import { APRON_Y0, APRON_Y1, ASPHALT_RISE, REAR_GATES, apronWings, apronZ } from "../../rear.ts";
-import { BASE_X0, BASE_X1, D, REAR_STREET_DEPTH, REAR_STREET_PTS, W, streetZ } from "../../site";
+import { BASE_X0, BASE_X1, D, REAR_STREET_DEPTH, REAR_STREET_PTS, W, streetZ } from "../../site.ts";
 import { type Put, box } from "../core/geometry.ts";
 
 const REAR_OUTER = REAR_STREET_DEPTH;

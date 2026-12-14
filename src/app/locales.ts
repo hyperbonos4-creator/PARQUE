@@ -1,7 +1,7 @@
 /** Locales 101–118: floating tags over the plan (occlusion + no overlap) and the info panel. */
 import * as THREE from "three";
-import geom from "../data/nivel1.geometry.json";
-import { pointInRing } from "../collision";
+import geom from "../data/nivel1.geometry.json" with { type: "json" };
+import { pointInRing } from "../collision.ts";
 
 export type Room = (typeof geom.rooms)[number];
 

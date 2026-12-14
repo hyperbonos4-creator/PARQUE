@@ -7,7 +7,7 @@
 import { N6_FACADE, N6_SLIDERS } from "../../balconyN6.ts";
 import { LAUNDRY_P2, bathKit, dwgBathFixtures, laundryRoom } from "./bathKit.ts";
 import { facadeSlider } from "./balconySliderFacade.ts";
-import { showroomKit } from "./showroom201.ts";
+import { showroomBed, showroomKit } from "./showroom201.ts";
 import type { Put } from "../core/geometry.ts";
 import type { TowerId } from "../../vertical.ts";
 
@@ -98,17 +98,21 @@ export function buildShowroomN6Front(put0: Put, id: TowerId) {
 
   const beds = (dx: number) => {
     const bed = (x0: number, y0: number, x1: number, y1: number, master: boolean) => {
+      showroomBed(id, x0, y0, x1, y1, "x1");
       for (const [x, y] of [[x0 + 0.08, y0 + 0.08], [x1 - 0.08, y0 + 0.08], [x0 + 0.08, y1 - 0.08], [x1 - 0.08, y1 - 0.08]]) B("srWalnut", x - 0.02, y - 0.02, x + 0.02, y + 0.02, 0, 0.12);
       RB("srWalnut", x0, y0, x1, y1, 0.12, 0.32, 0.03);
       RB("bedFabric", x0 + 0.04, y0 + 0.04, x1 - 0.04, y1 - 0.04, 0.32, 0.5, 0.04);
       RB("srBoucle", x1 - 0.14, y0, x1, y1, 0.32, master ? 1.15 : 1.0, 0.04);
     };
+    // (t86) Las mesitas estaban al PIE de la cama (x ≈ 13,55–13,9), atravesadas en el paso. Van junto al
+    // cabecero, contra su muro (cara x ≈ 15,71): solo cabe una por cuarto, del lado −y (el otro lado
+    // queda a < 0,26 m del muro / closet / del clóset de la habitación).
     bed(13.98 + dx, 7.25, 15.55 + dx, 8.85, true);
-    nightstand(13.55 + dx, 7.4, 13.9 + dx, 7.78, true);
+    nightstand(15.31 + dx, 8.89, 15.69 + dx, 9.27, true); // hab. principal: −y a 0,25 m del muro sur → lado +y
     bed(13.98 + dx, 12.15, 15.55 + dx, 13.7, false);
-    nightstand(13.55 + dx, 12.35, 13.9 + dx, 12.72, true);
+    nightstand(15.31 + dx, 11.71, 15.69 + dx, 12.11, true);
     bed(13.98 + dx, 15.3, 15.55 + dx, 16.8, false);
-    nightstand(13.55 + dx, 15.45, 13.9 + dx, 15.82, true);
+    nightstand(15.31 + dx, 14.86, 15.69 + dx, 15.26, true);
   };
   beds(0);
   beds(5.85);
@@ -145,6 +149,7 @@ export function buildShowroomN6Front(put0: Put, id: TowerId) {
   CY("srBoucle", 22.66, 10.74, 0.16, 0.16, 0.42, 0.48, 16);
   PANEL("srBlackGlass", 23.311, 10.7, "x-", 0.55, 0.95, 1.28, 0.02);
   const bed10 = (x0: number, y0: number, x1: number, y1: number, head: "y0" | "x1") => {
+    showroomBed(id, x0, y0, x1, y1, head);
     for (const [x, y] of [[x0 + 0.08, y0 + 0.08], [x1 - 0.08, y0 + 0.08], [x0 + 0.08, y1 - 0.08], [x1 - 0.08, y1 - 0.08]]) B("srWalnut", x - 0.02, y - 0.02, x + 0.02, y + 0.02, 0, 0.12);
     RB("srWalnut", x0, y0, x1, y1, 0.12, 0.32, 0.03);
     RB("bedFabric", x0 + 0.04, y0 + 0.04, x1 - 0.04, y1 - 0.04, 0.32, 0.5, 0.04);
@@ -155,8 +160,9 @@ export function buildShowroomN6Front(put0: Put, id: TowerId) {
   nightstand(24.42, 18.1, 24.82, 18.48, false);
   nightstand(26.68, 18.1, 27.08, 18.48, false);
   bed10(24.95, 14.85, 26.55, 16.7, "y0");
-  nightstand(24.48, 15.05, 24.87, 15.42, true);
-  nightstand(26.63, 15.05, 27.0, 15.42, true);
+  // (t86) pegadas al muro del cabecero (y ≈ 14,80), a cada lado
+  nightstand(24.48, 14.82, 24.87, 15.19, true);
+  nightstand(26.63, 14.82, 27.0, 15.19, true);
   bed10(24.6, 11.55, 26.2, 13.2, "y0");
   nightstand(24.12, 11.7, 24.52, 12.08, true);
   nightstand(26.28, 11.7, 26.64, 12.06, true);

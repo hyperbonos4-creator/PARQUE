@@ -17,7 +17,7 @@
 import * as THREE from "three";
 import { FontLoader } from "three/examples/jsm/loaders/FontLoader.js";
 import { TextGeometry } from "three/examples/jsm/geometries/TextGeometry.js";
-import fontJson from "three/examples/fonts/helvetiker_bold.typeface.json";
+import fontJson from "three/examples/fonts/helvetiker_bold.typeface.json" with { type: "json" };
 import type { Put } from "../core/geometry.ts";
 import { box, canvasTexture, cyl, limb, placer, rng, sector } from "./parqueKit.ts";
 import { arbusto, carroInox, sillaPlastica } from "./frenteKit.ts";
@@ -684,26 +684,26 @@ export function motoFila(put: Put, x: number, y: number, h: number, a: number, p
 }
 
 /** Camioneta / pick-up blanca de doble cabina. Eje a lo largo de x local. */
-export function camioneta(put: Put, x: number, y: number, h: number, a: number, platon = true) {
+export function camioneta(put: Put, x: number, y: number, h: number, a: number, platon = true, pintura = "ppAutoBlanco") {
   const p = placer(put, x, y, h, a);
   const W = 0.92;
-  p("ppAutoBlanco", box(-2.65, 0.45, -W, 2.65, 1.05, W));
-  p("ppAutoBlanco", box(1.5, 1.05, -W + 0.03, 2.65, 1.12, W - 0.03)); // capó
+  p(pintura, box(-2.65, 0.45, -W, 2.65, 1.05, W));
+  p(pintura, box(1.5, 1.05, -W + 0.03, 2.65, 1.12, W - 0.03)); // capó
   const cab = platon ? [-0.55, 1.45] : [-2.4, 1.45];
-  p("ppAutoBlanco", box(cab[0], 1.05, -W + 0.05, cab[1], 1.85, W - 0.05));
+  p(pintura, box(cab[0], 1.05, -W + 0.05, cab[1], 1.85, W - 0.05));
   p("ppVidrioAuto", box(cab[0] + 0.1, 1.15, -W + 0.04, cab[1] - 0.15, 1.75, W - 0.04));
   const ws = box(-0.03, 0, -W + 0.12, 0.03, 0.7, W - 0.12);
   ws.rotateZ(-0.55);
   ws.translate(cab[1] + 0.08, 1.4, 0);
   p("ppVidrioAuto", ws);
   if (platon) {
-    p("ppAutoBlanco", box(-2.65, 1.05, -W, -0.6, 1.5, -W + 0.06));
-    p("ppAutoBlanco", box(-2.65, 1.05, W - 0.06, -0.6, 1.5, W));
-    p("ppAutoBlanco", box(-2.65, 1.05, -W, -2.59, 1.5, W));
+    p(pintura, box(-2.65, 1.05, -W, -0.6, 1.5, -W + 0.06));
+    p(pintura, box(-2.65, 1.05, W - 0.06, -0.6, 1.5, W));
+    p(pintura, box(-2.65, 1.05, -W, -2.59, 1.5, W));
     p("ppNegro", box(-2.59, 1.0, -W + 0.06, -0.6, 1.06, W - 0.06));
   }
-  p("ppGrisPoste", box(2.62, 0.4, -W, 2.75, 0.7, W));
-  p("ppGrisPoste", box(-2.75, 0.4, -W, -2.62, 0.7, W));
+  p("ppGrisPoste", box(2.62, 0.4, -W + 0.01, 2.75, 0.7, W - 0.01));
+  p("ppGrisPoste", box(-2.75, 0.4, -W + 0.01, -2.62, 0.7, W - 0.01));
   p("ppNegro", box(2.63, 0.72, -0.6, 2.66, 0.95, 0.6));
   for (const s of [-1, 1]) {
     p("ppFaro", box(2.6, 0.82, s * 0.62, 2.67, 0.95, s * 0.86));

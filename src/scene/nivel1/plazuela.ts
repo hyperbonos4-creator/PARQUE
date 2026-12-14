@@ -2,8 +2,8 @@
  * Plazuela del Nivel 1: deck, fuente, bancas, mesas, sillas, parasoles y materas.
  */
 import * as THREE from "three";
-import geom from "../../data/nivel1.geometry.json";
-import { BENCHES, CHAIRS, CORE_STRIPS, COURT, DECK, FIELD, FOUNTAIN, INLAY, PASSAGE, PLANTERS, PORCELAIN, SQUARE_TABLE, TABLES, TABLE_STYLES, UMBRELLAS, VOID } from "../../plaza";
+import geom from "../../data/nivel1.geometry.json" with { type: "json" };
+import { BENCHES, CHAIRS, CORE_STRIPS, COURT, DECK, FIELD, FOUNTAIN, INLAY, PASSAGE, PLANTERS, PORCELAIN, SQUARE_TABLE, TABLES, TABLE_STYLES, UMBRELLAS, VOID } from "../../plaza.ts";
 import { type Put, box, frac, pending, placed, prism, rod, tube } from "../core/geometry.ts";
 import { ceilingLight, lanternAt } from "../fachadas/detalles.ts";
 import { benchStrip, gardenBed, jasmineHang } from "../garden.ts";

@@ -292,6 +292,15 @@ export function showroomMaterials(): Record<string, THREE.Material> {
 
 // ---------------------------------------------------------------- builder
 /** Kit compartido del showroom (201, 202): cajas, cilindros, arte, downlights, plantas botánicas, libros, mesitas y clósets. */
+/** (t86) Registro de camas y mesitas de noche del showroom (para el control de verify: mesita junto al cabecero). */
+export type ShowroomBed = { id: string; x0: number; y0: number; x1: number; y1: number; head: "x0" | "x1" | "y0" | "y1" };
+export type ShowroomStand = { id: string; x0: number; y0: number; x1: number; y1: number };
+export const SHOWROOM_BEDS: ShowroomBed[] = [];
+export const SHOWROOM_STANDS: ShowroomStand[] = [];
+export function showroomBed(id: string, x0: number, y0: number, x1: number, y1: number, head: ShowroomBed["head"]) {
+  SHOWROOM_BEDS.push({ id, x0, y0, x1, y1, head });
+}
+
 export function showroomKit(put0: Put, id: TowerId = "P2") {
   const Z = floorZ(id);
   const CEIL = ceilingZ(id) - Z;
@@ -495,6 +504,7 @@ export function showroomKit(put0: Put, id: TowerId = "P2") {
     }
   };
   function nightstand(x0: number, y0: number, x1: number, y1: number, small = false) {
+    SHOWROOM_STANDS.push({ id, x0, y0, x1, y1 });
     // Cuatro patas de nogal hasta el piso (antes el cajón arrancaba en 0,30 y la mesita flotaba).
     const ix = Math.min(0.028, (x1 - x0) * 0.22);
     const iy = Math.min(0.028, (y1 - y0) * 0.22);
@@ -874,6 +884,7 @@ export function buildShowroom201(put0: Put, id: TowerId = "P2") {
 
   // ---------------------------------------------------------------- piezas reutilizables
   function bed(x0: number, y0: number, x1: number, y1: number, head: "y0" | "x1", master = false) {
+    showroomBed(id, x0, y0, x1, y1, head);
     // base flotante + colchón + duvet + almohadas + pie de cama, cabecero tapizado con listones y LED
     const alongX = head === "x1";
     B("srBlack", x0 + 0.1, y0 + 0.1, x1 - 0.1, y1 - 0.1, 0.0, 0.12);

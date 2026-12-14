@@ -4,8 +4,8 @@
  * nombre y estado; cualquier otro elemento, su material, nivel, altura y posición en planta.
  */
 import * as THREE from "three";
-import geom from "../data/nivel1.geometry.json";
-import { pointInRing } from "../collision";
+import geom from "../data/nivel1.geometry.json" with { type: "json" };
+import { pointInRing } from "../collision.ts";
 import { fmtN } from "./presets.ts";
 import { apartmentAt, furnitureOf, roomAt, type FurnitureKind } from "../torre.ts";
 import { FLOOR_Z, isTower, type TowerId } from "../vertical.ts";

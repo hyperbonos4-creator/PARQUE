@@ -3,7 +3,7 @@ import type { LevelId } from "../parking.ts";
 import { LEVELS } from "../parking.ts";
 import { apartments } from "../torre.ts";
 import { FLOOR_Z, TOWER_IDS, type TowerId } from "../vertical.ts";
-import { D, W } from "../site";
+import { D, W } from "../site.ts";
 
 export type Preset = {
   id: string;

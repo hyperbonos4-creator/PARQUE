@@ -7,8 +7,8 @@
  */
 import * as THREE from "three";
 import type { Put } from "../core/geometry.ts";
-import { FONDO, L, PEATONAL, alongX, box, parkZ, placer } from "./parqueKit.ts";
-import { cafeCuadrada } from "./casetas.ts";
+import { alongX, box } from "./parqueKit.ts";
+import { REMATE_Y0, REMATE_Y1, buildRemateCl21 } from "./remateCl21.ts";
 
 export type Bloque = {
   /** extremos a lo largo de la fachada y plano de fachada (frente hacia +y). */
@@ -101,33 +101,14 @@ function rail(put: Put, xa: number, xb: number, h: number, fy: number, m: string
   for (const x of [xa, xb]) put(m, box(x - 0.04, h + 0.04, fy, x + 0.04, h + 1.04, fy + 0.92));
 }
 
-/** Fachadas de la fila oriental: [largo, pisos, muro, acento, techo, balcón, letrero]. */
-const ROW: Array<[number, number, string, string, Bloque["roof"], Bloque["balcony"], string]> = [
-  [7.0, 5, "pkBlanco", "pkMaderaClara", "plana", "corrido", "pkLetrero3"],
-  [5.0, 3, "pkCremaFachada", "pkRojoColonial", "teja", "ventana", "pkLetrero1"],
-  [6.0, 4, "pkLadrilloMuro", "pkMadera", "plana", "corrido", "pkLetrero2"],
-];
-/** Fila oriental frente al parque: sigue al sur de la fila del fondo de nuestra calle (fondoCl21.ts) hasta la Calle 20. */
-export const ROW_Y0 = FONDO.y1;
-export const ROW_Y1 = ROW_Y0 - ROW.reduce((s, r) => s + r[0], 0);
+/**
+ * (t86) La fila frente al parque, después de E6 (fondoCl21.ts), sigue con el remate modelado de
+ * Street View hasta la esquina (remateCl21.ts): MOLINOS & PAN y HOTEL LAS ACACIAS (el último), sin
+ * los bloques genéricos ni las dos filas de mesas de t66.
+ */
+export const ROW_Y0 = REMATE_Y0;
+export const ROW_Y1 = REMATE_Y1;
 
 export function buildCalleComercial(put: Put) {
-  const b = parkZ(PEATONAL.rowX) + 0.05;
-  // la fila mira al parque (−x): bloque local con frente +y rotado; local x → plan −y
-  let y = ROW_Y0;
-  ROW.forEach(([len, floors, wall, accent, roof, balcony, sign], i) => {
-    const p = placer(put, PEATONAL.rowX, y, 0, Math.PI / 2);
-    // placer(a = π/2) = rotateY(−π/2): (x, z) → (−z, x): local x → plan +y (x negativos hacia el fondo), frente +y → −x
-    bloque(p, { x0: -len, x1: 0, fy: 0, depth: 10 + (i % 3), b, floors, wall, accent, roof, balcony, sign, bay: 2.6 });
-    y -= len;
-  });
-  // dos filas de mesas con sombrillas cuadradas verde claro / blancas a lo largo de la peatonal
-  const xs = [PEATONAL.rowX - 4.5, PEATONAL.rowX - 9.5];
-  xs.forEach((x, r) => {
-    let k = 0;
-    for (let yy = ROW_Y0 - 1.5; yy > L.parkY0 + 1.6; yy -= 3.3) {
-      cafeCuadrada(put, x, yy, parkZ(x) + 0.005, (k % 2) * 0.25, (k + r) % 4 !== 3);
-      k++;
-    }
-  });
+  buildRemateCl21(put);
 }

@@ -2,14 +2,14 @@
  * Nivel 1: losas, muros del DWG (walls.ts), columnas, baños, escaleras, shuts y placas de locales.
  */
 import * as THREE from "three";
-import audit from "../../data/nivel1.audit.json";
-import geom from "../../data/nivel1.geometry.json";
+import audit from "../../data/nivel1.audit.json" with { type: "json" };
+import geom from "../../data/nivel1.geometry.json" with { type: "json" };
 import { BLOCK_LEAF } from "../../doors.ts";
 import { ENTRY, FLOOR_MATERIAL, RAMP } from "../../front.ts";
-import { STAIRS, VOID } from "../../plaza";
-import { gateFaceZ } from "../../rear";
-import { SHOP_DOORS } from "../../shopDoors";
-import { D, STAIR_STEPS, STAIR_TREAD, W, sideStair, streetZ } from "../../site";
+import { STAIRS, VOID } from "../../plaza.ts";
+import { gateFaceZ } from "../../rear.ts";
+import { SHOP_DOORS } from "../../shopDoors.ts";
+import { D, STAIR_STEPS, STAIR_TREAD, W, sideStair, streetZ } from "../../site.ts";
 import { LIFT_FRONT_Y0, STAIR_CORES, n1p2Top, type StairCore } from "../../vertical.ts";
 import { inDoorBlock, inToiletBlock, wallPieces } from "../../walls.ts";
 import { bathLeaf, fireLeaf, isChuteHatch, isStairDoor, isTechDoor, rearLeaf, shopLeaf, techLeaf } from "../core/doorLeaves.ts";

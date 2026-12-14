@@ -39,7 +39,7 @@ export function buildKiosco(put: Put) {
   // ---- Plataforma octogonal con zócalo de ladrillo y bordillo de piedra.
   put("pkConcreto", prismPlan(ngon(cx, cy, platR), KZ - 2.2, KZ - 0.04));
   put("pkLadrillo", prismPlan(ngon(cx, cy, platR - 0.35), KZ - 0.06, KZ));
-  put("pkLadrilloMuro", prismPlan(ngon(cx, cy, platR + 0.03), KZ - 0.62, KZ - 0.04, [ngon(cx, cy, platR - 0.3)]));
+  put("pkLadrilloMuro", prismPlan(ngon(cx, cy, platR + 0.03), KZ - 0.62, KZ - 0.035, [ngon(cx, cy, platR - 0.3)]));
   put("pkPiedra", prismPlan(ngon(cx, cy, platR + 0.05), KZ - 2.2, KZ - 0.6));
 
   // ---- Primer piso: columnas redondas blancas con pedestal de ladrillo y capitel.
@@ -99,7 +99,7 @@ export function buildKiosco(put: Put) {
       seg(0.28, 0.72, KZ + 2.15, KZ + 3.0);
     } else {
       seg(0, 1, KZ, KZ + 3.0);
-      seg(0, 1, KZ, KZ + 0.16, "tTerracotaPiso", 0.24);
+      seg(0.002, 0.998, KZ, KZ + 0.16, "tTerracotaPiso", 0.24);
     }
   }
   // botellas y vitrina detrás de la barra (visibles en la sombra)

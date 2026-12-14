@@ -1,4 +1,4 @@
-import geom from "./data/nivel1.geometry.json";
+import geom from "./data/nivel1.geometry.json" with { type: "json" };
 import { frontGround, P1 } from "./front.ts";
 import { apronZ, sideStairZ, streetZ } from "./rear.ts";
 

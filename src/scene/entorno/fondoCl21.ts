@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import type { Put } from "../core/geometry.ts";
-import { BASE_X1 } from "../../site";
-import { cafeCuadrada, moto } from "./casetas.ts";
+import { BASE_X1 } from "../../site.ts";
+import { moto } from "./casetas.ts";
 import { farol } from "./mobiliario.ts";
 import { arbusto } from "./frenteKit.ts";
 import { CURB_UP, FONDO, FONDO_SPEC, L, PEATONAL, alongY, beam, box, canvasTexture, cyl, parkZ, placer, rng, slab } from "./parqueKit.ts";
@@ -46,21 +46,21 @@ export const FONDO_MATERIALS = ["pkRojoBal", "pkCarro1", "pkCarro2", "pkTierraMa
 export const FONDO_TILE: Record<string, number | [number, number]> = { pkLaminaRoja: [0.7, 0.7] };
 
 // ---------------------------------------------------------------- utilidades del marco local
-type Hole = [number, number, number, number]; // [u0, u1, h0, h1]
+export type Hole = [number, number, number, number]; // [u0, u1, h0, h1]
 /** espesor del muro de fachada (profundidad de los vanos) */
-const T = 0.25;
-const GF = 3.5;
-const FH = 3.0;
+export const T = 0.25;
+export const GF = 3.5;
+export const FH = 3.0;
 
-const B = (p: Put, m: string, u0: number, h0: number, v0: number, u1: number, h1: number, v1: number) => p(m, box(u0, h0, v0, u1, h1, v1));
+export const B = (p: Put, m: string, u0: number, h0: number, v0: number, u1: number, h1: number, v1: number) => p(m, box(u0, h0, v0, u1, h1, v1));
 
 /** Núcleo del edificio: de la fachada (cf) hacia atrás. */
-function core(p: Put, m: string, u0: number, u1: number, h0: number, h1: number, cf: number, depth: number) {
+export function core(p: Put, m: string, u0: number, u1: number, h0: number, h1: number, cf: number, depth: number) {
   B(p, m, u0, h0, -depth, u1, h1, cf);
 }
 
 /** Muro de fachada con vanos: cubre [u0,u1]×[h0,h1] entre v0 y v1 salvo los huecos. */
-function wallHoles(p: Put, m: string, u0: number, u1: number, h0: number, h1: number, holes: Hole[], v0 = -T, v1 = 0) {
+export function wallHoles(p: Put, m: string, u0: number, u1: number, h0: number, h1: number, holes: Hole[], v0 = -T, v1 = 0) {
   const xs = [u0, u1];
   for (const o of holes) xs.push(Math.min(u1, Math.max(u0, o[0])), Math.min(u1, Math.max(u0, o[1])));
   const us = [...new Set(xs.map((x) => Math.round(x * 1000) / 1000))].sort((a, b) => a - b);
@@ -78,9 +78,9 @@ function wallHoles(p: Put, m: string, u0: number, u1: number, h0: number, h1: nu
   }
 }
 
-type WinOpt = { vf?: number; frame?: string; mull?: number; transom?: number; sill?: string | null; glass?: string; door?: boolean; fw?: number };
+export type WinOpt = { vf?: number; frame?: string; mull?: number; transom?: number; sill?: string | null; glass?: string; door?: boolean; fw?: number };
 /** Ventana o puerta-ventana rehundida: vidrio al fondo del vano, marco con parteluces y alféizar. */
-function win(p: Put, u0: number, u1: number, h0: number, h1: number, o: WinOpt = {}) {
+export function win(p: Put, u0: number, u1: number, h0: number, h1: number, o: WinOpt = {}) {
   const vf = o.vf ?? 0;
   const fw = o.fw ?? 0.07;
   const fr = o.frame ?? "fMaderaOscura";
@@ -103,16 +103,16 @@ function win(p: Put, u0: number, u1: number, h0: number, h1: number, o: WinOpt =
 }
 
 /** Losa en voladizo (borde blanco), su cara superior 2 cm sobre el nivel del piso. */
-function losa(p: Put, u0: number, u1: number, h: number, proj: number, th = 0.2, m = "fBlancoLosa", vback = -T) {
+export function losa(p: Put, u0: number, u1: number, h: number, proj: number, th = 0.2, m = "fBlancoLosa", vback = -T) {
   B(p, m, u0, h - th, vback, u1, h + 0.02, proj);
 }
 
-type RailOpt = { sp?: number; w?: number; hgt?: number; rail?: string; railW?: number; bottom?: boolean };
+export type RailOpt = { sp?: number; w?: number; hgt?: number; rail?: string; railW?: number; bottom?: boolean };
 /**
  * Baranda de balaustres individuales a lo largo de u (axis "u", en v = c) o de v (axis "v", en u = c),
  * de a0 a a1, apoyada en h. mat puede variar por balaustre (arcoíris).
  */
-function rail(p: Put, a0: number, a1: number, h: number, c: number, axis: "u" | "v", mat: string | ((i: number) => string), o: RailOpt = {}) {
+export function rail(p: Put, a0: number, a1: number, h: number, c: number, axis: "u" | "v", mat: string | ((i: number) => string), o: RailOpt = {}) {
   const sp = o.sp ?? 0.12;
   const w = o.w ?? 0.035;
   const hg = o.hgt ?? 1.0;
@@ -137,7 +137,7 @@ function rail(p: Put, a0: number, a1: number, h: number, c: number, axis: "u" | 
 }
 
 /** Plano de letrero sobre una fachada (frente +v). U invertida: el mundo se refleja en z. */
-function plane(p: Put, m: string, u0: number, u1: number, h0: number, h1: number, v: number, uv: [number, number, number, number] = [0, 1, 0, 1], back = false) {
+export function plane(p: Put, m: string, u0: number, u1: number, h0: number, h1: number, v: number, uv: [number, number, number, number] = [0, 1, 0, 1], back = false) {
   const g = new THREE.PlaneGeometry(u1 - u0, h1 - h0);
   const a = g.getAttribute("uv");
   for (let i = 0; i < a.count; i++) {
@@ -155,7 +155,7 @@ function strip(p: Put, m: string, u0: number, u1: number, h0: number, h1: number
   plane(p, m, u0, u1, h0, h1, v, [0, (u1 - u0) / rep, 0, 1]);
 }
 /** Tabla/lámina inclinada entre dos aristas horizontales (hA,vA) → (hB,vB) en u0..u1. */
-function tilt(p: Put, m: string, u0: number, u1: number, hA: number, vA: number, hB: number, vB: number, th = 0.03) {
+export function tilt(p: Put, m: string, u0: number, u1: number, hA: number, vA: number, hB: number, vB: number, th = 0.03) {
   const uc = (u0 + u1) / 2;
   const g = new THREE.BoxGeometry(u1 - u0, Math.hypot(hB - hA, vB - vA), th);
   // eje y de la caja → dirección (0, hB−hA, vB−vA)
@@ -165,7 +165,7 @@ function tilt(p: Put, m: string, u0: number, u1: number, hA: number, vA: number,
   p(m, g);
 }
 
-const lv = (b: number, i: number) => (i === 0 ? b : b + GF + FH * (i - 1));
+export const lv = (b: number, i: number) => (i === 0 ? b : b + GF + FH * (i - 1));
 
 // ---------------------------------------------------------------- E2 arcoíris
 function e2(p: Put, len: number, b: number) {
@@ -215,7 +215,7 @@ function e2(p: Put, len: number, b: number) {
   B(p, "fTerracota", -len + 0.02, L3 + 0.02, -3.25, -0.02, L3 + 0.05, -0.2);
   B(p, "fEstuco", -len + 0.01, L3 + 0.02, -0.2, -0.01, L3 + 1.05, 0);
   B(p, "fBlancoLosa", -len, L3 + 1.05, -0.24, 0, L3 + 1.1, 0.04);
-  const td: Hole = [-5.6, -1.0, L3 + 0.05, L3 + 2.45];
+  const td: Hole = [-5.6, -1.0, L3 + 0.06, L3 + 2.45];
   wallHoles(p, "fEstuco", -len, 0, L3, RT, [td], -3.25, -3.0);
   win(p, td[0], td[1], td[2], td[3], { vf: -3.0, door: true, mull: 2, frame: "fAluminio", fw: 0.06 });
   B(p, "fEstuco", -len, RT, -D, 0, RT + 0.5, -D + 0.2);
@@ -276,7 +276,7 @@ function e3(p: Put, len: number, b: number) {
   plane(p, "sCascadas", -6.55, -3.95, L1 + 0.08, L1 + 1.22, 0.02);
   // piso 3: muro blanco con ventana de marco de madera y balcón con baranda negra
   const w3: Hole = [-5.7, -4.1, L2 + 0.9, L2 + 2.3];
-  const b3: Hole = [-2.9, -1.0, L2 + 0.02, L2 + 2.35];
+  const b3: Hole = [-2.9, -1.0, L2 + 0.03, L2 + 2.35];
   wallHoles(p, "fEstuco", -len, 0, L2, L3, [w3, b3]);
   win(p, w3[0], w3[1], w3[2], w3[3], { mull: 1 });
   win(p, b3[0], b3[1], b3[2], b3[3], { door: true, mull: 1, transom: L2 + 1.95 });
@@ -367,7 +367,7 @@ function e4(p: Put, len: number, b: number) {
   plane(p, "sSaborM", -1.13, -0.38, L2 + 0.2, L2 + 0.95, 0.07);
   B(p, "fEstucoArena", -len, L2, -2.45, -len + 0.3, L3, 0);
   B(p, "fEstucoArena", -0.3, L2, -2.45, 0, L3, 0);
-  const bd: Hole = [-3.4, -1.6, L2 + 0.05, L2 + 2.35];
+  const bd: Hole = [-3.4, -1.6, L2 + 0.06, L2 + 2.35];
   wallHoles(p, "fEstucoArena", -len + 0.3, -0.3, L2, L3, [bd], -2.45, -2.2);
   win(p, bd[0], bd[1], bd[2], bd[3], { vf: -2.2, door: true, mull: 1, frame: "fMaderaOscura" });
   for (let k = 0; k < 3; k++) {
@@ -399,7 +399,7 @@ function e4(p: Put, len: number, b: number) {
     }
   }
   B(p, "fLaja", -len + 0.005, L4 - 0.25, -T, -0.005, L4 + 0.25, 0.06);
-  B(p, "fLaja", -len, L5 - 0.3, -0.25, 0, L5 + 0.85, 0.06);
+  B(p, "fLaja", -len - 0.005, L5 - 0.3, -0.25, 0.005, L5 + 0.85, 0.06);
   B(p, "fBlancoLosa", -len - 0.02, L5 + 0.85, -0.3, 0.02, L5 + 0.9, 0.1);
 }
 
@@ -434,7 +434,7 @@ function e5(p: Put, len: number, b: number) {
   B(p, "fTerracota", -len + 0.3, L2 + 0.02, -2.05, -0.3, L2 + 0.04, -0.02);
   B(p, "fEstuco", -len, L2, -2.05, -len + 0.3, L3, 0);
   B(p, "fEstuco", -0.3, L2, -2.05, 0, L3, 0);
-  const dr: Hole = [-4.4, -2.0, L2 + 0.04, L2 + 2.3];
+  const dr: Hole = [-4.4, -2.0, L2 + 0.05, L2 + 2.3];
   wallHoles(p, "fEstuco", -len + 0.3, -0.3, L2, L3, [dr], -2.05, -1.8);
   win(p, dr[0], dr[1], dr[2], dr[3], { vf: -1.8, door: true, mull: 1, frame: "fMaderaNaranja" });
   losa(p, -len + 0.01, -0.01, L3, 0.12, 0.2, "fBlancoLosa", -2.05);
@@ -456,7 +456,7 @@ function e5(p: Put, len: number, b: number) {
   B(p, "fBlancoLosa", -len, hL(0) - 0.2, -0.13, 0, hL(0) - 0.02, 0.13);
   for (const v of [-2.2, -1.1]) B(p, "fAluminio", -len, hL(v) - 0.1, v - 0.03, 0, hL(v) - 0.02, v + 0.03);
   tilt(p, "fLamina", -len - 0.05, 0.05, b + 12.55, -3.25, b + 12.2, 0.75, 0.02);
-  const td: Hole = [-4.8, -1.6, L3 + 0.05, L3 + 2.4];
+  const td: Hole = [-4.8, -1.6, L3 + 0.06, L3 + 2.4];
   wallHoles(p, "fEstuco", -len, 0, L3, RT, [td], -3.25, -3.0);
   win(p, td[0], td[1], td[2], td[3], { vf: -3.0, door: true, mull: 1, frame: "fAluminio", fw: 0.06 });
   B(p, "fEstuco", -len, RT, -3.45, 0, RT + 0.55, -3.0);
@@ -471,7 +471,7 @@ function e6(p: Put, len: number, b: number) {
   const sh: Hole = [-7.4, -0.6, b, b + 2.35];
   wallHoles(p, "fEstuco", -len, 0, b, lv(b, 1), [sh]);
   win(p, sh[0], sh[1], sh[2], sh[3], { door: true, frame: "fAluminio", mull: 3, fw: 0.07 });
-  B(p, "fPersianaGris", sh[0] + 0.07, sh[3] - 0.65, -T + 0.07, sh[1] - 0.07, sh[3] - 0.07, -T + 0.12); // persiana a medio subir
+  B(p, "fPersianaGris", sh[0] + 0.075, sh[3] - 0.65, -T + 0.07, sh[1] - 0.075, sh[3] - 0.07, -T + 0.115); // persiana a medio subir
   B(p, "fBlancoLosa", -6.1, b + 2.4, 0, -1.9, b + 3.1, 0.04);
   plane(p, "sMerca", -6.03, -1.97, b + 2.44, b + 3.07, 0.07);
   for (let i = 1; i <= 4; i++) {
@@ -487,7 +487,7 @@ function e6(p: Put, len: number, b: number) {
     B(p, "fAluminio", -len + 0.03, h + 0.99, 0.91, -0.03, h + 1.06, 1.0);
     for (const u of [-len + 0.06, -0.06]) B(p, "fVidrioAzul", u - 0.012, h + 0.1, 0.02, u + 0.012, h + 0.99, 0.92);
   }
-  losa(p, -len, 0, L5, 0.35, 0.3);
+  losa(p, -len - 0.005, 0.005, L5, 0.35, 0.3);
   B(p, "fTerracota", -len, L5 + 0.02, -0.25, 0, L5 + 1.0, 0.2);
   B(p, "fTerracota", -len - 0.03, L5 + 1.0, -0.3, 0.03, L5 + 1.08, 0.26);
 }
@@ -506,7 +506,7 @@ function edificiosFondo(put0: Put) {
 
 // ---------------------------------------------------------------- zona peatonal delante de la fila
 /** Sombrilla cuadrada grande (3 m) con mástil de madera, mesa de madera y cuatro sillas. */
-function sombrilla(put: Put, x: number, y: number, h: number, verde: boolean, seed: number) {
+export function sombrilla(put: Put, x: number, y: number, h: number, verde: boolean, seed: number, sillasMadera = false) {
   const r = rng(seed);
   put("pkGris", box(x - 0.25, h, y - 0.25, x + 0.25, h + 0.12, y + 0.25));
   put("pkMaderaClara", cyl(x, y, h + 0.12, h + 2.75, 0.045, 0.055, 8));
@@ -528,7 +528,9 @@ function sombrilla(put: Put, x: number, y: number, h: number, verde: boolean, se
     put("pkMadera", box(x + dx * 0.38 - 0.03, h, y + dy * 0.38 - 0.03, x + dx * 0.38 + 0.03, h + 0.72, y + dy * 0.38 + 0.03));
   const colores = ["fSillaAmarilla", "fSillaVerde", "fSillaAzul", "fSillaRoja"];
   for (let k = 0; k < 4; k++) {
-    const m = r() < 0.4 ? colores[Math.floor(r() * 4)] : "pkMadera";
+    const pick = r() < 0.4;
+    const cc = colores[Math.floor(r() * 4)];
+    const m = pick && !sillasMadera ? cc : "pkMadera";
     const a = (k * Math.PI) / 2 + (r() - 0.5) * 0.25;
     const q = placer(put, x + Math.cos(a) * 0.72, y + Math.sin(a) * 0.72, h, a);
     q(m, box(-0.2, 0.43, -0.2, 0.2, 0.47, 0.2));
@@ -587,14 +589,18 @@ function menuBoard(put: Put, x: number, y: number, h: number) {
   q("sMenu", g2);
 }
 
-export function buildFondoCl21(put: Put) {
-  // piso: Cl. 21 (x 46–54) y su andén oriental siguen al norte de nuestra calle; al oriente del
-  // edificio, entre su lote y la Cl. 21, solo andén / plazoleta abierta (sin edificaciones)
+/** Piso: Cl. 21 (x 46–54) y su andén oriental siguen al norte de nuestra calle; al oriente del
+ * edificio, entre su lote y la Cl. 21, solo andén / plazoleta abierta (sin edificaciones). */
+export function suelosCl21(put: Put) {
   slab(put, "pkAdoquin", PEATONAL.x0, PEATONAL.x1, L.northY, FONDO.streetEnd, 0, 0.55);
   slab(put, "andenTile", PEATONAL.x1, PEATONAL.rowX, L.northY - 0.3, FONDO.streetEnd, CURB_UP, 0.7);
   slab(put, "pkConcreto", PEATONAL.x0 - 0.3, PEATONAL.x0, FONDO.northEnd, FONDO.streetEnd, CURB_UP, 0.7);
   slab(put, "andenTile", BASE_X1 + 0.1, PEATONAL.x0, L.northY, FONDO.northEnd, CURB_UP, 0.7);
   slab(put, "pkConcreto", BASE_X1 + 0.1, PEATONAL.x0, L.northY - 0.3, L.northY, CURB_UP, 0.7);
+}
+
+export function buildFondoCl21(put: Put) {
+  suelosCl21(put);
   edificiosFondo(put);
   // zona peatonal amplia delante de la fila: sombrillas grandes alternando blanco / verde claro,
   // materas pintadas con murales, motos parqueadas, tablero de menú y faroles
@@ -614,15 +620,13 @@ export function buildFondoCl21(put: Put) {
   // motos y carros parqueados sobre la Cl. 21 (lado del parque/edificio)
   const hz = parkZ(50) - CURB_UP + 0.005;
   for (let i = 0; i < 6; i++) moto(put, PEATONAL.x0 + 1.0, FONDO.y0 - 3 - i * 1.1, hz, 0.05 * (i % 2), i + 1);
-  carro(put, PEATONAL.x0 + 1.2, 13.4, hz, Math.PI / 2, "pkCarro1");
   carro(put, PEATONAL.x0 + 1.2, FONDO.y0 - 11.5, hz, Math.PI / 2, "pkCarro2");
   carro(put, PEATONAL.x1 - 1.4, FONDO.y0 - 7, hz, Math.PI / 2, "pkCarro1");
-  // del lado de nuestro edificio, mesas de café con sombrillas blancas en la plazoleta
-  for (const x of [34.5, 38.5, 42.5]) cafeCuadrada(put, x, 0.6, parkZ(x) + 0.012, 0, false);
+  // (t86) la plazoleta al costado de Edificio Parque queda vacía: sin sombrillas, mesas ni carro
 }
 
 /** Carro sencillo parqueado (eje a lo largo de a). */
-function carro(put: Put, x: number, y: number, h: number, a: number, m: string) {
+export function carro(put: Put, x: number, y: number, h: number, a: number, m: string) {
   const p = placer(put, x, y, h, a);
   p(m, box(-2.05, 0.32, -0.85, 2.05, 0.95, 0.85));
   p(m, box(-1.0, 0.95, -0.78, 0.95, 1.45, 0.78));

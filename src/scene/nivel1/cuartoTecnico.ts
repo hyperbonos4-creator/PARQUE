@@ -2,7 +2,7 @@
  * Cuarto técnico del Nivel 1: racks, tablero, caja de telecomunicaciones, bandeja de cables.
  */
 import * as THREE from "three";
-import { TECH_RACKS, TECH_ROOM } from "../../plaza";
+import { TECH_RACKS, TECH_ROOM } from "../../plaza.ts";
 import { type Put, box, pending } from "../core/geometry.ts";
 import { canvasTex } from "../core/signs.ts";
 import { ceilingLight } from "../fachadas/detalles.ts";

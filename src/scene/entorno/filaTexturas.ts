@@ -6,13 +6,13 @@
  */
 import * as THREE from "three";
 
-type G = CanvasRenderingContext2D;
+export type G = CanvasRenderingContext2D;
 
-function hash(n: number) {
+export function hash(n: number) {
   const s = Math.sin(n * 12.9898 + 78.233) * 43758.5453;
   return s - Math.floor(s);
 }
-function rng(seed: number) {
+export function rng(seed: number) {
   let a = seed >>> 0;
   return () => {
     a = (a + 0x6d2b79f5) >>> 0;
@@ -21,7 +21,7 @@ function rng(seed: number) {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
-function canvas(w: number, h: number, draw: (g: G) => void) {
+export function canvas(w: number, h: number, draw: (g: G) => void) {
   const c = document.createElement("canvas");
   c.width = w;
   c.height = h;
@@ -30,7 +30,7 @@ function canvas(w: number, h: number, draw: (g: G) => void) {
   draw(g);
   return c;
 }
-function tex(c: HTMLCanvasElement, srgb = true, repeat = true) {
+export function tex(c: HTMLCanvasElement, srgb = true, repeat = true) {
   const t = new THREE.CanvasTexture(c);
   if (srgb) t.colorSpace = THREE.SRGBColorSpace;
   t.wrapS = t.wrapT = repeat ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping;
@@ -66,13 +66,13 @@ const std = (color: string, roughness: number, extra: Partial<THREE.MeshStandard
   new THREE.MeshStandardMaterial({ color, roughness, metalness: 0, ...extra });
 
 /** Material con color + relieve (mismo trazado dibujado dos veces: color y altura). */
-function relief(w: number, h: number, draw: (g: G, height: boolean) => void, roughness: number, strength = 2) {
+export function relief(w: number, h: number, draw: (g: G, height: boolean) => void, roughness: number, strength = 2) {
   const c = canvas(w, h, (g) => draw(g, false));
   const hc = canvas(w, h, (g) => draw(g, true));
   return new THREE.MeshStandardMaterial({ map: tex(c), normalMap: normalFrom(hc, strength), normalScale: new THREE.Vector2(0.6, 0.6), roughness, metalness: 0 });
 }
 
-const text = (g: G, s: string, x: number, y: number, px: number, color: string, weight = "bold", font = "Arial, Helvetica, sans-serif", align: CanvasTextAlign = "center") => {
+export const text = (g: G, s: string, x: number, y: number, px: number, color: string, weight = "bold", font = "Arial, Helvetica, sans-serif", align: CanvasTextAlign = "center") => {
   g.fillStyle = color;
   g.font = weight + " " + px + "px " + font;
   g.textAlign = align;
@@ -80,7 +80,7 @@ const text = (g: G, s: string, x: number, y: number, px: number, color: string, 
   g.fillText(s, x, y);
 };
 /** Letrero / pendón: textura sin repetición (planos con UV propias). */
-function sign(w: number, h: number, draw: (g: G, w: number, h: number) => void, extra: Partial<THREE.MeshStandardMaterialParameters> = {}) {
+export function sign(w: number, h: number, draw: (g: G, w: number, h: number) => void, extra: Partial<THREE.MeshStandardMaterialParameters> = {}) {
   return new THREE.MeshStandardMaterial({ map: tex(canvas(w, h, (g) => draw(g, w, h)), true, false), roughness: 0.55, metalness: 0, ...extra });
 }
 /** Plato de comida visto desde arriba (fotos de los letreros). */

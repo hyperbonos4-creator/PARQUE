@@ -15,7 +15,7 @@ import { BOX_205_207, DX_203, DX_204, SLIDERS_203_205, type Slider } from "../..
 import type { Put } from "../core/geometry.ts";
 import { facadeSlider } from "./balconySliderFacade.ts";
 import { LAUNDRY_P2, type Side, bathKit, dwgBathFixtures, laundryRoom } from "./bathKit.ts";
-import { showroomKit } from "./showroom201.ts";
+import { showroomBed, showroomKit } from "./showroom201.ts";
 import { buildShowroom202 } from "./showroom202.ts";
 import type { TowerId } from "../../vertical.ts";
 
@@ -70,6 +70,7 @@ export function buildShowroom203_207(put0: Put, id: TowerId = "P2") {
 
   /** Cama de lujo: base flotante, cabecero tapizado alto con LED, duvet, almohadas en capas y pie de cama. */
   const bed = (x0: number, y0: number, x1: number, y1: number, head: "x0" | "x1" | "y0" | "y1", master: boolean, art: string, accent = "srSage", artOk = true) => {
+    showroomBed(id, x0, y0, x1, y1, head);
     const ax = head[0] === "x";
     const sg = head[1] === "1" ? -1 : 1;
     const h = head === "x0" ? x0 : head === "x1" ? x1 : head === "y0" ? y0 : y1;

@@ -22,7 +22,7 @@ import { apartmentAt, ceilingZ, floorZ, plan } from "../torre.ts";
 import { TOWER_IDS } from "../vertical.ts";
 import { ENTRY, RAMP } from "../front.ts";
 import { PARKING_LEAF_TO_DOOR } from "../parking.ts";
-import { D, W } from "../site";
+import { D, W } from "../site.ts";
 import { DOOR_HINGES, fireLeaf, techLeaf } from "./core/doorLeaves.ts";
 import { type Bucket, type Put, box, pending, sanitize } from "./core/geometry.ts";
 import { buildGuides, buildLabels } from "./core/labels.ts";

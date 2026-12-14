@@ -19,8 +19,24 @@ import { FLOORS, FLOOR_Z, GUARD_H, HEADROOM_MIN, LIFT_ACCEL, LIFT_BUTTONS, LIFT_
 import { TOWER_FIRE_DOORS } from "../src/towerDoors.ts";
 import { APT_DOORS, aptBuilt, aptDoorsOf, aptSwingHits } from "../src/apartmentDoors.ts";
 import { PARK_BALCONY_FLOORS, ROOF_GUTTER_RECT, TERRACE_DIVIDERS, TERRACE_DIVIDER_H, VENTILADEROS, exteriorGrilles, ventWallRect, isStairArrivalDoor, isStairDoorWall, roofFacets, roofTileZ, TERRACE_PARAPET_H, TERRACE_Y, VOID_NORTH, floorZ as floorZOf, terraceParapet, TOWER_LOBBY, TOWER_SLAB, TOWER_VOID, apartmentAt, apartments, furnitureOf, parkBalconies, parkWindows, plan as towerPlan, slabHoles, towerCollision } from "../src/torre.ts";
-import { AMARILLO, BACK_Y, CASA, CHURCH, COLONIALES } from "../src/scene/entorno/hitosParque.ts";
-import { BEDS, CASETAS, CIRCLE, FACADE_CX, FAN_PALM, LETRAS, TRAMPOLINES, FONDO, FONDO_SPEC, GOAL, KIOSK, L as PK, PALMS, PEATONAL, PUESTO, TERRAZA_K, MOTO_K, STREET_AXIS_Y, TREES, TREE_KIND, casetaX0, freeSpot, motoRows, planterR } from "../src/scene/entorno/parqueKit.ts";
+import { CASA_DER, CASA_IZQ, CHURCH, NAVE, SAN_MIGUEL } from "../src/scene/entorno/hitosParque.ts";
+import * as THREE from "three";
+import { REMATE_SPEC, REMATE_Y0, REMATE_Y1 } from "../src/scene/entorno/remateCl21.ts";
+import { buildParqueCocorna } from "../src/scene/entorno/parqueCocorna.ts";
+import { buildFondoCl21, carro } from "../src/scene/entorno/fondoCl21.ts";
+import { cafeCuadrada } from "../src/scene/entorno/casetas.ts";
+import { camioneta } from "../src/scene/entorno/parqueProps.ts";
+import { buildSidewalk } from "../src/scene/fachadas/parque.ts";
+import { BASE_X1 } from "../src/site.ts";
+import { coplanarAudit } from "./coplanar.ts";
+import { SHOWROOM_BEDS, SHOWROOM_STANDS, buildShowroom201 } from "../src/scene/torre/showroom201.ts";
+import { buildShowroom202 } from "../src/scene/torre/showroom202.ts";
+import { buildShowroom203_207 } from "../src/scene/torre/showroom203_207.ts";
+import { buildShowroom208_210 } from "../src/scene/torre/showroom208_210.ts";
+import { buildShowroomP5Front } from "../src/scene/torre/showroomP5Front.ts";
+import { buildShowroomN6Front } from "../src/scene/torre/showroomN6Front.ts";
+import { isShowroomFloor } from "../src/showroomFloors.ts";
+import { BEDS, CASETAS, CIRCLE, ESQ_CL21, FACADE_CX, FAN_PALM, LETRAS, TRAMPOLINES, FONDO, FONDO_SPEC, GOAL, KIOSK, L as PK, PALMS, PEATONAL, PUESTO, TERRAZA_K, MOTO_K, STREET_AXIS_Y, TREES, TREE_KIND, casetaX0, freeSpot, motoRows, parkZ, planterR, stZ } from "../src/scene/entorno/parqueKit.ts";
 import { arbolTropical } from "../src/scene/entorno/arboles.ts";
 import { ROW_Y0, ROW_Y1 } from "../src/scene/entorno/calleComercial.ts";
 import { BENCHES, CHAIRS, COURT, DECK, FIELD, FOUNTAIN, INLAY, PASSAGE, PLANTERS, STAIRS, TABLES, TABLE_STYLES, UMBRELLAS, VOID, TECH_ROOM, TECH_RACKS, plazaObstacles, walkablePartitions } from "../src/plaza.ts";
@@ -2696,10 +2712,10 @@ function fmtTower(z: number) {
   // ninguna edificación del entorno a los costados ni a la altura de la Calle 21 (todas más allá de ella)
   const rects: Array<[string, number, number, number, number]> = [
     ["iglesia", CHURCH.x0, CHURCH.back, CHURCH.x1, CHURCH.foot],
-    ["casa de la cultura", CASA.x0, CASA.fy - CASA.depth, CASA.x1, CASA.fy],
-    ["edificio amarillo", AMARILLO.x0, BACK_Y - 11, AMARILLO.x1, BACK_Y],
-    ...COLONIALES.map(([a, b], i) => ["colonial " + i, a, BACK_Y - 10, b, BACK_Y] as [string, number, number, number, number]),
-    ["fila comercial", PEATONAL.rowX, ROW_Y1, PEATONAL.rowX + 13, ROW_Y0],
+    ["casa 3a (izquierda de la iglesia)", CASA_IZQ.x0, CASA_IZQ.fy - CASA_IZQ.depth, CASA_IZQ.x1, CASA_IZQ.fy],
+    ["casa 3b (derecha de la iglesia)", CASA_DER.x0, CASA_DER.fy - CASA_DER.depth, CASA_DER.x1, CASA_DER.fy],
+    ["San Miguel", SAN_MIGUEL.x0, SAN_MIGUEL.fy - SAN_MIGUEL.depth, SAN_MIGUEL.x1, SAN_MIGUEL.fy],
+    ["remate Cl. 21 (Molinos & Pan, Las Acacias)", PEATONAL.rowX, ROW_Y1, PEATONAL.rowX + 13, ROW_Y0],
     ["fila del fondo (Cl. 21)", PEATONAL.rowX, FONDO.y1, PEATONAL.rowX + 13, FONDO.y0],
   ];
   // (t68) solo la fila del otro lado de la Cl. 21 (x ≥ 56.5, a > 25 m del lote) puede quedar a la
@@ -2948,6 +2964,159 @@ function fmtTower(z: number) {
   ent.push(`fondo de la calle: ${FONDO_SPEC.length} edificios (${FONDO_SPEC.map((e) => e.id + " " + e.len + "×" + e.height).join(", ")}) en x = ${PEATONAL.rowX}, y ${FONDO.y0.toFixed(1)}…${FONDO.y1.toFixed(1)} (eje ${STREET_AXIS_Y.toFixed(2)}), lote hasta x = ${lotEast.toFixed(2)}`);
   ent.push(`puesto al pie de la escalera x ${PUESTO.x0}–${PUESTO.x1} y ${CASETAS.n} casetas x ${cx1.toFixed(1)}→${cx0.toFixed(1)}, kiosco (${KIOSK.x}, ${KIOSK.y}), fila comercial x ≥ ${PEATONAL.rowX} y ${ROW_Y0}…${ROW_Y1.toFixed(1)}; costados libres`);
   console.log("entorno: " + ent.join("; "));
+}
+
+{
+  // (t86) remate de la Cl. 21, costados de la iglesia, plazoleta oriental vacía, parpadeo (caras
+  // coplanares) del borde del parque y mesitas de noche junto al cabecero.
+  const here86 = dirname(fileURLToPath(import.meta.url));
+  const rd86 = (f: string) => readFileSync(join(here86, "../src/scene/entorno/" + f), "utf8");
+  type Rec = { m: string; bb: THREE.Box3; mesh: THREE.Mesh };
+  const record = (builders: Array<(put: (m: string, g: THREE.BufferGeometry) => void) => void>) => {
+    const out: Rec[] = [];
+    const mat = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
+    const put = (m: string, g: THREE.BufferGeometry) => {
+      g.computeBoundingBox();
+      g.computeBoundingSphere();
+      const mesh = new THREE.Mesh(g, mat);
+      mesh.name = m;
+      mesh.updateMatrixWorld();
+      out.push({ m, bb: g.boundingBox!.clone(), mesh });
+    };
+    for (const b of builders) b(put);
+    return out;
+  };
+  const scene86 = record([buildParqueCocorna as never, buildSidewalk as never]);
+  const res: string[] = [];
+
+  // 1) parpadeo: ninguna cara coplanar a la vista entre materiales distintos (borde del parque,
+  //    andenes, calles, Cl. 21, iglesia, casetas, kiosco); antes el bordillo pkConcreto y la losa
+  //    pkLadrillo compartían la cara vertical y = parkY1 frente a las casetas.
+  const cop = coplanarAudit([buildParqueCocorna as never, buildSidewalk as never], 0.01);
+  checks++;
+  if (cop.length) fail("entorno: caras coplanares a la vista (parpadeo): " + cop.slice(0, 6).map((c) => c.pair + " " + c.area.toFixed(3) + " m² @ (" + c.at.map((q) => q.toFixed(2)).join(", ") + ")").join("; "));
+  {
+    const pq = rd86("parqueCocorna.ts");
+    checks++;
+    if (!/PARK_CURB/.test(pq) || !/pkLadrillo", parkX0 \+ CB/.test(pq)) fail("entorno: la losa del parque debe ir retranqueada dentro del anillo de bordillo (sin cara compartida)");
+  }
+  res.push("caras coplanares a la vista: " + cop.length);
+
+  // 2) remate de la Cl. 21 después de E6: MOLINOS & PAN (4 pisos) y HOTEL LAS ACACIAS (3), el último
+  checks++;
+  if (REMATE_SPEC.length !== 2 || REMATE_SPEC[0].name !== "MOLINOS & PAN" || REMATE_SPEC[1].name !== "HOTEL LAS ACACIAS" || REMATE_SPEC[0].floors !== 4 || REMATE_SPEC[1].floors !== 3)
+    fail("entorno: el remate de la Cl. 21 debe ser MOLINOS & PAN (4 pisos) y luego HOTEL LAS ACACIAS (3), sin más edificios");
+  checks++;
+  if (FONDO_SPEC[FONDO_SPEC.length - 1].id !== "E6" || Math.abs(REMATE_Y0 - FONDO.y1) > 1e-6 || Math.abs(ROW_Y0 - REMATE_Y0) > 1e-6 || Math.abs(ROW_Y1 - REMATE_Y1) > 1e-6)
+    fail("entorno: el remate no arranca pegado a E6 (fachada continua)");
+  checks++;
+  const lens = REMATE_SPEC.reduce((s, e) => s + e.len, 0);
+  if (REMATE_SPEC.some((e) => e.len < 4) || Math.abs(REMATE_Y0 - lens - ESQ_CL21.yFin) > 1e-6) fail("entorno: Molinos + Las Acacias no llenan la fachada continua hasta la esquina");
+  {
+    const tx = rd86("remateTexturas.ts");
+    for (const s of ["MOLINOS", "DISCOTECA BAR LAS ACACIAS", "HOTEL LAS ACACIAS", "San Miguel"]) {
+      checks++;
+      if (!tx.includes(s)) fail("entorno: falta el letrero «" + s + "»");
+    }
+  }
+  // 3) esquina: la calle queda abierta entre el final de Las Acacias y la casa 3a (≥ 8 m, sin construcciones)
+  checks++;
+  const road = ESQ_CL21.yFin - CASA_IZQ.fy;
+  if (road < 8) fail("entorno: la calle entre Las Acacias y la casa 3a mide " + road.toFixed(2) + " m (≥ 8)");
+  const inRoad = scene86.filter((r) => r.bb.max.x > CASA_IZQ.x1 + 0.5 && r.bb.min.x < ESQ_CL21.xAnden && r.bb.max.z > CASA_IZQ.fy + 0.3 && r.bb.min.z < ESQ_CL21.yFin - 0.3 && !/Terreno|Montan/.test(r.m) && (r.bb.max.x - r.bb.min.x) * (r.bb.max.z - r.bb.min.z) > 2 && r.bb.max.y > stZ((r.bb.min.x + r.bb.max.x) / 2) + 1.0);
+  checks++;
+  if (inRoad.length) fail("entorno: hay construcciones en la calle de la esquina: " + inRoad.slice(0, 4).map((r) => r.m).join(", "));
+  res.push("calle de la esquina " + road.toFixed(1) + " m libre");
+
+  // 4) costados de la iglesia: casas pegadas muro con muro (≤ 0,05 m), culatas hasta la nave, sin prado a la vista
+  checks++;
+  const gaps = [CASA_IZQ.x0 - CHURCH.x1, CHURCH.x0 - CASA_DER.x1, CASA_IZQ.flankX - NAVE.x1, NAVE.x0 - CASA_DER.flankX, CASA_DER.x0 - SAN_MIGUEL.x1];
+  if (gaps.some((g) => g < -1e-6 || g > 0.05)) fail("entorno: las casas no quedan pegadas a la iglesia / entre sí (" + gaps.map((g) => g.toFixed(3)).join(", ") + ")");
+  {
+    const ray = new THREE.Raycaster();
+    const meshes = scene86.map((r) => r.mesh);
+    const eye = new THREE.Vector3(CHURCH.cx, parkZ(CHURCH.cx) + 1.6, CASA_IZQ.fy + 16);
+    let bad = 0;
+    let n = 0;
+    for (const [xa, xb] of [[NAVE.x1 + 0.1, CASA_IZQ.x0 + 0.3], [CASA_DER.x1 - 0.3, NAVE.x0 - 0.1]])
+      for (let x = xa; x <= xb + 1e-6; x += 0.1)
+        for (let h = 0.3; h < 6.4; h += 0.4) {
+          const t = new THREE.Vector3(x, parkZ(x) + h, CHURCH.fy + 0.32);
+          const d = t.clone().sub(eye);
+          const dist = d.length();
+          ray.set(eye, d.normalize());
+          ray.far = dist + 30;
+          const hit = ray.intersectObjects(meshes, false)[0];
+          n++;
+          if (!hit || hit.distance > dist + 0.6 || /Cesped|Terreno|Prado/.test(hit.object.name)) bad++;
+        }
+    checks++;
+    if (bad) fail("entorno: se ve prado / cielo entre la iglesia y las casas (" + bad + " de " + n + " rayos)");
+    res.push("juntas iglesia–casas " + n + " rayos sin prado");
+  }
+  {
+    const hp = rd86("hitosParque.ts");
+    const il = rd86("iglesiaLados.ts");
+    checks++;
+    if (!/farol\(put, xs0 \+ 0\.3/.test(hp) || !/rPiedraCafe/.test(hp) || !/pasamanos/.test(hp)) fail("entorno: faltan el farol negro, las basas de piedra café de los portones o los pasamanos de la escalinata");
+    checks++;
+    if (!/rLajaGris/.test(il) || !/balconMadera/.test(il) || !/i < 10/.test(il) || !/rSombBlanca/.test(il) || !/tablero\(/.test(il)) fail("entorno: la casa 3a debe llevar zócalo de laja gris, balcones de madera, ~10 motos, sombrillas blancas y el tablero rojo");
+    checks++;
+    if (!/rNaranjaPintura/.test(il) || !/rMaderaNaranja/.test(il) || !/rVerdeLetrero/.test(il) || !/rEstucoAmarillo/.test(il) || !/sSanMiguel/.test(il) || !/rTaxi/.test(il)) fail("entorno: faltan detalles de la casa 3b / San Miguel / taxi");
+  }
+
+  // 5) plazoleta al oriente de Edificio Parque: sin sombrillas, mesas ni vehículos
+  {
+    const ref = record([
+      (p) => cafeCuadrada(p as never, 0, 0, 0, 0, false),
+      (p) => cafeCuadrada(p as never, 0, 0, 0, 0, true),
+      (p) => carro(p as never, 0, 0, 0, 0, "ppAutoBlanco"),
+      (p) => camioneta(p as never, 0, 0, 0, 0),
+    ]);
+    const ground = new Set(record([buildSidewalk as never]).map((r) => r.m));
+    const banned = new Set(ref.map((r) => r.m).filter((m) => !ground.has(m)));
+    const plaza = record([buildFondoCl21 as never]).filter(
+      (r) => banned.has(r.m) && (r.bb.min.x + r.bb.max.x) / 2 > BASE_X1 && (r.bb.min.x + r.bb.max.x) / 2 < PEATONAL.x1 && (r.bb.min.z + r.bb.max.z) / 2 > PK.northY && (r.bb.min.z + r.bb.max.z) / 2 < FONDO.streetEnd,
+    );
+    checks++;
+    if (plaza.length) fail("entorno: quedan sombrillas / mesas / carros junto a Edificio Parque: " + [...new Set(plaza.map((r) => r.m))].join(", "));
+    res.push("plazoleta oriental vacía");
+  }
+
+  // 6) mesitas de noche del showroom: junto al cabecero (≤ 0,35 m de la línea del cabecero), al lado de la cama, no al pie
+  {
+    SHOWROOM_BEDS.length = 0;
+    SHOWROOM_STANDS.length = 0;
+    const nop = () => {};
+    for (const id of TOWER_IDS) {
+      if (!isShowroomFloor(id as never)) continue;
+      buildShowroom201(nop as never, id as never);
+      buildShowroom202(nop as never, id as never);
+      buildShowroom203_207(nop as never, id as never);
+      buildShowroom208_210(nop as never, id as never);
+      if (id === "P5") buildShowroomP5Front(nop as never);
+      if (id === "P6" || id === "P7") buildShowroomN6Front(nop as never, id as never);
+    }
+    const gap1 = (a0: number, a1: number, b0: number, b1: number) => Math.max(a0 - b1, b0 - a1);
+    const rgap = (s: { x0: number; y0: number; x1: number; y1: number }, b: { x0: number; y0: number; x1: number; y1: number }) =>
+      Math.max(0, gap1(s.x0, s.x1, b.x0, b.x1)) + Math.max(0, gap1(s.y0, s.y1, b.y0, b.y1));
+    for (const s of SHOWROOM_STANDS) {
+      const b = SHOWROOM_BEDS.filter((q) => q.id === s.id).sort((p, q) => rgap(s, p) - rgap(s, q))[0];
+      checks++;
+      if (!b) {
+        fail("showroom: mesita sin cama en " + s.id);
+        continue;
+      }
+      const ax = b.head[0] === "x";
+      const hl = b.head === "x0" ? b.x0 : b.head === "x1" ? b.x1 : b.head === "y0" ? b.y0 : b.y1;
+      const c = ax ? (s.x0 + s.x1) / 2 : (s.y0 + s.y1) / 2;
+      const lat = ax ? gap1(s.y0, s.y1, b.y0, b.y1) : gap1(s.x0, s.x1, b.x0, b.x1);
+      if (Math.abs(c - hl) > 0.35 || lat < -0.02 || lat > 0.35)
+        fail("showroom " + s.id + ": mesita (" + [s.x0, s.y0, s.x1, s.y1].map((q) => q.toFixed(2)).join(", ") + ") no queda junto al cabecero (" + b.head + " = " + hl.toFixed(2) + "): a " + (c - hl).toFixed(2) + " m de la línea, lateral " + lat.toFixed(2) + " m");
+    }
+    res.push(SHOWROOM_STANDS.length + " mesitas junto al cabecero de " + SHOWROOM_BEDS.length + " camas");
+  }
+  console.log("entorno t86: " + res.join("; "));
 }
 
 console.log(`plan audit: ${checks} checks, DWG walls ${audit.walls.length} (worst ${(wallWorst * 1000).toFixed(1)} mm), doors ${doors.length}, WCs ${fx.wc.length}, tables ${TABLES.length}, chairs ${CHAIRS.length}`);

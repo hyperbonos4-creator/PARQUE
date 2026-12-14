@@ -13,7 +13,7 @@ import type { Slider } from "../../balcony203_207.ts";
 import type { Put } from "../core/geometry.ts";
 import { facadeSlider } from "./balconySliderFacade.ts";
 import { LAUNDRY_P2, type Side, bathKit, dwgBathFixtures, laundryRoom } from "./bathKit.ts";
-import { showroomKit } from "./showroom201.ts";
+import { showroomBed, showroomKit } from "./showroom201.ts";
 import { solidWallFor } from "./showroom203_207.ts";
 import { N3_ARCH } from "../fachadas/balcones.ts";
 import { frontBalconies } from "../../showroomFloors.ts";
@@ -65,6 +65,7 @@ export function buildShowroom208_210(put0: Put, id: TowerId = "P2") {
 
   /** Cama de lujo: base flotante, cabecero tapizado alto con LED, duvet, almohadas en capas y pie de cama. */
   const bed = (x0: number, y0: number, x1: number, y1: number, head: "x0" | "x1" | "y0" | "y1", master: boolean, art: string, accent = "srSage", artOk = true) => {
+    showroomBed(id, x0, y0, x1, y1, head);
     const ax = head[0] === "x";
     const sg = head[1] === "1" ? -1 : 1;
     const h = head === "x0" ? x0 : head === "x1" ? x1 : head === "y0" ? y0 : y1;
@@ -382,8 +383,9 @@ export function buildShowroom208_210(put0: Put, id: TowerId = "P2") {
     // P5 209: el clóset queda delante del cabecero → sin cuadro sobre la cama principal
     bed(13.75 + dxb, 5.25, 15.7 + dxb, 6.9, "x1", true, "srArt0", "srTerracotta", !(p5 && is209));
     bedside(15.3 + dxb, 4.85, 15.68 + dxb, 5.2);
-    // En P5 la mesita norte no puede entrar en los 0,70 m libres frente a la puerta del baño (muro y = 9,60).
-    nightstand(15.45 + dxb, p5 ? 6.72 : 6.95, 15.7 + dxb, p5 ? 6.95 : 7.18, true);
+    // En P5 la mesita norte no puede entrar en los 0,70 m libres frente a la puerta del baño (muro y = 9,60):
+    // (t86) antes se montaba sobre el cabecero (y 6,72–6,95 con la cama hasta 6,90); queda solo la del sur.
+    if (!p5) nightstand(15.45 + dxb, 6.95, 15.7 + dxb, 7.18, true);
     RB("srBoucle", 13.3 + dxb, 5.4, 13.68 + dxb, 6.75, 0.0, 0.45, 0.04); // banca al pie de la cama
     // habitación 2 y 1
     bed(13.75 + dxb, 10.05, 15.7 + dxb, 11.65, "x1", false, "srArt1", "srSage");

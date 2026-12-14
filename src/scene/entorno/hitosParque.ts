@@ -5,14 +5,14 @@
  *    detrás de los árboles y con la Cra. 20 pasando por delante: escalinata ancha de 9 peldaños
  *    que ocupa todo el frente, faroles negros, fachada blanca con molduras grises, tres accesos en
  *    arco, frontón, torre central con reloj, campanario en arcos, cúpula pequeña y cruz.
- *  - A su derecha (occidente) casas coloniales blancas de 2 pisos con ventanas y balcones rojos.
- *  - Esquina del fondo izquierdo (Cl. 20 con Cra. 20): Alcaldía / Casa de la Cultura, blanca de 3
- *    pisos con balcones de madera y el mural vertical de colores.
- *  - Al fondo a la derecha, el edificio amarillo de 3 pisos.
+ *  - (t86, Street View ago. 2025) A los dos lados, pegadas muro con muro a la iglesia
+ *    (iglesiaLados.ts): a la izquierda la casa colonial blanca larga de 2 pisos con zócalo de laja
+ *    gris y balcones de madera rojo-oscura hasta la esquina de la Cl. 21; a la derecha la casa
+ *    blanca de postigos naranja y el edificio amarillo «San Miguel» de 3 pisos.
  */
 import * as THREE from "three";
 import type { Put } from "../core/geometry.ts";
-import { bloque } from "./calleComercial.ts";
+import { carrosIglesiaDerecha, casaDerecha, casaIzquierda, sanMiguel } from "./iglesiaLados.ts";
 import { farol } from "./mobiliario.ts";
 import { FACADE_CX, L, alongX, alongY, archPath, archShape, beam, box, cyl, parkZ, placer } from "./parqueKit.ts";
 
@@ -29,23 +29,25 @@ export const CHURCH = {
   x1: FACADE_CX + CL.y1 + 1.7,
   back: BACK_Y - (CL.stepN * CL.tread + CL.atrium) - CL.x1,
 };
-/** Casa de la Cultura: plano de fachada (y), extremos en x (esquina del fondo izquierdo). */
-export const CASA = { fy: BACK_Y, depth: 11, x0: 31, x1: 53.5, mural: [40.0, 45.0] as [number, number] };
-/** Coloniales blancos con rojo a la derecha de la iglesia y el edificio amarillo del fondo derecho. */
-export const COLONIALES: Array<[number, number]> = [
-  [-21.5, -12.5],
-  [-12.5, -2.5],
-  [-2.5, CHURCH.x0 - 0.6],
-];
-export const AMARILLO = { x0: -35, x1: -23.5 };
+/** Muros de la nave en planta (x) y plano de la fachada de la iglesia (cara delantera del cuerpo). */
+export const NAVE = { x0: FACADE_CX + CL.y0, x1: FACADE_CX + CL.y1, front: CHURCH.fy + 0.35 };
+/**
+ * (t86) Casas pegadas a la iglesia (iglesiaLados.ts). La fachada de la casa va en la línea del andén
+ * (BACK_Y) tocando la base de piedra de la escalinata (≤ 5 cm) y su culata sigue, detrás del plano de
+ * la fachada de la iglesia, hasta los muros de la nave: de la acera al alero no queda prado ni cielo.
+ * 3a izquierda (+x) hasta la esquina de la Cl. 21 (con la calzada abierta entre ella y LAS ACACIAS),
+ * 3b derecha (−x) y, a continuación, San Miguel.
+ */
+export const CASA_IZQ = { x0: CHURCH.x1 + 0.02, x1: 56.5, fy: BACK_Y, depth: 12, flankX: NAVE.x1 + 0.02, flankY: CHURCH.fy + 0.3 };
+export const CASA_DER = { x0: -7.0, x1: CHURCH.x0 - 0.02, fy: BACK_Y, depth: 12, flankX: NAVE.x0 - 0.02, flankY: CHURCH.fy + 0.3 };
+export const SAN_MIGUEL = { x0: -21.5, x1: CASA_DER.x0, fy: BACK_Y, depth: 12 };
 
 export function buildHitos(put: Put) {
   buildIglesia(put);
-  buildCasaCultura(put);
-  COLONIALES.forEach(([x0, x1], i) =>
-    bloque(put, { x0, x1, fy: BACK_Y, depth: 10, b: Math.max(parkZ(x0), parkZ(x1)) + 0.05, floors: 2, floorH: 3.3, wall: "pkBlanco", accent: "pkRojoColonial", roof: "teja", balcony: i === 1 ? "corrido" : "ventana", shops: i !== 2, bay: 2.8 }),
-  );
-  bloque(put, { x0: AMARILLO.x0, x1: AMARILLO.x1, fy: BACK_Y, depth: 11, b: parkZ(AMARILLO.x1) + 0.05, floors: 3, wall: "pkAmarillo", accent: "pkMadera", roof: "teja", balcony: "ventana", sign: "pkLetrero2" });
+  casaIzquierda(put, CASA_IZQ);
+  casaDerecha(put, CASA_DER);
+  sanMiguel(put, SAN_MIGUEL);
+  carrosIglesiaDerecha(put, BACK_Y, -1.5, -9.0, -16.0);
 }
 
 function buildIglesia(put0: Put) {
@@ -61,14 +63,14 @@ function buildIglesia(put0: Put) {
   const xs0 = -(stepN * tread + CL.atrium); // pie de la escalinata (borde del andén de la Cra. 20)
   const xAtr = xs0 + stepN * tread;
   // andén al pie y escalinata en piedra
-  put("pkGris", box(xs0, g - 1.2, y0 - 1.7, fx + 0.5, g, y1 + 1.7));
+  put("pkGris", box(xs0 + 0.01, g - 1.2, y0 - 1.7, fx + 0.5, g, y1 + 1.7));
   // escalinata ancha que ocupa todo el frente
   for (let i = 0; i < stepN; i++) {
     put("pkGrisClaro", box(xs0 + i * tread, g - 1.2, y0 - 0.6, fx, g + (i + 1) * riser, y1 + 0.6));
   }
   put("pkGrisClaro", box(xAtr, g, y0 - 1.6, fx + 0.5, AT, y1 + 1.6));
   // pretiles laterales de la escalinata
-  for (const [ya, yb] of [[y0 - 1.6, y0 - 0.6], [y1 + 0.6, y1 + 1.6]]) {
+  for (const [ya, yb] of [[y0 - 1.595, y0 - 0.6], [y1 + 0.6, y1 + 1.595]]) {
     const s = new THREE.Shape();
     s.moveTo(-ya, g);
     s.lineTo(-yb, g);
@@ -91,9 +93,10 @@ function buildIglesia(put0: Put) {
     }
   }
 
-  // faroles de hierro negro a los lados de la escalinata
-  farol(put, xs0 + 0.6, y0 - 2.4, g);
-  farol(put, xs0 + 0.6, y1 + 2.4, g);
+  // faroles de hierro negro delante de la escalinata, sobre el arranque de los pretiles (t86: las
+  // casas vecinas van pegadas a la iglesia, ya no queda andén a los lados)
+  farol(put, xs0 + 0.3, y0 - 1.1, g + 0.55);
+  farol(put, xs0 + 0.3, y1 + 1.1, g + 0.55);
   // Nave: muros blancos, zócalo de piedra, techo a dos aguas en teja.
   const WALL_H = 12;
   put("pkBlanco", box(fx, g - 1, y0, x1, AT + WALL_H, y1));
@@ -146,7 +149,7 @@ function buildIglesia(put0: Put) {
   }
   // pilastras (base de piedra, cuerpo blanco)
   for (const py of [y0 - 0.2, tower.y0 - 0.35, tower.y1 + 0.35, y1 + 0.2]) {
-    put("pkGris", box(F - 0.3, AT, py - 0.45, F, AT + 1.6, py + 0.45));
+    put("pkGris", box(F - 0.308, AT, py - 0.45, F, AT + 1.6, py + 0.45)); // (t86) 8 mm delante del marco de los portones laterales
     put("pkBlanco", box(F - 0.22, AT + 1.6, py - 0.38, F, AT + 10.9, py + 0.38));
   }
   // tres accesos en arco con portones oscuros
@@ -160,9 +163,16 @@ function buildIglesia(put0: Put) {
     const fz = yc > tower.y0 && yc < tower.y1 ? tower.front : F - 0.1; // laterales delante del zócalo
     const d = archShape(-(yc + hw), -(yc - hw), AT, AT + spring);
     put("pkMadera", alongX(d, fz - 0.06, fz + 0.02));
-    const fr = archShape(-(yc + hw + 0.35), -(yc - hw - 0.35), AT, AT + spring);
+    const fr = archShape(-(yc + hw + 0.345), -(yc - hw - 0.345), AT, AT + spring);
     fr.holes.push(archPath(-(yc + hw), -(yc - hw), AT + 0.001, AT + spring));
     put("pkGrisClaro", alongX(fr, fz - 0.2, fz + 0.02));
+    // (t86) basas de piedra café a los lados del portón
+    for (const sg of [-1, 1]) {
+      const za = yc + sg * (hw + 0.02);
+      const zb = yc + sg * (hw + 0.45);
+      put("rPiedraCafe", box(fz - 0.28, AT, Math.min(za, zb), fz - 0.0, AT + 1.05, Math.max(za, zb)));
+      put("rPiedraCafe", box(fz - 0.32, AT + 1.05, Math.min(za, zb) - 0.03, fz - 0.0, AT + 1.15, Math.max(za, zb) + 0.03));
+    }
   }
   // ventanas en arco del segundo cuerpo
   for (const yc of [y0 + 2.0, y1 - 2.0]) {
@@ -245,96 +255,5 @@ function buildIglesia(put0: Put) {
     const fr = archShape(-(tcy + 1.0), -(tcy - 1.0), AT + 6.35, AT + 9.3);
     fr.holes.push(archPath(-(tcy + 0.75), -(tcy - 0.75), AT + 6.6, AT + 9.3));
     put("pkGrisClaro", alongX(fr, tx0 - 0.16, tx0 + 0.02));
-  }
-}
-
-function buildCasaCultura(put: Put) {
-  const { fy, depth, x0, x1, mural } = CASA;
-  const by = fy - depth;
-  // andén frente a la casa (sobre la Calle 20)
-  const blocks: Array<[number, number]> = [
-    [x0, (x0 + x1) / 2],
-    [(x0 + x1) / 2, x1],
-  ];
-  for (const [xa, xb] of blocks) {
-    const b = Math.max(parkZ(xa), parkZ(xb)) + 0.05;
-    const F = [0, 3.7, 7.1, 10.4];
-    const eave = b + F[3];
-    // muros blancos
-    put("pkBlanco", box(xa, b - 2.5, by, xb, eave, fy));
-    // zócalo terracota (siguiendo el andén)
-    put("pkTerracota", box(xa, b - 2.5, fy - 0.0, xb, b + 0.95, fy + 0.07));
-    // entrepisos (cornisa fina)
-    for (const f of [F[1], F[2]]) put("pkBlanco", box(xa, b + f - 0.12, fy, xb, b + f + 0.05, fy + 0.12));
-    // alero y techo de teja a dos aguas
-    {
-      const e = 1.0;
-      const ym = (fy + by) / 2;
-      const s = new THREE.Shape();
-      s.moveTo(-(fy + e), eave - 0.1);
-      s.lineTo(-ym, eave + 2.3);
-      s.lineTo(-(by - e), eave - 0.1);
-      s.lineTo(-(by - e), eave + 0.12);
-      s.lineTo(-ym, eave + 2.52);
-      s.lineTo(-(fy + e), eave + 0.12);
-      put("pkTeja", alongX(s, xa - 0.4, xb + 0.4));
-      const gable = new THREE.Shape();
-      gable.moveTo(-fy, eave);
-      gable.lineTo(-ym, eave + 2.25);
-      gable.lineTo(-by, eave);
-      put("pkBlanco", alongX(gable, xa, xb));
-      // canecillos de madera bajo el alero
-      for (let x = xa + 0.3; x < xb; x += 0.9) put("pkMadera", box(x - 0.06, eave - 0.25, fy, x + 0.06, eave - 0.05, fy + 0.95));
-    }
-    // vanos: puertas en planta baja, puertas-ventana con balcón corrido en pisos 2 y 3
-    const bay = 3.0;
-    const n = Math.floor((xb - xa) / bay);
-    for (let i = 0; i < n; i++) {
-      const cx = xa + (xb - xa - n * bay) / 2 + (i + 0.5) * bay;
-      if (cx > mural[0] - 0.8 && cx < mural[1] + 0.8) continue;
-      put("pkMadera", box(cx - 0.65, b + 0.0, fy - 0.02, cx + 0.65, b + 2.75, fy + 0.04));
-      put("pkMaderaClara", box(cx - 0.55, b + 0.12, fy + 0.04, cx + 0.55, b + 2.65, fy + 0.06));
-      put("pkBlanco", box(cx - 0.8, b + 2.75, fy, cx + 0.8, b + 2.95, fy + 0.08));
-      for (const f of [F[1], F[2]]) {
-        put("pkMadera", box(cx - 0.6, b + f + 0.12, fy - 0.02, cx + 0.6, b + f + 2.45, fy + 0.04));
-        put("pkVidrioOscuro", box(cx - 0.48, b + f + 1.0, fy + 0.04, cx + 0.48, b + f + 2.3, fy + 0.055));
-      }
-    }
-    // balcones corridos de madera (pisos 2 y 3), interrumpidos por el mural
-    for (const f of [F[1], F[2]]) {
-      const spans: Array<[number, number]> = [];
-      if (xb <= mural[0] || xa >= mural[1]) spans.push([xa + 0.4, xb - 0.4]);
-      else {
-        if (xa < mural[0] - 0.6) spans.push([xa + 0.4, mural[0] - 0.4]);
-        if (xb > mural[1] + 0.6) spans.push([mural[1] + 0.4, xb - 0.4]);
-      }
-      for (const [sa, sb] of spans) {
-        const h = b + f;
-        put("pkMadera", box(sa, h - 0.12, fy, sb, h + 0.05, fy + 1.0));
-        put("pkMadera", box(sa, h + 0.95, fy + 0.92, sb, h + 1.05, fy + 1.02));
-        put("pkMadera", box(sa, h + 0.12, fy + 0.94, sb, h + 0.18, fy + 1.0));
-        for (let x = sa; x <= sb + 1e-6; x += 0.15) put("pkMadera", box(x - 0.022, h + 0.05, fy + 0.95, x + 0.022, h + 0.95, fy + 0.99));
-        for (let x = sa; x <= sb + 1e-6; x += 3.0) put("pkMadera", box(x - 0.06, h + 0.05, fy + 0.9, x + 0.06, h + 1.05, fy + 1.02));
-        // ménsulas
-        for (let x = sa + 0.5; x < sb; x += 1.5) put("pkMadera", box(x - 0.05, h - 0.45, fy, x + 0.05, h - 0.12, fy + 0.6));
-      }
-    }
-  }
-  // mural vertical de colores en el panel central
-  {
-    const b = parkZ(mural[1]) + 0.05;
-    const top = Math.max(parkZ(x0), parkZ(x1)) + 0.05 + 10.1;
-    const g = new THREE.PlaneGeometry(mural[1] - mural[0], top - (b + 1.0));
-    g.translate((mural[0] + mural[1]) / 2, (top + b + 1.0) / 2, fy + 0.09);
-    g.userData.uvDone = true;
-    put("pkMural", g);
-    put("pkBlanco", box(mural[0] - 0.2, b + 0.95, fy, mural[0], top + 0.1, fy + 0.14));
-    put("pkBlanco", box(mural[1], b + 0.95, fy, mural[1] + 0.2, top + 0.1, fy + 0.14));
-  }
-  // portón principal en arco (entrada de la Alcaldía) bajo el mural
-  {
-    const cx = (mural[0] + mural[1]) / 2;
-    const b = parkZ(cx) + 0.05;
-    put("pkMadera", box(cx - 1.0, b - 0.3, fy + 0.06, cx + 1.0, b + 0.95, fy + 0.1));
   }
 }

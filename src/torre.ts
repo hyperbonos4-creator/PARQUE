@@ -8,7 +8,7 @@ import { serviceCollisionRings } from "./scene/torre/servicio.ts";
  * "CUBIERTA"), in the local frame of Nivel 1. Heights from sections AA'/BB'/CC' (AR_07).
  * Floor N2 of the DWG is Piso 2, etc. See docs/torre.md for the sources and open questions.
  */
-import type { CollisionGeom, Rect, Ring } from "./collision";
+import type { CollisionGeom, Rect, Ring } from "./collision.ts";
 import data from "./data/torre.geometry.json" with { type: "json" };
 import { D, W } from "./parking.ts";
 import { FLOOR_Z, ROOF_Z, STAIR_CORES, TOWER_IDS, type TowerId } from "./vertical.ts";

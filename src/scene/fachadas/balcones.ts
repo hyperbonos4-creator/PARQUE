@@ -11,7 +11,7 @@
  * (world z = plan y, the park side is -z).
  */
 import * as THREE from "three";
-import type { Rect } from "../../collision";
+import type { Rect } from "../../collision.ts";
 import { RAIL_H, WINDOW_HEAD, floorZ, parkBalconies, parkWindows } from "../../torre.ts";
 import type { TowerId } from "../../vertical.ts";
 import { type Put, box, extrudeZ } from "../core/geometry.ts";

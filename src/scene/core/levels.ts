@@ -1,10 +1,10 @@
 /**
  * Cotas compartidas del Nivel 1 (losa, cielo, alzado AR_06) y el anillo de la losa.
  */
-import audit from "../../data/nivel1.audit.json";
-import geom from "../../data/nivel1.geometry.json";
+import audit from "../../data/nivel1.audit.json" with { type: "json" };
+import geom from "../../data/nivel1.geometry.json" with { type: "json" };
 import { ENTRY, RAMP } from "../../front.ts";
-import { sideStair } from "../../site";
+import { sideStair } from "../../site.ts";
 import { LIFT_FRONT_Y0, STAIR_CORES } from "../../vertical.ts";
 
 const SLAB = geom.levels.slab;

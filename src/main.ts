@@ -5,18 +5,18 @@
  */
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import geom from "./data/nivel1.geometry.json";
-import { makeCollider, pointInRing, type CollisionGeom } from "./collision";
-import { plazaObstacles, walkablePartitions } from "./plaza";
-import { gappedFronts } from "./shopDoors";
-import { DOORS, DOOR_BY_ID, DOOR_RAY_RANGE, DoorState, pickDoor } from "./doors";
+import geom from "./data/nivel1.geometry.json" with { type: "json" };
+import { makeCollider, pointInRing, type CollisionGeom } from "./collision.ts";
+import { plazaObstacles, walkablePartitions } from "./plaza.ts";
+import { gappedFronts } from "./shopDoors.ts";
+import { DOORS, DOOR_BY_ID, DOOR_RAY_RANGE, DoorState, pickDoor } from "./doors.ts";
 import { LIFT_KEYS, LIFT_KEY_HELP, applyCab, applyLanding, cabText, landingText, panelButtonText } from "./app/liftAim.ts";
 import { TOWER_FIRE_DOORS, TOWER_TECH_DOORS } from "./towerDoors.ts";
 import { APT_DOORS } from "./apartmentDoors.ts";
 import { SHOWROOM_BALCONY_DOORS } from "./showroomFloors.ts";
 import { createScene } from "./scene/index.ts";
 import { texturesReady } from "./scene/textures.ts";
-import { BASE_X0, BASE_X1, D, FRONT_STREET_Y0, REAR_STREET_DEPTH, W, sampleGround } from "./site";
+import { BASE_X0, BASE_X1, D, FRONT_STREET_Y0, REAR_STREET_DEPTH, W, sampleGround } from "./site.ts";
 import { FRONT_BARRIERS, FRONT_SOLID_ZONE } from "./front.ts";
 import { LEVELS, LEVEL_BY_ID, PARKING_DOORS, levelCollision, levelGround, nextWalkLevel, type LevelId } from "./parking.ts";
 import { FLOORS, FLOOR_Z, LIFT_CARS, LIFT_DOOR_HALF, LIFT_FRONT_Y1, LiftSim, STAIR_CORES, TOWER_IDS, carInner, coreAt, eyeCeiling, groundOf, inLiftZone, isTower, walkFrame, type FloorId, type TowerId, type WalkerEnv } from "./vertical.ts";

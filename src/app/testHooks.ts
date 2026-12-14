@@ -5,9 +5,9 @@
 import * as THREE from "three";
 import type { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import type { Reflector } from "three/examples/jsm/objects/Reflector.js";
-import geom from "../data/nivel1.geometry.json";
-import type { makeCollider } from "../collision";
-import type { DoorState } from "../doors";
+import geom from "../data/nivel1.geometry.json" with { type: "json" };
+import type { makeCollider } from "../collision.ts";
+import type { DoorState } from "../doors.ts";
 import type { LevelId } from "../parking.ts";
 import { levelOfHeight, STAIR_CORES, type FloorId, type LiftSim, type TowerId } from "../vertical.ts";
 import type { buildLifts } from "../scene/circulacion/liftScene.ts";

@@ -2,11 +2,11 @@
  * Fachada hacia el parque: vitrinas, ingreso en arco con vestíbulo, nicho con rampa, andén.
  */
 import * as THREE from "three";
-import audit from "../../data/nivel1.audit.json";
-import geom from "../../data/nivel1.geometry.json";
+import audit from "../../data/nivel1.audit.json" with { type: "json" };
+import geom from "../../data/nivel1.geometry.json" with { type: "json" };
 import { ANDEN_X0, ANDEN_X1, ANDEN_Y, DOOR_SHIFT, ENTRY, FACADE_X1, RAMP, RAMP_MATERIAL, RECESS_WALL_INTO, RECESS_WALL_Y1, STEP_RISER, STREET_DROP, STREET_Y, rampVertices, rampVisualZ, rampZ, recessWallBottom, sidewalkZ } from "../../front.ts";
-import { SHOP_DOOR_HEAD, VITRINA_BOTTOM_RAIL, VITRINA_GLASS_BOTTOM, doorOnFront } from "../../shopDoors";
-import { BASE_X0, BASE_X1, FRONT_STREET_Y0 } from "../../site";
+import { SHOP_DOOR_HEAD, VITRINA_BOTTOM_RAIL, VITRINA_GLASS_BOTTOM, doorOnFront } from "../../shopDoors.ts";
+import { BASE_X0, BASE_X1, FRONT_STREET_Y0 } from "../../site.ts";
 import { type Put, archSurround, box, extrudeZ, lifted, pending, plinth, rng, slopedSlab, spandrel } from "../core/geometry.ts";
 import { EL, PARK, SLAB, SOFFIT } from "../core/levels.ts";
 import { numberPlate } from "../core/signs.ts";
@@ -344,7 +344,7 @@ function rampSurface(put: Put) {
 export const RAMP_FILL_BOTTOM = -0.62;
 
 /** Andén, two steps, street, plinth, ramp and curbs of the park front. */
-function buildSidewalk(put: Put) {
+export function buildSidewalk(put: Put) {
   // andén (paving) and the two risers (concrete) of the edge toward the street.
   // The east return continues to the outer edge of the side walk so the base is one rectangle.
   slopedSlab(put, "andenTile", ANDEN_X0, ANDEN_X1, ANDEN_Y, 0, 0, 0.35);
@@ -376,7 +376,7 @@ function buildSidewalk(put: Put) {
   // (t64) retaining faces closing the basements from the park: under the facade line (behind
   // the plinth) and at the outer edge of the Calle 21 slab, from the base up into the slabs, so
   // no basement column shows under the andén, the steps or the street from any outside angle
-  slopedSlab(put, "concrete", BASE_X0, BASE_X1, -0.2, -0.06, 0, 1.3, -0.3);
+  slopedSlab(put, "concrete", BASE_X0 + 0.01, BASE_X1 - 0.01, -0.2, -0.06, 0, 1.3, -0.3);
   put("concrete", box(BASE_X0, -9.45, -0.2, BASE_X1, -2.4, -0.06));
   slopedSlab(put, "concrete", BASE_X0, BASE_X1, FRONT_STREET_Y0, FRONT_STREET_Y0 + 0.15, STREET_DROP, 1.3, -0.5);
   put("concrete", box(BASE_X0, -9.45, FRONT_STREET_Y0, BASE_X1, -2.9, FRONT_STREET_Y0 + 0.15));

@@ -13,7 +13,7 @@ import { BALCONY_202, BALCONY_202_LEAF, X02_BEDS } from "../../balcony202.ts";
 import { facadeSlider } from "./balconySliderFacade.ts";
 import type { Put } from "../core/geometry.ts";
 import { bathKit } from "./bathKit.ts";
-import { showroomKit } from "./showroom201.ts";
+import { showroomBed, showroomKit } from "./showroom201.ts";
 import type { TowerId } from "../../vertical.ts";
 
 /** Opciones (aptos 203/204): dx traslada todo en x, skipBalcony omite balcón/corrediza/cortinas/ficus del vano, remap cambia materiales (paleta y arte). Sin opciones: el 202 tal cual. */
@@ -33,6 +33,7 @@ export function buildShowroom202(put0: Put, id: TowerId = "P2", o: { dx?: number
 
   /** Cama con cabecero en el borde `head` (x0 / x1 / y0). hw: cuánto sobresale el cabecero a los lados. */
   const bed = (x0: number, y0: number, x1: number, y1: number, head: "x0" | "x1" | "y0", master = false, hw = 0.05, art = "srArt1") => {
+    showroomBed(id, x0, y0, x1, y1, head);
     const ax = head[0] === "x";
     const sg = head === "x1" ? -1 : 1;
     const h = head === "x0" ? x0 : head === "x1" ? x1 : y0;
