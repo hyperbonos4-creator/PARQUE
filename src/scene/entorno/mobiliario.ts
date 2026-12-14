@@ -1,12 +1,13 @@
 /**
  * Mobiliario y vegetación del Parque Principal de Cocorná (t63): mesas de café con sombrilla
  * octogonal blanca / verde pastel, faroles coloniales negros, bancas, canecas, jardineras con
- * pretil de ladrillo y la reja metálica verde baja de arcos, ceibas/samanes y palmas.
+ * pretil de ladrillo y la reja metálica verde baja de arcos. (t83) Los árboles del parque son
+ * procedimentales (arboles.ts): aquí ya no hay árboles ni palmas de bolas.
  * Todo se entrega por material a `put` (una malla fusionada por material).
  */
 import * as THREE from "three";
 import type { Put } from "../core/geometry.ts";
-import { beam, box, clump, cyl, limb, placer, prismPlan, rng, sector } from "./parqueKit.ts";
+import { beam, box, clump, cyl, placer, prismPlan, rng, sector } from "./parqueKit.ts";
 
 /** Mesa cuadrada de madera oscura, 4 sillas y sombrilla octogonal (paneles blanco / verde). */
 export function cafeSet(put: Put, x: number, y: number, h: number, a: number, variant = 0, scale = 1) {
@@ -138,109 +139,4 @@ export function jardineraRect(put: Put, x0: number, y0: number, x1: number, y1: 
   }
 }
 
-/**
- * Ceiba / samán frondoso: tronco robusto con aletones, ramas abiertas y copa amplia e irregular
- * en capas de follaje verde oscuro / medio / oliva.
- */
-export function arbol(put: Put, x: number, y: number, g0: number, H: number, R: number, seed: number) {
-  const r = rng(seed);
-  const s = H / 18;
-  const fork = H * 0.3;
-  put("pkTronco", limb([x, g0 - 0.1, y], [x, g0 + fork, y], 0.95 * s, 0.6 * s, 10));
-  // aletones de la base
-  for (let k = 0; k < 5; k++) {
-    const a = (k / 5) * Math.PI * 2 + r();
-    const L = 1.1 + r() * 0.6;
-    const g = prismPlan(
-      [
-        [0, -0.12 * s],
-        [L, -0.05],
-        [L, 0.05],
-        [0, 0.12 * s],
-      ],
-      0,
-      1,
-    );
-    // taper: scale the outer end down via a shear on height
-    const p = g.getAttribute("position");
-    for (let i = 0; i < p.count; i++) {
-      const px = p.getX(i);
-      const ph = p.getY(i);
-      p.setY(i, ph * (1.9 * s) * (1 - (px / L) * 0.85));
-    }
-    g.computeVertexNormals();
-    g.rotateY(-a);
-    g.translate(x, g0 - 0.15, y);
-    put("pkTronco", g);
-  }
-  // ramas principales
-  const nb = 5 + Math.floor(r() * 2);
-  const tips: number[][] = [];
-  for (let k = 0; k < nb; k++) {
-    const a = (k / nb) * Math.PI * 2 + r() * 0.6;
-    const d = R * (0.45 + r() * 0.2);
-    const tip = [x + d * Math.cos(a), g0 + H * (0.58 + r() * 0.12), y + d * Math.sin(a)];
-    const mid = [x + d * 0.45 * Math.cos(a + 0.15), g0 + fork + H * 0.14, y + d * 0.45 * Math.sin(a + 0.15)];
-    put("pkTronco", limb([x, g0 + fork - 0.3, y], mid, 0.42 * s, 0.3 * s, 7));
-    put("pkTronco", limb(mid, tip, 0.3 * s, 0.14 * s, 6));
-    tips.push(tip);
-  }
-  // copa: grandes masas en capas
-  const mats = ["pkHoja1", "pkHoja2", "pkHoja3"];
-  const n = 15 + Math.floor(r() * 5);
-  for (let k = 0; k < n; k++) {
-    const a = r() * Math.PI * 2;
-    const d = Math.sqrt(r()) * R * 0.8;
-    const dome = 1 - (d / R) ** 2;
-    const cy = g0 + H * 0.6 + dome * H * 0.28 + (r() - 0.5) * 1.2;
-    const rad = (2.4 + r() * 1.6) * Math.max(0.8, s);
-    const m = cy > g0 + H * 0.8 ? mats[1 + Math.floor(r() * 2)] : mats[Math.floor(r() * 2)];
-    put(m, clump(x + d * Math.cos(a), cy, y + d * Math.sin(a), rad, seed * 31 + k));
-  }
-  for (const t of tips) put(mats[Math.floor(r() * 3)], clump(t[0], t[1] + 0.8, t[2], 2.6 * Math.max(0.8, s), seed + t[0]));
-}
 
-/** Palma ornamental: estípite curvo y corona de hojas arqueadas. */
-export function palma(put: Put, x: number, y: number, g0: number, H: number, seed: number) {
-  const r = rng(seed);
-  const lean = [(r() - 0.5) * 0.9, (r() - 0.5) * 0.9];
-  const pts: number[][] = [];
-  for (let i = 0; i <= 6; i++) {
-    const t = i / 6;
-    pts.push([x + lean[0] * t * t, g0 + H * t, y + lean[1] * t * t]);
-  }
-  for (let i = 0; i < 6; i++) put("pkTroncoPalma", limb(pts[i], pts[i + 1], 0.2 - i * 0.012, 0.19 - (i + 1) * 0.012, 8));
-  const top = pts[6];
-  put("pkTroncoPalma", cyl(top[0], top[2], top[1] - 0.6, top[1] + 0.2, 0.2, 0.15, 8));
-  const nf = 11;
-  for (let k = 0; k < nf; k++) {
-    const a = (k / nf) * Math.PI * 2 + r() * 0.3;
-    const L = 3.0 + r() * 0.8;
-    const pos: number[] = [];
-    const seg = 6;
-    const ca = Math.cos(a);
-    const sa = Math.sin(a);
-    const P = (t: number, w: number) => {
-      const d = L * t;
-      const hh = 0.9 * Math.sin(t * Math.PI * 0.8) - 1.9 * t * t;
-      const wx = -sa * w;
-      const wy = ca * w;
-      return [top[0] + ca * d + wx, top[1] + 0.15 + hh, top[2] + sa * d + wy];
-    };
-    for (let i = 0; i < seg; i++) {
-      const t0 = i / seg;
-      const t1 = (i + 1) / seg;
-      const w0 = 0.42 * Math.sin(Math.PI * Math.max(0.12, t0));
-      const w1 = 0.42 * Math.sin(Math.PI * Math.max(0.12, t1));
-      const A = P(t0, -w0);
-      const B = P(t0, w0);
-      const C = P(t1, -w1);
-      const D = P(t1, w1);
-      pos.push(...A, ...B, ...C, ...B, ...D, ...C);
-    }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-    g.computeVertexNormals();
-    put("pkPalma", g);
-  }
-}

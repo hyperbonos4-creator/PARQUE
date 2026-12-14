@@ -269,8 +269,12 @@ export function installTestHooks(app: HookCtx) {
       app.persp.updateProjectionMatrix();
       app.persp.position.copy(app.toWorld([px, ph, py]));
       app.orbit.target.copy(app.toWorld([tx, th, ty]));
+      // vistas de inspección que miran hacia arriba (copas de los árboles): sin el tope de órbita
+      app.orbit.maxPolarAngle = th > ph ? Math.PI * 0.9 : Math.PI * 0.49;
       app.orbit.update();
     },
+    /** Triangles / draw calls of the last frame (perf check). */
+    renderInfo: () => ({ calls: app.renderer.info.render.calls, triangles: app.renderer.info.render.triangles }),
     key: (code: string, down: boolean) => (down ? app.keys.add(code) : app.keys.delete(code)),
     openLocal: (id: string) => {
       const r = geom.rooms.find((q) => q.id === id);

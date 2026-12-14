@@ -23,14 +23,21 @@ import { BASE_X0, BASE_X1 } from "../../site";
 import type { Put } from "../core/geometry.ts";
 import { buildHitos } from "./hitosParque.ts";
 import { KZ, buildKiosco } from "./kiosco.ts";
-import { arbol, banca, caneca, farol, jardineraCircular, jardineraRect, palma } from "./mobiliario.ts";
-import { buildArco, buildCasetas, buildCirculo, moto } from "./casetas.ts";
+import { banca, caneca, farol } from "./mobiliario.ts";
+import { buildArco, buildCasetas, buildCirculo } from "./casetas.ts";
+import { ARBOLES_MATERIALS, arbolTropical, arbolesMaterials, palmaAbanico } from "./arboles.ts";
+import {
+  JARD_H, PROPS_MATERIALS, PROPS_TILE, camioneta, carroInox, cono, filaMotos, graderio, jardineraElevada, jardineraElevadaRect, letrasCocorna,
+  pergolaVerde, posteCisne, propsMaterials, puestoLamina, sillaPlastica, sombrillaVendedor, toldoLona, trampolinRect, trampolinRedondo, vallaBlanca,
+} from "./parqueProps.ts";
 import { buildCalleComercial } from "./calleComercial.ts";
 import { FONDO_MATERIALS, FONDO_TILE, buildFondoCl21, fondoMaterials } from "./fondoCl21.ts";
 import { FILA_MATERIALS, FILA_TILE, filaMaterials } from "./filaTexturas.ts";
 import { FRENTE_MATERIALS, FRENTE_TILE, adoquinPiedra, frenteMaterials, plazaPiedra } from "./frenteTexturas.ts";
 import { buildTerreno } from "./montanas.ts";
-import { BEDS, CURB_UP, FACADE_CX, KIOSK, L, PALMS, PEATONAL, TREES, canvasTexture, freeSpot, parkZ, slab, stZ } from "./parqueKit.ts";
+import {
+  BEDS, CURB_UP, FAN_PALM, GRADERIO, KIOSK, L, LETRAS, PEATONAL, PERGOLA, TRAMPOLINES, TREES, TREE_KIND, VENTAS, canvasTexture, freeSpot, motoRows, parkZ, planterR, slab, stZ,
+} from "./parqueKit.ts";
 
 export { KZ };
 
@@ -45,6 +52,7 @@ export const PK_TILE: Record<string, number | [number, number]> = {
   ...FONDO_TILE,
   ...FILA_TILE,
   ...FRENTE_TILE,
+  ...PROPS_TILE,
 };
 
 /** Park materials never cast sun shadows (the sun frustum is the building's; keeps the facade lit). */
@@ -58,6 +66,8 @@ export const PK_SHADOWLESS = [
   ...FONDO_MATERIALS,
   ...FILA_MATERIALS,
   ...FRENTE_MATERIALS,
+  ...ARBOLES_MATERIALS,
+  ...PROPS_MATERIALS,
 ];
 
 function hash(n: number) {
@@ -227,6 +237,8 @@ export function parqueMaterials(): Record<string, THREE.Material> {
     ...fondoMaterials(),
     ...filaMaterials(),
     ...frenteMaterials(),
+    ...arbolesMaterials(),
+    ...propsMaterials(),
     // (t74) piedra gris irregular en calles y plaza (Street View 2023/2025 desde la entrada)
     pkAdoquin: adoquinPiedra(),
     pkLadrillo: plazaPiedra(),
@@ -234,6 +246,44 @@ export function parqueMaterials(): Record<string, THREE.Material> {
 }
 
 const PARK_IN = 2.4; // ancho del andén perimetral del parque
+
+/**
+ * (t83) Interior y bordes según las fotos de la vuelta al parque: letras COCORNÁ, camas
+ * elásticas con valla, graderío, kiosquito de techo verde, puestos de la esquina, conos, filas
+ * de motos perpendiculares a los andenes de la Cl. 20 y de la calle occidental, camionetas.
+ */
+function buildInteriorT83(put: Put) {
+  letrasCocorna(put, LETRAS.x, LETRAS.y, parkZ(LETRAS.x) + 0.012, LETRAS.a);
+  const T = TRAMPOLINES;
+  trampolinRedondo(put, T.amarillo.x, T.amarillo.y, parkZ(T.amarillo.x) + 0.012, T.amarillo.R, "ppPosteAmarillo", "ppGrisPoste", "ppAzulPad", 0, 5);
+  trampolinRect(put, T.rojo.x, T.rojo.y, parkZ(T.rojo.x) + 0.012, 0, T.rojo.w, T.rojo.d, 46, 9);
+  trampolinRedondo(put, T.verde.x, T.verde.y, parkZ(T.verde.x) + 0.012, T.verde.R, "ppPosteRojo", "ppVerdeOscuro", "ppVerdePad", 28, 13);
+  vallaBlanca(put, T.valla[0], T.valla[1], T.valla[2], T.valla[3], parkZ(T.valla[0]) + 0.012);
+  graderio(put, GRADERIO.x0, GRADERIO.x1, GRADERIO.yFront, GRADERIO.yBack, parkZ(GRADERIO.x0) + 0.012);
+  pergolaVerde(put, PERGOLA.x, PERGOLA.y, parkZ(PERGOLA.x) + 0.012, PERGOLA.w);
+  // puestos de venta en la esquina Cl. 21 / Cra. 20 (borde del parque)
+  const V = VENTAS;
+  const hv = (x: number) => parkZ(x) + 0.012;
+  toldoLona(put, V.x0 + 1.5, V.y0 + 1.5, hv(V.x0 + 1.5), 0, 2.6);
+  puestoLamina(put, V.x0 + 4.6, V.y0 + 1.2, hv(V.x0 + 4.6), Math.PI);
+  carroInox(put, V.x1 - 0.8, V.y0 + 3.6, hv(V.x1 - 0.8), Math.PI / 2, true);
+  carroInox(put, V.x0 + 1.0, V.y1 - 0.6, hv(V.x0 + 1), 0, false);
+  sombrillaVendedor(put, V.x0 + 3.6, V.y1 - 1.0, hv(V.x0 + 3.6), 1.15, "ppSombAzul", "ppSombAzul");
+  sombrillaVendedor(put, V.x1 - 1.1, V.y1 - 0.9, hv(V.x1 - 1.1), 1.1, "ppSombRoja", "ppSombBlanca");
+  sillaPlastica(put, V.x0 + 3.0, V.y1 - 1.5, hv(V.x0 + 3), 0.4);
+  sillaPlastica(put, V.x0 + 4.3, V.y1 - 1.4, hv(V.x0 + 4.3), 2.6);
+  sillaPlastica(put, V.x1 - 1.8, V.y1 - 1.6, hv(V.x1 - 1.8), -0.6);
+  sillaPlastica(put, V.x1 - 0.5, V.y1 - 1.7, hv(V.x1 - 0.5), 3.5, "tPlasticoRojo");
+  // conos naranja junto a la iglesia (Cl. 20)
+  for (const [x, y] of [[14.6, -57.2], [16.4, -57.4], [18.2, -57.1]]) cono(put, x, y, stZ(x) + 0.005);
+  // motos en filas apretadas perpendiculares al andén: Cl. 20 (lado iglesia) y calle occidental
+  const rows = motoRows();
+  filaMotos(put, rows.sur.map(([x, y]) => [x, y, stZ(x)] as [number, number, number]), Math.PI / 2, 501);
+  filaMotos(put, rows.oeste.map(([x, y]) => [x, y, stZ(x)] as [number, number, number]), 0, 733);
+  // un par de camionetas blancas
+  camioneta(put, L.stX0 + 1.4, -30, stZ(L.stX0 + 1.4), Math.PI / 2);
+  camioneta(put, 30, L.stY0 + 1.3, stZ(30), Math.PI, true);
+}
 
 export function buildParqueCocorna(put: Put) {
   const { stX0, stX1, stY0, parkX0, parkX1, parkY0, parkY1, northY, walk } = L;
@@ -267,36 +317,41 @@ export function buildParqueCocorna(put: Put) {
   band(parkX0, parkX1, parkY0, parkY0 + PARK_IN);
   band(parkX0, parkX0 + PARK_IN, parkY0 + PARK_IN, parkY1 - PARK_IN);
   band(parkX1 - PARK_IN, parkX1, parkY0 + PARK_IN, parkY1 - PARK_IN);
+  // (t83) senderos en adoquín de arcilla rojo/terracota con bordes de concreto gris
   band(KIOSK.x - 1.5, KIOSK.x + 1.5, parkY0 + PARK_IN, parkY1 - PARK_IN);
   band(parkX0 + PARK_IN, parkX1 - PARK_IN, KIOSK.y - 1.5, KIOSK.y + 1.5);
+  const brick = (x0: number, x1: number, y0: number, y1: number) => slab(put, "ppAdoquinRojo", x0, x1, y0, y1, CURB_UP + 0.016, 0.05);
+  brick(KIOSK.x - 1.25, KIOSK.x + 1.25, parkY0 + PARK_IN, parkY1 - PARK_IN);
+  brick(parkX0 + PARK_IN, parkX1 - PARK_IN, KIOSK.y - 1.25, KIOSK.y + 1.25);
+  brick(parkX0 + 0.35, parkX1 - 0.35, parkY0 + 0.35, parkY0 + PARK_IN - 0.35);
+  brick(parkX0 + 0.35, parkX0 + PARK_IN - 0.35, parkY0 + PARK_IN - 0.35, parkY1 - PARK_IN + 0.35);
+  brick(parkX1 - PARK_IN + 0.35, parkX1 - 0.35, parkY0 + PARK_IN - 0.35, parkY1 - PARK_IN + 0.35);
 
   buildKiosco(put);
 
-  // ---- Árboles gigantes en jardineras circulares con reja verde
+  // ---- (t83) Árboles de sombra tropicales procedimentales en jardineras elevadas de ladrillo
   TREES.forEach(([x, y, H, R], i) => {
-    const r = Math.min(3.8, Math.max(2.6, R * 0.42));
-    const h = Math.min(parkZ(x - r), parkZ(x + r));
-    jardineraCircular(put, x, y, h, r);
-    arbol(put, x, y, h + 0.36, H, R, 17 + i * 101);
+    const [rx, ry] = planterR(i);
+    const h = Math.min(parkZ(x - rx), parkZ(x + rx)) + 0.012;
+    const kind = TREE_KIND[i];
+    jardineraElevada(put, x, y, h, rx, ry, 300 + i * 17, kind === "aletones" ? 1.7 : 0.9);
+    arbolTropical(put, { x, y, g0: h + JARD_H - 0.1, H, R, seed: 17 + i * 101, kind });
   });
-  PALMS.forEach(([x, y, H], i) => {
-    const h = Math.min(parkZ(x - 1.2), parkZ(x + 1.2));
-    jardineraCircular(put, x, y, h, 1.2);
-    palma(put, x, y, h + 0.36, H, 5 + i * 37);
-  });
-  // jardineras rectangulares con arbustos y reja
-  BEDS.forEach(([x0, y0, x1, y1], i) => jardineraRect(put, x0, y0, x1, y1, Math.min(parkZ(x0), parkZ(x1)), 300 + i * 13));
+  {
+    const [x, y, H] = FAN_PALM;
+    const h = parkZ(x) + 0.012;
+    jardineraElevada(put, x, y, h, 1.35, 1.35, 977, 0.35);
+    palmaAbanico(put, x, y, h + JARD_H - 0.1, H, 41);
+  }
+  // jardineras alargadas de ladrillo con arbustos, cubresuelo y reja
+  BEDS.forEach(([x0, y0, x1, y1], i) => jardineraElevadaRect(put, x0, y0, x1, y1, Math.min(parkZ(x0), parkZ(x1)) + 0.012, 300 + i * 13));
 
   // ---- (t66) Fila de casetas del borde cercano, círculo blanco, arco de microfútbol
   buildCasetas(put);
   buildCirculo(put);
   buildArco(put);
   // (t79) las sombrillas junto al kiosco son solo las 4 de la terraza +x (kiosco.ts)
-  // motos parqueadas en fila en el borde del parque junto a la calle de la iglesia (Cra. 20)
-  for (let i = 0; i < 14; i++) {
-    const x = FACADE_CX - 13 + i * 1.15 + (i > 6 ? 4 : 0);
-    moto(put, x, L.parkY0 - 1.3, stZ(x), Math.PI / 2 + (i % 2 ? 0.08 : -0.06), i);
-  }
+  buildInteriorT83(put);
   // ---- Calle peatonal oriental: sombrillas y la fila de edificios de 3–5 pisos
   void PEATONAL;
   buildCalleComercial(put);
@@ -307,14 +362,15 @@ export function buildParqueCocorna(put: Put) {
   const lamp = (x: number, y: number) => {
     if (freeSpot(x, y, 0.5)) farol(put, x, y, parkZ(x) + 0.012);
   };
-  for (let x = parkX0 + 3; x <= parkX1 - 2; x += 8) {
-    // (t74) sin faroles en el borde cercano: delante del kiosco la plaza queda abierta (fotos)
-    lamp(x, parkY0 + 0.9);
-  }
-  for (let y = parkY0 + 9; y <= parkY1 - 6; y += 9) {
-    lamp(parkX0 + 0.9, y);
-    lamp(parkX1 - 0.9, y);
-  }
+  // (t83) postes altos de cuello de cisne en las esquinas y bordes del parque (brazo hacia la calle)
+  const cisne = (x: number, y: number, a: number) => {
+    if (freeSpot(x, y, 0.4)) posteCisne(put, x, y, parkZ(x) + 0.012, a);
+  };
+  for (const x of [parkX0 + 0.7, 9, 27, parkX1 - 0.7]) cisne(x, parkY0 + 0.7, -Math.PI / 2);
+  for (const y of [-22, -36]) cisne(parkX0 + 0.7, y, Math.PI);
+  for (const y of [-20, -46]) cisne(parkX1 - 0.7, y, 0);
+  cisne(parkX0 + 0.7, parkY1 - 0.7, Math.PI);
+  cisne(parkX1 - 0.7, parkY1 - 0.7, 0);
   for (const a of [Math.PI / 4, (3 * Math.PI) / 4, (5 * Math.PI) / 4, (7 * Math.PI) / 4]) lamp(KIOSK.x + 10 * Math.cos(a), KIOSK.y + 10 * Math.sin(a));
   const benches: Array<[number, number, number]> = [
     [KIOSK.x - 2.6, KIOSK.y + 11.6, Math.PI],

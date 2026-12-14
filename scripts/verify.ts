@@ -20,7 +20,8 @@ import { TOWER_FIRE_DOORS } from "../src/towerDoors.ts";
 import { APT_DOORS, aptBuilt, aptDoorsOf, aptSwingHits } from "../src/apartmentDoors.ts";
 import { PARK_BALCONY_FLOORS, ROOF_GUTTER_RECT, TERRACE_DIVIDERS, TERRACE_DIVIDER_H, VENTILADEROS, exteriorGrilles, ventWallRect, isStairArrivalDoor, isStairDoorWall, roofFacets, roofTileZ, TERRACE_PARAPET_H, TERRACE_Y, VOID_NORTH, floorZ as floorZOf, terraceParapet, TOWER_LOBBY, TOWER_SLAB, TOWER_VOID, apartmentAt, apartments, furnitureOf, parkBalconies, parkWindows, plan as towerPlan, slabHoles, towerCollision } from "../src/torre.ts";
 import { AMARILLO, BACK_Y, CASA, CHURCH, COLONIALES } from "../src/scene/entorno/hitosParque.ts";
-import { CASETAS, CIRCLE, FACADE_CX, FONDO, FONDO_SPEC, GOAL, KIOSK, L as PK, PALMS, PEATONAL, PUESTO, TERRAZA_K, MOTO_K, STREET_AXIS_Y, TREES, casetaX0 } from "../src/scene/entorno/parqueKit.ts";
+import { CASETAS, CIRCLE, FACADE_CX, FAN_PALM, FONDO, FONDO_SPEC, GOAL, KIOSK, L as PK, PALMS, PEATONAL, PUESTO, TERRAZA_K, MOTO_K, STREET_AXIS_Y, TREES, TREE_KIND, casetaX0, freeSpot, motoRows, planterR } from "../src/scene/entorno/parqueKit.ts";
+import { arbolTropical } from "../src/scene/entorno/arboles.ts";
 import { ROW_Y0, ROW_Y1 } from "../src/scene/entorno/calleComercial.ts";
 import { BENCHES, CHAIRS, COURT, DECK, FIELD, FOUNTAIN, INLAY, PASSAGE, PLANTERS, STAIRS, TABLES, TABLE_STYLES, UMBRELLAS, VOID, TECH_ROOM, TECH_RACKS, plazaObstacles, walkablePartitions } from "../src/plaza.ts";
 
@@ -2768,6 +2769,88 @@ function fmtTower(z: number) {
   checks++;
   const right = TREES.filter((t) => t[0] < FACADE_CX).length;
   if (right < TREES.length - 2 || !TREES.some((t) => t[3] >= 10 && t[1] < KIOSK.y && t[0] < KIOSK.x)) fail("entorno: los árboles grandes deben dominar la mitad derecha, con el árbol enorme detrás del kiosco");
+  {
+    // (t83) árboles de sombra tropicales procedimentales (sin árboles de bolas), jardineras
+    // elevadas de ladrillo con reja verde, una sola palma (de abanico, lado Cl. 20) y el interior
+    // de las fotos: letras COCORNÁ, camas elásticas, graderío, kiosquito verde, puestos, motos.
+    const here = dirname(fileURLToPath(import.meta.url));
+    const pq = readFileSync(join(here, "../src/scene/entorno/parqueCocorna.ts"), "utf8");
+    const mob = readFileSync(join(here, "../src/scene/entorno/mobiliario.ts"), "utf8");
+    const arb = readFileSync(join(here, "../src/scene/entorno/arboles.ts"), "utf8");
+    const pp = readFileSync(join(here, "../src/scene/entorno/parqueProps.ts"), "utf8");
+    checks++;
+    if (TREES.length < 10 || TREE_KIND.length !== TREES.length) fail("entorno: el parque debe tener ≥ 10 árboles de sombra con su forma (TREE_KIND)");
+    checks++;
+    if (!["multi", "horqueta", "aletones"].every((k) => TREE_KIND.includes(k as "multi"))) fail("entorno: faltan formas de árbol (multitallo, horqueta baja, aletones)");
+    checks++;
+    if (TREES.some(([, , H, R]) => H < 15 || H > 25 || R < 6)) fail("entorno: los árboles deben medir 15–25 m con copas anchas");
+    checks++;
+    if (/\barbol\(|\bpalma\(|clump\(/.test(pq) || /export function (arbol|palma)\(/.test(mob) || /clump/.test(arb)) fail("entorno: quedan árboles / palmas de bolas (arbol/palma/clump)");
+    checks++;
+    if (!/arbolTropical\(put/.test(pq) || !/alphaTest/.test(arb) || !/vertexColors: true/.test(arb) || !/function branch\(/.test(arb) || !/normalMap/.test(arb)) fail("entorno: los árboles deben ser procedimentales (ramas recursivas con corteza y tarjetas de hojas recortadas)");
+    const sigs = new Set<string>();
+    TREES.forEach(([x, y, H, R], i) => {
+      let cards = 0;
+      let bark = 0;
+      let first = "";
+      const put = (n: string, g: { getAttribute: (k: string) => { count: number; array: ArrayLike<number> } }) => {
+        const at = g.getAttribute("position");
+        if (n === "aCorteza") bark += at.count / 3;
+        else if (n.startsWith("aHoja")) {
+          cards += at.count / 6;
+          if (!first) first = Array.from(at.array).slice(0, 3).map((v) => (v - (v === at.array[0] ? x : v === at.array[2] ? y : 0)).toFixed(2)).join(",");
+        }
+      };
+      const nCards = arbolTropical(put as never, { x, y, g0: 0, H, R, seed: 17 + i * 101, kind: TREE_KIND[i] });
+      checks++;
+      if (nCards < 900 || Math.abs(nCards - cards) > 0.5 || bark < 2000) fail("entorno: árbol " + i + " con muy pocas hojas o ramas (" + nCards + " tarjetas, " + bark + " triángulos de corteza)");
+      sigs.add(nCards + ":" + first);
+    });
+    checks++;
+    if (sigs.size !== TREES.length) fail("entorno: dos árboles salen iguales (cada uno debe tener su semilla)");
+    checks++;
+    const jh = Number((pp.match(/export const JARD_H = ([0-9.]+);/) ?? [])[1]);
+    const fnJ = pp.slice(pp.indexOf("export function jardineraElevada("), pp.indexOf("function plantasJardinera("));
+    if (!(jh >= 0.4 && jh <= 0.6) || !/rejaBarrotes\(put/.test(fnJ) || !/"fLadrillo"/.test(fnJ) || !/"pkConcreto"/.test(fnJ) || !/arbusto\(/.test(pp) || !/cubresuelo\(/.test(pp))
+      fail("entorno: las jardineras deben ser de ladrillo a la vista (0.4–0.6 m) con remate de concreto, reja verde, arbustos y cubresuelo");
+    checks++;
+    if ((pq.match(/jardineraElevada\(put/g) ?? []).length < 2 || !/jardineraElevadaRect\(put/.test(pq) || /jardineraCircular\(|jardineraRect\(/.test(pq)) fail("entorno: cada árbol, la palma y las jardineras alargadas van en jardineras elevadas con reja");
+    TREES.forEach(([x, y], i) => {
+      const [rx, ry] = planterR(i);
+      checks++;
+      if (x - rx < PK.parkX0 || x + rx > PK.parkX1 || y - ry < PK.parkY0 || y + ry > PK.parkY1) fail("entorno: la jardinera del árbol " + i + " se sale del parque");
+      TREES.forEach(([x2, y2], j) => {
+        if (j <= i) return;
+        const [rx2] = planterR(j);
+        if (Math.hypot(x - x2, y - y2) < Math.max(rx, ry) + rx2 + 0.3) fail("entorno: jardineras de los árboles " + i + " y " + j + " se cruzan");
+      });
+    });
+    checks++;
+    if (PALMS.length !== 0 || (pq.match(/palmaAbanico\(put/g) ?? []).length !== 1 || FAN_PALM[1] > PK.parkY0 + 4) fail("entorno: una sola palma (de abanico) y en el lado de la Cl. 20");
+    for (const [what, re] of [
+      ["letras COCORNÁ", /letrasCocorna\(put/],
+      ["camas elásticas", /trampolinRedondo\(put[\s\S]*trampolinRect\(put[\s\S]*trampolinRedondo\(put/],
+      ["valla blanca", /vallaBlanca\(put/],
+      ["graderío", /graderio\(put/],
+      ["kiosquito de techo verde", /pergolaVerde\(put/],
+      ["puestos de la esquina", /toldoLona\(put[\s\S]*puestoLamina\(put[\s\S]*carroInox\(put[\s\S]*sombrillaVendedor\(put/],
+      ["conos", /cono\(put/],
+      ["postes cuello de cisne", /posteCisne\(put/],
+      ["camionetas blancas", /camioneta\(put[\s\S]*camioneta\(put/],
+      ["senderos de adoquín rojo", /ppAdoquinRojo/],
+    ] as Array<[string, RegExp]>) {
+      checks++;
+      if (!re.test(pq)) fail("entorno: falta " + what + " en el parque");
+    }
+    checks++;
+    const rows = motoRows();
+    if (rows.sur.length + rows.oeste.length < 60 || rows.sur.some(([, y]) => y > PK.parkY0) || rows.oeste.some(([x]) => x > PK.parkX0)) fail("entorno: deben ir decenas de motos en filas sobre los andenes de la Cl. 20 y la calle occidental");
+    checks++;
+    if (!/ÁRBOL|tilde de la Á/.test(pp)) fail("entorno: las letras deben decir COCORNÁ con tilde");
+    checks++;
+    if (freeSpot(11.5, -37, 0.5) || freeSpot(FAN_PALM[0], FAN_PALM[1], 0.3)) fail("entorno: freeSpot no respeta las jardineras");
+    console.log("entorno t83: " + TREES.length + " árboles procedimentales (" + TREE_KIND.join("/") + "), " + (rows.sur.length + rows.oeste.length) + " motos, 1 palma de abanico");
+  }
   checks++;
   {
     const pq = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../src/scene/entorno/parqueCocorna.ts"), "utf8");

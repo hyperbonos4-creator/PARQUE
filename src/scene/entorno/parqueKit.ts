@@ -109,33 +109,92 @@ export const FONDO = {
   streetEnd: 70,
 };
 
-/** Ceibas / samanes: x, y, altura, radio de copa (mitad derecha y detrás del kiosco). */
+/**
+ * Árboles de sombra tropicales (t83, árboles procedimentales en arboles.ts): x, y, altura,
+ * radio de copa. Dosel casi continuo sobre el interior del parque (mitad derecha y detrás del
+ * kiosco); cada uno en su jardinera elevada de ladrillo con reja verde.
+ */
 export const TREES: Array<[number, number, number, number]> = [
-  [11.5, -37, 22, 11], // el árbol enorme de copa ancha, centro-derecha detrás del kiosco
+  [11.5, -37, 22, 11], // el árbol enorme de base con aletones, esquina iglesia / kiosco
   [-4, -20, 17, 8],
   [-8.5, -33.5, 19, 9],
   [1.5, -46.5, 18, 8.5],
   [-9.5, -48, 16, 7],
   [4.5, -27.5, 15, 6.5],
   [33.5, -47.5, 15, 6.5],
+  [-0.5, -32.5, 19, 8.5],
+  [22, -43, 18, 7.5],
+  [-10.5, -41, 17, 7],
 ];
-/** (t74) En el parque real NO hay palmas: lista vacía (se conserva la forma para freeSpot). */
+/** Forma de cada árbol: multitallo, tronco que se bifurca bajo, o tronco grueso con aletones. */
+export const TREE_KIND: Array<"multi" | "horqueta" | "aletones"> = ["aletones", "multi", "horqueta", "multi", "horqueta", "multi", "aletones", "horqueta", "multi", "multi"];
+/** Semiejes (rx, ry) de la jardinera elevada del árbol i (algunas ovaladas). */
+export function planterR(i: number): [number, number] {
+  const R = TREES[i][3];
+  const r = Math.min(3.8, Math.max(2.6, R * 0.42));
+  return i === 1 || i === 4 ? [r, r * 1.22] : [r, r];
+}
+/** (t74) En el parque real NO hay palmas de cera / reales: lista vacía (forma para freeSpot). */
 export const PALMS: Array<[number, number, number]> = [];
+/** (t83) La única palma: palma de abanico en jardinera del lado de la Cl. 20 (iglesia). x, y, altura. */
+export const FAN_PALM: [number, number, number] = [-6, -52, 5.5];
 
-/** Rectangular planting beds (x0, y0, x1, y1). */
+/** Rectangular planting beds (x0, y0, x1, y1) — jardineras elevadas alargadas de ladrillo. */
 export const BEDS: Array<[number, number, number, number]> = [
   [-12.5, -28, -9, -24],
   [15.5, -51.5, 20.5, -48],
   [-3, -40, 1, -37],
 ];
 
+/** (t83) Elementos del interior / bordes según las fotos (parqueProps.ts). */
+export const LETRAS = { x: 44.2, y: -29.8, a: Math.PI / 2, len: 9.2, d: 1.05 };
+export const TRAMPOLINES = {
+  amarillo: { x: 40.5, y: -37.6, R: 1.85 },
+  rojo: { x: 41.2, y: -42.4, w: 3.4, d: 2.4 },
+  verde: { x: 36.6, y: -41.2, R: 1.45 },
+  valla: [37.2, -45.0, 41.6, -45.0] as [number, number, number, number],
+};
+export const GRADERIO = { x0: -1.5, x1: 8.5, yFront: -50.9, yBack: -53.9 };
+export const PERGOLA = { x: 11.5, y: -28.6, w: 3.0 };
+export const VENTAS = { x0: 38.5, x1: 45.6, y0: -53.6, y1: -48.6 };
+
+/**
+ * (t83) Puestos de las filas de motos perpendiculares al andén: Cl. 20 (lado iglesia, con el
+ * hueco de los conos frente a la iglesia) y calle occidental. Plan (x, y).
+ */
+export function motoRows() {
+  const sur: Array<[number, number]> = [];
+  for (let x = L.parkX0 + 0.8; x <= L.parkX1 - 0.8; x += 0.92) {
+    if (x > 13.4 && x < 19.6) continue;
+    sur.push([x, L.parkY0 - 1.15]);
+  }
+  const oeste: Array<[number, number]> = [];
+  for (let y = L.parkY1 - 3.2; y >= L.parkY0 + 1.2; y -= 0.92) {
+    if (y < -28.5 && y > -31.5) continue;
+    oeste.push([L.parkX0 - 1.15, y]);
+  }
+  return { sur, oeste };
+}
+
 /** True when a disc of radius rad at (x, y) clears every planter, bed, caseta, the circle and the kiosk platform. */
 export function freeSpot(x: number, y: number, rad: number) {
-  for (const [tx, ty, , R] of TREES) {
-    const r = Math.min(3.8, Math.max(2.6, R * 0.42));
-    if (Math.hypot(x - tx, y - ty) < r + rad) return false;
+  for (let i = 0; i < TREES.length; i++) {
+    const [tx, ty] = TREES[i];
+    const [rx, ry] = planterR(i);
+    if (Math.hypot((x - tx) / (rx + rad + 0.1), (y - ty) / (ry + rad + 0.1)) < 1) return false;
   }
   for (const [px, py] of PALMS) if (Math.hypot(x - px, y - py) < 1.2 + rad) return false;
+  if (Math.hypot(x - FAN_PALM[0], y - FAN_PALM[1]) < 1.4 + rad) return false;
+  const inR = (x0: number, y0: number, x1: number, y1: number) => x > x0 - rad && x < x1 + rad && y > y0 - rad && y < y1 + rad;
+  if (inR(LETRAS.x - LETRAS.d / 2 - 0.3, LETRAS.y - LETRAS.len / 2, LETRAS.x + LETRAS.d / 2 + 0.3, LETRAS.y + LETRAS.len / 2)) return false;
+  for (const t of [TRAMPOLINES.amarillo, TRAMPOLINES.verde]) if (Math.hypot(x - t.x, y - t.y) < t.R + 0.3 + rad) return false;
+  const tr = TRAMPOLINES.rojo;
+  if (inR(tr.x - tr.w / 2 - 0.3, tr.y - tr.d / 2 - 0.3, tr.x + tr.w / 2 + 0.3, tr.y + tr.d / 2 + 0.3)) return false;
+  const tv = TRAMPOLINES.valla;
+  if (inR(tv[0], tv[1] - 0.4, tv[2], tv[3] + 0.4)) return false;
+  if (inR(GRADERIO.x0 - 0.3, GRADERIO.yBack, GRADERIO.x1 + 0.3, GRADERIO.yFront + 0.3)) return false;
+  if (inR(PERGOLA.x - PERGOLA.w / 2 - 0.9, PERGOLA.y - PERGOLA.w / 2 - 0.9, PERGOLA.x + PERGOLA.w / 2 + 0.9, PERGOLA.y + PERGOLA.w / 2 + 0.9)) return false;
+  if (inR(VENTAS.x0, VENTAS.y0, VENTAS.x1, VENTAS.y1)) return false;
   for (const [x0, y0, x1, y1] of BEDS) if (x > x0 - rad && x < x1 + rad && y > y0 - rad && y < y1 + rad) return false;
   const cx0 = casetaX0(CASETAS.n - 1) - 0.5;
   const cx1 = casetaX0(0) + CASETAS.w + 0.5;
