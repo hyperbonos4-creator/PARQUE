@@ -153,7 +153,7 @@ const { openPanel, closePanel, updateTags, tagEls, occluderStats } = createLocal
   tagsEl,
   tagsChk,
   // N1 locales: not over the tower (an aerial view with floors 2–7 shown reads them as apartments)
-  canShow: () => mode === "orbit" && camera === persp && !cut && !(roofOn && persp.position.y > 7),
+  canShow: () => mode === "orbit" && camera === persp && !cut && !plan?.isOn() && !(roofOn && persp.position.y > 7),
   goPlan: () => applyPreset(presets.find((p) => p.id === "planta")!),
 });
 
@@ -787,7 +787,8 @@ function goLevel(l: FloorId) {
     });
     return;
   }
-  goTo(presets.find((p) => p.id === (l === "N1" ? "general" : isTower(l) ? `piso-${l}` : `sotano-${l}`))!);
+  // Solo la planta de ese nivel, cenital y con el detalle 3D. El corte anterior dejaba el Nivel 1 visible.
+  enterPlan(l);
 }
 function goLocal(id: string) {
   const r = geom.rooms.find((q) => q.id === id);
@@ -845,12 +846,11 @@ if (!planWorld) throw new Error("world");
 plan = createPlantas({
   world: planWorld,
   levels: levelGroups,
-  ortho,
-  renderer,
+  persp,
+  orbit,
   scene,
   canvas,
   guides,
-  setShadows,
   reduceMotion,
 });
 type PlanBack = { mode: "orbit" | "walk"; cut: LevelId | null; tower: TowerId | null; roof: boolean; pos: THREE.Vector3; tgt: THREE.Vector3; fov: number };
@@ -872,7 +872,13 @@ if (planSel) {
   }
 }
 function enterPlan(level?: PlanId, immediate = false) {
-  if (!plan || plan.isOn()) return;
+  if (!plan) return;
+  if (plan.isOn()) {
+    if (level) plan.setLevel(level, true);
+    if (planSel && level) planSel.value = level;
+    if (planSlider && level) planSlider.value = "0";
+    return;
+  }
   if (tour.isActive()) tour.stop();
   const saved: PlanBack = {
     mode,
@@ -885,12 +891,13 @@ function enterPlan(level?: PlanId, immediate = false) {
   };
   const run = () => {
     if (mode === "walk") setMode("orbit");
+    tween = null;
     restoreTop();
     closePanel();
     setCut(null);
     setTowerCut(null);
-    camera = ortho;
-    orbit.enabled = false;
+    camera = persp;
+    orbit.enabled = true;
     document.body.classList.add("plan-mode");
     ui.setSide(false, false);
     if (planBar) planBar.hidden = false;

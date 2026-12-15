@@ -1,17 +1,17 @@
 /**
- * Modo Plantas: una planta ortográfica por nivel, con cotas sacadas de la geometría,
- * y una explosión que separa los pisos (en vertical y en planta) para verlos todos desde arriba.
- * No reemplaza la vista 3D: al salir se devuelve la cámara, los materiales y la visibilidad.
+ * Modo Plantas: cada nivel solo, en vista cenital 3D (el mismo modelo, con sombras y materiales)
+ * y las cotas del plano encima. La explosión separa los pisos para verlos todos desde arriba.
+ * Salir devuelve la cámara y la visibilidad de la vista 3D.
  */
 import * as THREE from "three";
+import type { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { X01_ROOMS, type X01Room } from "../apto201.ts";
 import { X02_ROOMS } from "../apto202.ts";
 import { X03_ROOMS } from "../apto203.ts";
 import { p2RoomsFor } from "../aptosP2.ts";
 import geom from "../data/nivel1.geometry.json" with { type: "json" };
-import { DOORS, type DoorLeaf } from "../doors.ts";
-import { LEVEL_BY_ID, PARKING_DOORS } from "../parking.ts";
+import { LEVEL_BY_ID } from "../parking.ts";
 import { PK_SHADOWLESS } from "../scene/entorno/parqueCocorna.ts";
 import { apartments, plan, pointInRingT, ROOF_PLAN } from "../torre.ts";
 import { FLOOR_Z, ROOF_Z, type TowerId } from "../vertical.ts";
@@ -37,11 +37,7 @@ export const PLAN_CATALOG: Array<{ id: PlanId; name: string; z: number }> = [
 /** Orden de la explosión, de abajo hacia arriba. */
 const STACK: PlanId[] = ["S3", "S2", "S1", "N1", "P2", "P3", "P4", "P5", "P6", "P7", "CUB"];
 const PARK_MATS = new Set<string>([...PK_SHADOWLESS, "asphalt", "lineWhite", "vado", "andenTile", "adoquin", "paver"]);
-/** Corte de plano, por debajo del dintel (2,10) y por encima de los techos de los carros (~1,62). */
-const CUT = 1.9;
-const DIM = 0x8a2e24;
-const POCHE = 0x2a2622;
-const DOOR_INK = 0x5c4636;
+const DIM = 0xb91c1c;
 
 type Box = { x0: number; y0: number; x1: number; y1: number; w: number; d: number };
 type Off = { x: number; y: number; z: number };
@@ -87,18 +83,38 @@ function centroid(ring: number[][]): [number, number] {
   return [x / ring.length, y / ring.length];
 }
 
-function shapeAt(ring: number[][], holes: number[][][], y: number): THREE.BufferGeometry | null {
-  if (ring.length < 3) return null;
-  try {
-    const shape = new THREE.Shape(ring.map((p) => new THREE.Vector2(p[0], -p[1])));
-    for (const h of holes) if (h.length >= 3) shape.holes.push(new THREE.Path(h.map((p) => new THREE.Vector2(p[0], -p[1]))));
-    const g = new THREE.ShapeGeometry(shape);
-    g.rotateX(-Math.PI / 2);
-    g.translate(0, y, 0);
-    return g;
-  } catch {
-    return null;
+/** Crujías del plano: ejes de columna (DWG) o anchos de apartamento, solo si el tramo cabe el texto. */
+function bayChain(id: PlanId, b: Box): number[] | null {
+  const cluster = (vals: number[], tol: number) => {
+    const s = [...vals].sort((p, q) => p - q);
+    const o: number[] = [];
+    for (const v of s) {
+      if (!o.length || v - o[o.length - 1] > tol) o.push(v);
+      else o[o.length - 1] = (o[o.length - 1] + v) / 2;
+    }
+    return o;
+  };
+  const pick = (lines: number[], minGap: number) => {
+    if (lines.length < 2) return null;
+    const t = [lines[0]];
+    for (const x of lines.slice(1)) if (x - t[t.length - 1] >= minGap) t.push(x);
+    const last = lines[lines.length - 1];
+    if (last - t[t.length - 1] >= minGap * 0.85) t.push(last);
+    return t.length >= 3 ? t : null;
+  };
+  if (id === "N1") return pick(cluster((geom.columns as number[][]).map((c) => (c[0] + c[2]) / 2), 0.45), 4.2);
+  if (id === "S1" || id === "S2" || id === "S3") return pick(cluster(LEVEL_BY_ID[id].columns.map((c) => (c[0] + c[2]) / 2), 0.45), 4.2);
+  if (id === "CUB") return null;
+  const boxes = apartments(id).map((a) => ringBox(a.ring)).sort((p, q) => p.x0 - q.x0);
+  const south = boxes.filter((q) => (q.y0 + q.y1) / 2 < (b.y0 + b.y1) / 2);
+  if (south.length < 3) return null;
+  const ticks = [south[0].x0];
+  for (let i = 0; i < south.length; i++) {
+    if (i > 0 && (south[i].x0 - south[i - 1].x1 > 1.6 || south[i].x0 < south[i - 1].x1 - 0.4)) return null;
+    if (south[i].x1 - south[i].x0 < 3.2) return null;
+    ticks.push(south[i].x1);
   }
+  return ticks;
 }
 
 function merge(geos: THREE.BufferGeometry[]): THREE.BufferGeometry | null {
@@ -190,37 +206,29 @@ export interface Plantas {
 export function createPlantas(o: {
   world: THREE.Group;
   levels: Record<string, THREE.Group>;
-  ortho: THREE.OrthographicCamera;
-  renderer: THREE.WebGLRenderer;
+  persp: THREE.PerspectiveCamera;
+  orbit: OrbitControls;
   scene: THREE.Scene;
   canvas: HTMLCanvasElement;
   guides: THREE.Object3D;
-  setShadows: (on: boolean) => void;
   reduceMotion: boolean;
 }): Plantas {
-  const { world, levels, ortho, renderer, scene, canvas, guides } = o;
+  const { world, levels, persp, orbit, scene, canvas, guides } = o;
   const anchor = new THREE.Group();
   anchor.name = "plan-n1";
   world.add(anchor);
 
-  const floorPlane = new Map<PlanId, THREE.Plane>();
-  for (const id of STACK) floorPlane.set(id, new THREE.Plane(new THREE.Vector3(0, -1, 0), 0));
-  const boxPlanes = [0, 1, 2, 3].map(() => new THREE.Plane());
   const notesOf = new Map<PlanId, THREE.Group>();
   const boundsOf = new Map<PlanId, Box>();
 
   const dimMat = inkMat(DIM, false);
-  const pocheMat = inkMat(POCHE, true);
-  const doorMat = inkMat(DOOR_INK, true);
 
   function baseY(id: PlanId) {
     return PLAN_CATALOG.find((q) => q.id === id)?.z ?? 0;
   }
-  function cutY(id: PlanId) {
-    return id === "CUB" ? baseY(id) + 8 : baseY(id) + CUT;
-  }
   function noteY(id: PlanId) {
-    return id === "CUB" ? baseY(id) + 3.2 : cutY(id) + 0.06;
+    // Just above the finished floor so the 3D detail stays visible and the cota sits on the plan.
+    return id === "CUB" ? baseY(id) + 4.2 : baseY(id) + 0.42;
   }
 
   function levelBounds(id: PlanId): Box {
@@ -260,8 +268,6 @@ export function createPlantas(o: {
     const b = levelBounds(id);
     boundsOf.set(id, b);
     const y = noteY(id);
-    const geos: THREE.BufferGeometry[] = [];
-    const doors: THREE.BufferGeometry[] = [];
     const dims: THREE.BufferGeometry[] = [];
     const pushSeg = (list: THREE.BufferGeometry[], x0: number, z0: number, x1: number, z1: number, yy = y) => {
       const s = segGeo(x0, z0, x1, z1, yy);
@@ -271,68 +277,8 @@ export function createPlantas(o: {
       pushSeg(list, x - 0.11, z - 0.11, x + 0.11, z + 0.11);
     };
 
-    if (id !== "N1" && id !== "CUB") {
-      const rings: Array<{ ring: number[][]; holes: number[][][] }> = [];
-      if (id === "S1" || id === "S2" || id === "S3") {
-        const L = LEVEL_BY_ID[id];
-        for (const w of L.walls) rings.push({ ring: w, holes: [] });
-        for (const c of L.columns) rings.push({ ring: [[c[0], c[1]], [c[2], c[1]], [c[2], c[3]], [c[0], c[3]]], holes: [] });
-      } else {
-        for (const w of plan(id).walls) {
-          if (w.railing) continue;
-          rings.push({ ring: w.ring, holes: w.holes ?? [] });
-        }
-      }
-      for (const r of rings) {
-        const s = shapeAt(r.ring, r.holes, y - 0.05);
-        if (s) geos.push(s);
-      }
-    }
-
-    const addDoor = (h: [number, number], closed: [number, number], open: [number, number]) => {
-      pushSeg(doors, h[0], h[1], closed[0], closed[1], y + 0.02);
-      const a0 = Math.atan2(closed[1] - h[1], closed[0] - h[0]);
-      let sweep = Math.atan2(open[1] - h[1], open[0] - h[0]) - a0;
-      while (sweep > Math.PI) sweep -= Math.PI * 2;
-      while (sweep < -Math.PI) sweep += Math.PI * 2;
-      if (Math.abs(sweep) < 0.25 || Math.abs(sweep) > 2) return;
-      const rad = Math.hypot(closed[0] - h[0], closed[1] - h[1]);
-      if (rad < 0.35 || rad > 1.35) return;
-      const n = 8;
-      for (let i = 0; i < n; i++) {
-        const t0 = a0 + (sweep * i) / n;
-        const t1 = a0 + (sweep * (i + 1)) / n;
-        pushSeg(doors, h[0] + Math.cos(t0) * rad, h[1] + Math.sin(t0) * rad, h[0] + Math.cos(t1) * rad, h[1] + Math.sin(t1) * rad, y + 0.02);
-      }
-    };
-    if (id === "P2" || id === "P3" || id === "P4" || id === "P5" || id === "P6" || id === "P7") {
-      for (const d of plan(id).doors) addDoor(d.hinge, d.closed, d.open);
-    } else if (id === "CUB") {
-      for (const d of ROOF_PLAN.doors) addDoor(d.hinge, d.closed, d.open);
-    } else {
-      const leaves: DoorLeaf[] = [];
-      if (id === "N1") for (const d of DOORS) if (d.kind !== "gate") leaves.push(...d.leaves);
-      if (id === "S1" || id === "S2" || id === "S3") for (const d of PARKING_DOORS) if (d.kind !== "gate" && d.id.startsWith(id)) leaves.push(...d.leaves);
-      for (const leaf of leaves) {
-        const r = leaf.rect;
-        const rw = Math.abs(r.x1 - r.x0);
-        const rd = Math.abs(r.y1 - r.y0);
-        if (rw * rd > 1.6 || Math.max(rw, rd) < 0.2) continue;
-        const s = shapeAt(
-          [
-            [r.x0, r.y0],
-            [r.x1, r.y0],
-            [r.x1, r.y1],
-            [r.x0, r.y1],
-          ],
-          [],
-          y + 0.02,
-        );
-        if (s) doors.push(s);
-      }
-    }
-
-    const ySouth = b.y0 - 2.05;
+    const ySouth = b.y0 - 2.4;
+    const yChain = b.y0 - 5.8;
     const xWest = b.x0 - 2.15;
     const witness = (x: number, z0: number, z1: number) => {
       const dir = Math.sign(z1 - z0) || -1;
@@ -343,7 +289,7 @@ export function createPlantas(o: {
     pushSeg(dims, b.x0, ySouth, b.x1, ySouth);
     slash(dims, b.x0, ySouth);
     slash(dims, b.x1, ySouth);
-    const south = textPlate(fmtM(b.w), (b.x0 + b.x1) / 2, y + 0.04, ySouth - 0.62, 0.72, false);
+    const south = textPlate(fmtM(b.w), (b.x0 + b.x1) / 2, y + 0.04, ySouth - 0.85, 1.15, false);
     if (south) g.add(south);
 
     const wDir = -1;
@@ -352,22 +298,28 @@ export function createPlantas(o: {
     pushSeg(dims, xWest, b.y0, xWest, b.y1);
     slash(dims, xWest, b.y0);
     slash(dims, xWest, b.y1);
-    const west = textPlate(fmtM(b.d), xWest - 1.35, y + 0.04, (b.y0 + b.y1) / 2, 0.72, false);
+    const west = textPlate(fmtM(b.d), xWest - 1.7, y + 0.04, (b.y0 + b.y1) / 2, 1.15, false);
     if (west) g.add(west);
+
+    const xTicks = bayChain(id, b);
+    if (xTicks) {
+      for (const x of xTicks) witness(x, b.y0, yChain);
+      pushSeg(dims, xTicks[0], yChain, xTicks[xTicks.length - 1], yChain);
+      for (const x of xTicks) slash(dims, x, yChain);
+      for (let i = 0; i < xTicks.length - 1; i++) {
+        const w = xTicks[i + 1] - xTicks[i];
+        if (w < 3.2) continue;
+        const t = textPlate(fmt(w), (xTicks[i] + xTicks[i + 1]) / 2, y + 0.04, yChain - 0.85, 0.95, false);
+        if (t) g.add(t);
+      }
+    }
 
     if (id === "S1" || id === "S2" || id === "S3") {
       const L = LEVEL_BY_ID[id];
-      const dimsSt = L.stalls.map((s) => {
-        const w = Math.abs(s.rect[2] - s.rect[0]);
-        const d = Math.abs(s.rect[3] - s.rect[1]);
-        return [Math.min(w, d), Math.max(w, d)] as const;
-      });
-      let cellNote = "";
-      if (dimsSt.length) {
-        dimsSt.sort((p, q) => p[0] - q[0] || p[1] - q[1]);
-        const mid = dimsSt[Math.floor(dimsSt.length / 2)];
-        cellNote = `Celda ${fmt(mid[0])} × ${fmt(mid[1])}`;
-      }
+      const cellNote = L.stalls.length ? "Celda 5,00 × 2,50" : "";
+      const gateW = L.ramp.gx1 - L.ramp.gx0;
+      const gate = textPlate(`Puerta ${fmt(gateW)} · rampa 4,50`, (L.ramp.gx0 + L.ramp.gx1) / 2, y + 0.06, Math.min(b.y1 - 1.4, L.ramp.y0 + 1.6), 0.78, false);
+      if (gate) g.add(gate);
       const left = L.stalls.filter((s) => s.back === "x0");
       const right = L.stalls.filter((s) => s.back === "x1");
       const gaps: Array<{ w: number; x0: number; x1: number; y: number }> = [];
@@ -392,7 +344,7 @@ export function createPlantas(o: {
         pushSeg(dims, aisle.x0, aisle.y, aisle.x1, aisle.y, y + 0.02);
         slash(dims, aisle.x0, aisle.y);
         slash(dims, aisle.x1, aisle.y);
-        const at = textPlate(cellNote ? `Pasillo ${fmtM(aisle.w)}\n${cellNote}` : `Pasillo ${fmtM(aisle.w)}`, (aisle.x0 + aisle.x1) / 2, y + 0.08, aisle.y + 0.85, 0.5, false);
+        const at = textPlate(cellNote ? `Pasillo ${fmtM(aisle.w)}\n${cellNote}` : `Pasillo ${fmtM(aisle.w)}`, (aisle.x0 + aisle.x1) / 2, y + 0.08, aisle.y + 0.85, 0.7, false);
         if (at) g.add(at);
       }
       for (const [mx, my] of L.motos) {
@@ -433,15 +385,12 @@ export function createPlantas(o: {
       }
     }
 
-    addMesh(g, merge(geos), pocheMat, 2);
-    addMesh(g, merge(doors), doorMat, 3);
     addMesh(g, merge(dims), dimMat, 6);
     return g;
   }
 
   for (const id of STACK) buildNotes(id);
 
-  const clones: THREE.Material[] = [];
   let moved: THREE.Object3D[] = [];
   let parkHidden: THREE.Object3D[] = [];
   let cars: THREE.Object3D[] = [];
@@ -449,22 +398,11 @@ export function createPlantas(o: {
   let labels: THREE.Object3D | null = null;
   let labelsVis = false;
   let guidesVis = false;
-  let bg: THREE.Color | THREE.Texture | null = null;
-  let fog: THREE.Fog | THREE.FogExp2 | null = null;
-  let envI = 0.55;
-  let sun: THREE.DirectionalLight | null = null;
-  let sunI = 1;
-  let clipLocal = false;
-  const fill = new THREE.DirectionalLight(0xfff7ef, 0);
-  fill.position.set(16, 90, -22);
-  fill.target.position.set(16, 0, -22);
 
   let on = false;
   let isolated: PlanId | null = "N1";
   let explode = 0;
   let shown = 0;
-  let zoom = 1;
-  const pan = { x: 0, z: 0 };
   let frames = 0;
   const listeners = new Set<() => void>();
   const emit = () => listeners.forEach((fn) => fn());
@@ -488,46 +426,6 @@ export function createPlantas(o: {
     if (!isolated || shown > 0.012 || explode > 0.012) return true;
     return isolated === id;
   }
-  function clipMesh(mesh: THREE.Mesh, id: PlanId) {
-    if (mesh.userData.planOrig) return;
-    const plane = floorPlane.get(id);
-    if (!plane || id === "CUB") return;
-    const orig = mesh.material;
-    const wrap = (mat: THREE.Material) => {
-      const c = mat.clone();
-      c.clippingPlanes = [...(mat.clippingPlanes ?? []), plane];
-      c.clipShadows = true;
-      clones.push(c);
-      return c;
-    };
-    mesh.userData.planOrig = orig;
-    mesh.material = Array.isArray(orig) ? orig.map(wrap) : wrap(orig);
-  }
-  function unclip(mesh: THREE.Mesh) {
-    if (!mesh.userData.planOrig) return;
-    mesh.material = mesh.userData.planOrig as THREE.Material | THREE.Material[];
-    delete mesh.userData.planOrig;
-  }
-  function skipClip(obj: THREE.Object3D) {
-    for (let p: THREE.Object3D | null = obj; p; p = p.parent) {
-      if (p.userData.planDraw || p.name === "labels" || p.name === "plan-notes") return true;
-    }
-    return false;
-  }
-  function clipRoot(root: THREE.Object3D, id: PlanId) {
-    root.traverse((obj) => {
-      const mesh = obj as THREE.Mesh;
-      if (!mesh.isMesh || skipClip(mesh)) return;
-      clipMesh(mesh, id);
-    });
-  }
-  function unclipRoot(root: THREE.Object3D) {
-    root.traverse((obj) => {
-      const mesh = obj as THREE.Mesh;
-      if (mesh.isMesh) unclip(mesh);
-    });
-  }
-
   const tagLayer = document.getElementById("planTags");
   const scaleBar = document.querySelector<HTMLElement>("#planScale i");
   const scaleText = document.querySelector<HTMLElement>("#planScale b");
@@ -535,29 +433,48 @@ export function createPlantas(o: {
   const chipEl = document.querySelector("#modeChip span");
   const v = new THREE.Vector3();
 
-  let drag: { x: number; y: number; px: number; pz: number } | null = null;
-  canvas.addEventListener("pointerdown", (e) => {
-    if (!on || e.button !== 0) return;
-    drag = { x: e.clientX, y: e.clientY, px: pan.x, pz: pan.z };
-  });
-  canvas.addEventListener("pointermove", (e) => {
-    if (!on || !drag) return;
-    const mpp = (ortho.right - ortho.left) / Math.max(1, canvas.clientWidth);
-    pan.x = drag.px - (e.clientX - drag.x) * mpp;
-    pan.z = drag.pz + (e.clientY - drag.y) * mpp;
-  });
-  window.addEventListener("pointerup", () => {
-    drag = null;
-  });
-  canvas.addEventListener(
-    "wheel",
-    (e) => {
-      if (!on) return;
-      e.preventDefault();
-      zoom = Math.min(5, Math.max(0.22, zoom * Math.exp(e.deltaY * 0.00105)));
-    },
-    { passive: false },
-  );
+  let camKey = "";
+  function placeCamera() {
+    let x0 = Infinity;
+    let y0 = Infinity;
+    let x1 = -Infinity;
+    let y1 = -Infinity;
+    let lift = 0;
+    let n = 0;
+    for (const id of STACK) {
+      if (!showing(id)) continue;
+      const b = boundsOf.get(id);
+      if (!b) continue;
+      const off = offOf(id);
+      x0 = Math.min(x0, b.x0 + off.x);
+      x1 = Math.max(x1, b.x1 + off.x);
+      y0 = Math.min(y0, b.y0 + off.z);
+      y1 = Math.max(y1, b.y1 + off.z);
+      lift += baseY(id) + off.y;
+      n++;
+    }
+    if (!n) return;
+    const all = !isolated || shown > 0.02;
+    const pad = all ? 8 : 9;
+    x0 -= pad;
+    x1 += pad;
+    y0 -= pad + 3;
+    y1 += pad;
+    const cx = (x0 + x1) / 2;
+    const cy = (y0 + y1) / 2;
+    const z = lift / n;
+    const span = Math.max(x1 - x0, y1 - y0, 20);
+    // Same steep aerial as the existing sótano view (the reference capture): the whole plate,
+    // wall faces and shadows, from the park side. A little higher so the cotas fit.
+    const pull = all ? span / 55 : 1;
+    persp.fov = 46;
+    persp.near = 0.15;
+    persp.far = Math.max(900, span * 8);
+    persp.position.set(cx - 16 * pull, z + 32 * pull, -(cy - 24 * pull));
+    orbit.target.set(cx, z + 0.8, -cy);
+    persp.updateProjectionMatrix();
+    orbit.update();
+  }
 
   function projectTags() {
     if (!tagLayer) return;
@@ -575,7 +492,7 @@ export function createPlantas(o: {
       host.updateWorldMatrix(true, false);
       v.set((b.x0 + b.x1) / 2, noteY(id), b.y1 + 1.1);
       host.localToWorld(v);
-      v.project(ortho);
+      v.project(persp);
       if (v.z > 1) continue;
       const cat = PLAN_CATALOG.find((q) => q.id === id)!;
       want.push({
@@ -625,8 +542,7 @@ export function createPlantas(o: {
           }
           if (det) {
             det.position.set(off.x, off.y, off.z);
-            // Fachada menuda (balaustradas, plantas de fachada): en la explosión tapa el plano y pesa el cuadro.
-            det.visible = vis && !all;
+            det.visible = vis;
           }
         }
         if (g) g.visible = vis;
@@ -636,8 +552,6 @@ export function createPlantas(o: {
       }
       const notes = notesOf.get(id);
       if (notes) notes.visible = vis;
-      const plane = floorPlane.get(id);
-      if (plane) plane.constant = cutY(id) + off.y;
     }
     const p2 = offOf("P2");
     for (const r of roofs()) r.position.set(p2.x, p2.y, p2.z);
@@ -655,59 +569,18 @@ export function createPlantas(o: {
       } else L.obj.position.set(off.x, off.y, off.z);
     }
     for (const c of cars) c.visible = false;
+    if (labels) labels.visible = all || isolated === "N1";
 
-    let x0 = Infinity;
-    let x1 = -Infinity;
-    let z0 = Infinity;
-    let z1 = -Infinity;
-    const margin = 5.2 + shown * 4;
-    for (const id of STACK) {
-      if (!(all || isolated === id)) continue;
-      const b = boundsOf.get(id);
-      if (!b) continue;
-      const off = offOf(id);
-      x0 = Math.min(x0, b.x0 + off.x);
-      x1 = Math.max(x1, b.x1 + off.x);
-      const zs = -(b.y1 + off.z);
-      const zn = -(b.y0 + off.z);
-      z0 = Math.min(z0, zs);
-      z1 = Math.max(z1, zn);
+    const key = `${isolated ?? "*"}|${shown.toFixed(3)}`;
+    if (key !== camKey) {
+      camKey = key;
+      placeCamera();
     }
-    x0 -= margin;
-    x1 += margin + 1.5;
-    // North (world −z) clears the header when every floor is on screen; south clears the toolbar.
-    z0 -= margin + shown * 16;
-    z1 += margin + 6;
-    boxPlanes[0].set(new THREE.Vector3(1, 0, 0), -x0);
-    boxPlanes[1].set(new THREE.Vector3(-1, 0, 0), x1);
-    boxPlanes[2].set(new THREE.Vector3(0, 0, 1), -z0);
-    boxPlanes[3].set(new THREE.Vector3(0, 0, -1), z1);
-
-    const aspect = Math.max(0.4, canvas.clientWidth / Math.max(1, canvas.clientHeight));
-    let hw = (x1 - x0) / 2;
-    let hh = (z1 - z0) / 2;
-    if (hw / hh > aspect) hh = hw / aspect;
-    else hw = hh * aspect;
-    hw *= zoom;
-    hh *= zoom;
-    const cx = (x0 + x1) / 2 + pan.x;
-    const cz = (z0 + z1) / 2 + pan.z;
-    const tilt = shown * 0.14;
-    const midY = STACK.reduce((s, id) => s + (showing(id) ? cutY(id) + offOf(id).y : 0), 0) / Math.max(1, STACK.filter((id) => showing(id)).length);
-    ortho.near = 0.05;
-    ortho.far = 2800;
-    ortho.left = -hw;
-    ortho.right = hw;
-    ortho.top = hh;
-    ortho.bottom = -hh;
-    ortho.up.set(0, Math.sin(tilt) * 0.2, -1);
-    ortho.position.set(cx, midY + Math.cos(tilt) * 120, cz + Math.sin(tilt) * 78);
-    ortho.lookAt(cx, midY, cz);
-    ortho.updateProjectionMatrix();
     if (scaleBar && scaleText) {
-      const mpp = (ortho.right - ortho.left) / Math.max(1, canvas.clientWidth);
+      const dist = persp.position.distanceTo(orbit.target);
+      const mpp = (2 * Math.tan((persp.fov * Math.PI) / 360) * dist) / Math.max(1, canvas.clientHeight);
       const steps = [1, 2, 5, 10, 20, 50];
-      const want = 120 * mpp;
+      const want = 110 * mpp;
       let metres = steps[0];
       for (const s of steps) if (Math.abs(Math.log(s / want)) < Math.abs(Math.log(metres / want))) metres = s;
       scaleBar.style.width = `${Math.max(36, metres / mpp)}px`;
@@ -716,7 +589,6 @@ export function createPlantas(o: {
     projectTags();
     if (chipEl) chipEl.textContent = "Plantas";
     if (badgeEl) badgeEl.innerHTML = badge();
-    if (scene.environment) scene.environmentIntensity = 0.28;
     frames++;
   }
 
@@ -741,17 +613,12 @@ export function createPlantas(o: {
       isolated = id;
       if (id) explode = 0;
       if (snap) shown = explode;
-      zoom = 1;
-      pan.x = pan.z = 0;
+      camKey = "";
       emit();
     },
     setExplode: (t, snap = false) => {
       const v = Math.min(1, Math.max(0, t));
-      if (v > 0.012 && isolated) {
-        isolated = null;
-        zoom = 1;
-        pan.x = pan.z = 0;
-      }
+      if (v > 0.012 && isolated) isolated = null;
       explode = v;
       if (snap) shown = explode;
       emit();
@@ -763,31 +630,9 @@ export function createPlantas(o: {
       isolated = level;
       explode = 0;
       shown = 0;
-      zoom = 1;
-      pan.x = pan.z = 0;
-      bg = scene.background;
-      fog = scene.fog;
-      envI = scene.environmentIntensity ?? 0.55;
-      scene.background = new THREE.Color("#e7e1d8");
-      scene.fog = null;
+      camKey = "";
       guidesVis = guides.visible;
       guides.visible = false;
-      clipLocal = renderer.localClippingEnabled;
-      renderer.localClippingEnabled = true;
-      renderer.clippingPlanes = boxPlanes;
-      const suns: THREE.DirectionalLight[] = [];
-      scene.traverse((obj) => {
-        const light = obj as THREE.DirectionalLight;
-        if (light.isDirectionalLight && light.castShadow) suns.push(light);
-      });
-      sun = suns[0] ?? null;
-      if (sun) {
-        sunI = sun.intensity;
-        sun.intensity = 0.42;
-      }
-      scene.add(fill, fill.target);
-      fill.intensity = 1.55;
-      o.setShadows(false);
       const levelSet = new Set<THREE.Object3D>(Object.values(levels));
       moved = [];
       for (const c of [...world.children]) {
@@ -819,18 +664,6 @@ export function createPlantas(o: {
         const m = /^lift-(?:landing|stop)-[AB]-(S[123]|N1|P[2-7])$/.exec(c.name);
         if (m) landings.push({ obj: c, floor: m[1] as PlanId });
       }
-      for (const id of STACK) {
-        if (id === "CUB") continue;
-        if (id === "N1") clipRoot(anchor, "N1");
-        else {
-          const g = levels[id];
-          if (g) clipRoot(g, id);
-          if (levels[`${id}i`]) clipRoot(levels[`${id}i`], id);
-          if (levels[`${id}d`]) clipRoot(levels[`${id}d`], id);
-        }
-      }
-      for (const r of roofs()) clipRoot(r, "P2");
-      for (const L of landings) clipRoot(L.obj, L.floor);
       emit();
     },
     exit: () => {
@@ -860,19 +693,8 @@ export function createPlantas(o: {
       cars = [];
       if (labels) labels.visible = labelsVis;
       guides.visible = guidesVis;
-      unclipRoot(world);
-      for (const m of clones) m.dispose();
-      clones.length = 0;
-      renderer.clippingPlanes = [];
-      renderer.localClippingEnabled = clipLocal;
-      scene.background = bg;
-      scene.fog = fog;
-      if (scene.environment) scene.environmentIntensity = envI;
-      if (sun) sun.intensity = sunI;
-      fill.intensity = 0;
-      scene.remove(fill, fill.target);
+      camKey = "";
       if (tagLayer) for (const el of [...tagLayer.children]) (el as HTMLElement).hidden = true;
-      drag = null;
     },
     sync: (dt) => {
       if (!on) return;
