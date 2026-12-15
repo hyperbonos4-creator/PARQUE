@@ -243,3 +243,22 @@ body.walking #side { visibility: hidden; }
   body.walking #levelBadge { top: 8px; bottom: auto; }
 }
 body.touring #lockHint { display: none !important; }
+
+/* ---------------------------------------------------------------- modo plantas */
+#planBar { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 8; display: flex; align-items: center; gap: 12px; padding: 8px 10px 8px 12px; max-width: calc(100vw - 24px); flex-wrap: wrap; justify-content: center; }
+#planBar[hidden] { display: none; }
+#planNorth { text-align: center; font: 600 11px/1.1 Georgia, serif; color: var(--ac2); letter-spacing: 0.04em; }
+#planNorth svg { width: 14px; height: 18px; display: block; margin: 0 auto 1px; stroke: var(--ac2); }
+#planScale { display: flex; flex-direction: column; gap: 2px; align-items: stretch; min-width: 64px; }
+#planScale i { display: block; height: 7px; border: 1.5px solid var(--ac2); border-top: 0; width: 72px; }
+#planScale b { font-size: 10px; font-weight: 600; letter-spacing: 0.04em; color: var(--ac2); text-align: center; }
+#planBar .plan-field, #planBar .plan-slide { display: flex; flex-direction: column; gap: 3px; font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--mu); }
+#planLevel { width: 210px; text-transform: none; letter-spacing: 0; font-size: 12.5px; }
+#planExplode { width: 148px; accent-color: #d9a47c; }
+#planBar .btn { border: 1px solid rgba(236, 210, 180, 0.45); background: rgba(217, 164, 124, 0.16); white-space: nowrap; font-weight: 600; }
+#planTags { position: fixed; inset: 0; pointer-events: none; z-index: 4; }
+#planTags[hidden] { display: none; }
+.plan-tag { position: absolute; transform: translate(-50%, -130%); font: 600 12.5px/1.25 "Segoe UI", system-ui, sans-serif; color: #2a211c; background: rgba(255, 252, 247, 0.92); border: 1px solid rgba(60, 44, 36, 0.28); padding: 2px 7px; border-radius: 2px; white-space: nowrap; letter-spacing: 0.01em; }
+body.plan-mode #caption { display: none; }
+body.plan-mode #levelBadge { top: 14px; bottom: auto; }
+body.plan-mode #planOpen { color: var(--ac2); background: var(--pn2); }
