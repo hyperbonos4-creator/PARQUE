@@ -391,6 +391,26 @@ export function createPlantas(o: {
 
   for (const id of STACK) buildNotes(id);
 
+  /** Cielos rasos de los apartamentos (aptCeiling). Tapan la planta desde arriba; solo se ocultan en este modo. */
+  const ceilings: THREE.Object3D[] = [];
+  let ceilingsReady = false;
+  function hideCeilings() {
+    if (!ceilingsReady) {
+      for (const id of ["P2", "P3", "P4", "P5", "P6", "P7"] as const) {
+        for (const g of [levels[id], levels[`${id}i`]]) {
+          g?.traverse((obj) => {
+            if (obj.name.includes("aptCeiling")) ceilings.push(obj);
+          });
+        }
+      }
+      ceilingsReady = true;
+    }
+    for (const obj of ceilings) obj.visible = false;
+  }
+  function showCeilings() {
+    for (const obj of ceilings) obj.visible = true;
+  }
+
   let moved: THREE.Object3D[] = [];
   let parkHidden: THREE.Object3D[] = [];
   let cars: THREE.Object3D[] = [];
@@ -570,6 +590,8 @@ export function createPlantas(o: {
     }
     for (const c of cars) c.visible = false;
     if (labels) labels.visible = all || isolated === "N1";
+    // El cielo raso de cada apartamento tapa el interior desde arriba. La losa de N+4.20 no es ese techo.
+    hideCeilings();
 
     const key = `${isolated ?? "*"}|${shown.toFixed(3)}`;
     if (key !== camKey) {
@@ -691,6 +713,7 @@ export function createPlantas(o: {
       parkHidden = [];
       for (const c of cars) c.visible = true;
       cars = [];
+      showCeilings();
       if (labels) labels.visible = labelsVis;
       guides.visible = guidesVis;
       camKey = "";
