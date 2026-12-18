@@ -6,9 +6,9 @@
     <meta name="theme-color" content="#0c1016" />
     <title>Edificio Parque · PLANEX · Modelo 3D</title>
     <link rel="icon" href="data:," />
-    <script type="module" crossorigin src="/PARQUE/assets/index-CkykBB9_.js"></script>
-    <link rel="modulepreload" crossorigin href="/PARQUE/assets/three-Dc8jBwtb.js">
-    <link rel="stylesheet" crossorigin href="/PARQUE/assets/index-C266ups0.css">
+    <script type="module" crossorigin src="./assets/index-BPvldo_x.js"></script>
+    <link rel="modulepreload" crossorigin href="./assets/three-Dc8jBwtb.js">
+    <link rel="stylesheet" crossorigin href="./assets/index-CZyFbL70.css">
   </head>
   <body>
     <canvas
@@ -68,7 +68,6 @@
       </details>
       <details id="secLevels">
         <summary>Plantas y niveles</summary>
-        <button type="button" id="planOpenSide" class="btn w">Modo plantas · cotas y explosión</button>
         <div id="levelNav"></div>
         <div id="presetsPlantas" class="list" role="group" aria-label="Plantas, cortes y sótanos"></div>
       </details>
@@ -109,28 +108,11 @@
 
     <!-- Controles flotantes -->
     <div id="tools">
-      <button type="button" id="planOpen" class="glass tb" data-tip="Plantas · planos con cotas"><svg viewBox="0 0 24 24"><path d="M4 4h16v16H4z"/><path d="M4 10h16M10 10v10"/></svg></button>
       <button type="button" id="infoBtn" class="glass tb" aria-haspopup="dialog" aria-controls="approx" data-tip="Información del proyecto"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg></button>
       <button type="button" id="fsBtn" class="glass tb" data-tip="Pantalla completa"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
     </div>
 
     <aside id="panel" class="glass" aria-live="polite" aria-label="Ficha"></aside>
-
-    <div id="planBar" class="glass" hidden>
-      <div id="planNorth" title="Norte del modelo: hacia la calle posterior. En la planta, el norte queda hacia arriba.">
-        <svg viewBox="0 0 14 18" aria-hidden="true"><path d="M7 1.2v15.2"/><path d="M7 1.2 3.1 7M7 1.2l3.9 5.8"/></svg>
-        N
-      </div>
-      <div id="planScale" title="Escala gráfica medida sobre la planta"><i></i><b>5 m</b></div>
-      <label class="plan-field">Planta
-        <select id="planLevel" aria-label="Nivel de la planta"></select>
-      </label>
-      <label class="plan-slide">Explosión
-        <input id="planExplode" type="range" min="0" max="1" step="0.001" value="0" aria-label="Separar los pisos" />
-      </label>
-      <button type="button" id="planExit" class="btn">Vista 3D</button>
-    </div>
-    <div id="planTags" hidden></div>
 
     <div id="caption" class="glass" role="status" aria-live="polite"></div>
 
