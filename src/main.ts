@@ -36,6 +36,7 @@ import { whereAmI } from "./app/whereAmI.ts";
 import { createUi } from "./app/ui.ts";
 import { createTour } from "./app/tour.ts";
 import { createInspector } from "./app/inspector.ts";
+import { createPlantas, PLAN_CATALOG, type PlanId } from "./app/plantas.ts";
 import { registrarVisita } from "./visitas.ts";
 
 registrarVisita();
@@ -116,6 +117,8 @@ const toWorld = (p: [number, number, number]) => new THREE.Vector3(p[0], p[1], -
 
 let mode: "orbit" | "walk" = "orbit";
 let active = "parque";
+/** Modo plantas (planos). Null hasta que la escena está armada; ver createPlantas más abajo. */
+let plan: ReturnType<typeof createPlantas> | null = null;
 /** Eye height over the floor in walk mode (adult standing eye level). */
 const EYE = 1.65;
 const walk = { x: 13.2, y: 13.2, yaw: 0.15, pitch: -0.04, vx: 0, vy: 0, eye: Number.NaN, h: Number.NaN, level: "N1" as FloorId };
@@ -153,7 +156,7 @@ const { openPanel, closePanel, updateTags, tagEls, occluderStats } = createLocal
   tagsEl,
   tagsChk,
   // N1 locales: not over the tower (an aerial view with floors 2–7 shown reads them as apartments)
-  canShow: () => mode === "orbit" && camera === persp && !cut && !(roofOn && persp.position.y > 7),
+  canShow: () => mode === "orbit" && camera === persp && !cut && !plan?.isOn() && !(roofOn && persp.position.y > 7),
   goPlan: () => applyPreset(presets.find((p) => p.id === "planta")!),
 });
 
@@ -247,7 +250,7 @@ function resize() {
   persp.aspect = window.innerWidth / window.innerHeight;
   applyShift();
   persp.updateProjectionMatrix();
-  fitOrtho();
+  if (!plan?.isOn()) fitOrtho();
 }
 window.addEventListener("resize", resize);
 
@@ -348,6 +351,7 @@ function setTowerCut(t: TowerId | null) {
 }
 
 function applyPreset(p: Preset, opts: { caption?: boolean } = {}) {
+  if (plan?.isOn()) leavePlan(true);
   active = p.id;
   tween = null;
   restoreTop();
@@ -434,6 +438,7 @@ function stepTween(dt: number) {
 }
 orbit.addEventListener("start", () => (tween = null));
 function goTo(p: Preset) {
+  if (plan?.isOn()) leavePlan(true);
   const smooth = !p.walk && !p.plan && p.pos && p.target && mode === "orbit" && camera === persp && (p.cut ?? null) === cut && !topActive;
   if (!smooth) return fadeThen(() => applyPreset(p));
   const p0 = persp.position.clone();
@@ -510,7 +515,12 @@ const MOVE_KEYS = new Set(["KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowDown
 // One keydown listener for views, modes and walking.
 window.addEventListener("keydown", (e) => {
   const t = e.target as HTMLElement | null;
+  if (e.key === "Escape" && plan?.isOn()) {
+    leavePlan();
+    return;
+  }
   if (t && (t instanceof HTMLInputElement || t instanceof HTMLSelectElement || t instanceof HTMLTextAreaElement)) return;
+  if (plan?.isOn()) return;
   if (e.key === "Escape") {
     // the Esc that released the pointer lock does not also leave the walk
     if (performance.now() - unlockAt < 250) return;
@@ -780,7 +790,8 @@ function goLevel(l: FloorId) {
     });
     return;
   }
-  goTo(presets.find((p) => p.id === (l === "N1" ? "general" : isTower(l) ? `piso-${l}` : `sotano-${l}`))!);
+  // Solo la planta de ese nivel, cenital y con el detalle 3D. El corte anterior dejaba el Nivel 1 visible.
+  enterPlan(l);
 }
 function goLocal(id: string) {
   const r = geom.rooms.find((q) => q.id === id);
@@ -832,6 +843,123 @@ for (const b of [$<HTMLButtonElement>("#tourBtn"), $<HTMLButtonElement>("#railTo
   ui.setSide(false, false);
   tour.start();
 });
+
+const planWorld = scene.getObjectByName("world") as THREE.Group | undefined;
+if (!planWorld) throw new Error("world");
+plan = createPlantas({
+  world: planWorld,
+  levels: levelGroups,
+  persp,
+  orbit,
+  scene,
+  canvas,
+  guides,
+  reduceMotion,
+});
+type PlanBack = { mode: "orbit" | "walk"; cut: LevelId | null; tower: TowerId | null; roof: boolean; pos: THREE.Vector3; tgt: THREE.Vector3; fov: number };
+let planBack: PlanBack | null = null;
+const planSel = $<HTMLSelectElement>("#planLevel");
+const planSlider = $<HTMLInputElement>("#planExplode");
+const planBar = $<HTMLElement>("#planBar");
+const planTags = $<HTMLElement>("#planTags");
+if (planSel) {
+  const all = document.createElement("option");
+  all.value = "";
+  all.textContent = "Todas las plantas";
+  planSel.append(all);
+  for (const l of PLAN_CATALOG) {
+    const opt = document.createElement("option");
+    opt.value = l.id;
+    opt.textContent = `${l.name} · ${fmtN(l.z)}`;
+    planSel.append(opt);
+  }
+}
+function enterPlan(level?: PlanId, immediate = false) {
+  if (!plan) return;
+  if (plan.isOn()) {
+    if (level) plan.setLevel(level, true);
+    if (planSel && level) planSel.value = level;
+    if (planSlider && level) planSlider.value = "0";
+    return;
+  }
+  if (tour.isActive()) tour.stop();
+  const saved: PlanBack = {
+    mode,
+    cut,
+    tower: towerCut,
+    roof: roofChk?.checked ?? true,
+    pos: persp.position.clone(),
+    tgt: orbit.target.clone(),
+    fov: persp.fov,
+  };
+  const run = () => {
+    if (mode === "walk") setMode("orbit");
+    tween = null;
+    restoreTop();
+    closePanel();
+    setCut(null);
+    setTowerCut(null);
+    camera = persp;
+    orbit.enabled = true;
+    document.body.classList.add("plan-mode");
+    ui.setSide(false, false);
+    if (planBar) planBar.hidden = false;
+    if (planTags) planTags.hidden = false;
+    const lv = level ?? saved.tower ?? saved.cut ?? (saved.mode === "walk" ? walk.level : "N1");
+    planBack = saved;
+    plan!.enter(lv);
+    if (planSel) planSel.value = lv;
+    if (planSlider) planSlider.value = "0";
+  };
+  if (immediate) run();
+  else fadeThen(run);
+}
+function leavePlan(immediate = false) {
+  if (!plan?.isOn() || !planBack) return;
+  const run = () => {
+    const saved = planBack!;
+    planBack = null;
+    plan!.exit();
+    camera = persp;
+    document.body.classList.remove("plan-mode");
+    if (planBar) planBar.hidden = true;
+    if (planTags) planTags.hidden = true;
+    setCut(saved.cut);
+    setTowerCut(saved.tower);
+    setRoofVisible(saved.roof);
+    applyQuality();
+    if (saved.mode === "walk") setMode("walk");
+    else {
+      persp.position.copy(saved.pos);
+      orbit.target.copy(saved.tgt);
+      persp.fov = saved.fov;
+      persp.updateProjectionMatrix();
+      orbit.enabled = active !== "planta";
+      orbit.update();
+      setMode("orbit");
+    }
+    const chip = document.querySelector("#modeChip span");
+    if (chip && saved.mode !== "walk") chip.textContent = "Visualizar";
+  };
+  if (immediate) run();
+  else fadeThen(run);
+}
+plan.onChange(() => {
+  if (!plan) return;
+  if (planSel) planSel.value = plan.level() ?? "";
+  if (planSlider && document.activeElement !== planSlider) planSlider.value = String(plan.explode());
+});
+planSel?.addEventListener("change", () => {
+  if (!plan?.isOn() || !planSel) return;
+  if (!planSel.value) plan.setLevel(null);
+  else plan.setLevel(planSel.value as PlanId);
+});
+planSlider?.addEventListener("input", () => {
+  if (!plan?.isOn() || !planSlider) return;
+  plan.setExplode(Number(planSlider.value));
+});
+$<HTMLButtonElement>("#planExit")?.addEventListener("click", () => leavePlan());
+for (const b of [$<HTMLButtonElement>("#planOpen"), $<HTMLButtonElement>("#planOpenSide")]) b?.addEventListener("click", () => enterPlan());
 
 applyQuality();
 applyPreset(presets[0], { caption: false });
@@ -983,6 +1111,8 @@ function tick() {
   // Warm room lights: the fixed pool follows the walker (or the orbit target on a cut floor).
   if (mode === "walk") roomLights(isTower(walk.level) ? walk.level : null, walk.x, walk.y, dt);
   else roomLights(towerCut, orbit.target.x, -orbit.target.z, dt);
+  // Plantas pisa la visibilidad de los grupos (el bucle de arriba la recalcula cada frame).
+  plan?.sync(dt);
   // The sun shadow map is redrawn only when a shadow caster moved or was shown/hidden.
   quality.trackShadowState(shadowKey(doorAmounts));
   renderer.render(scene, camera);
@@ -1021,7 +1151,7 @@ function restoreTop() {
   applyQuality();
 }
 
-installTestHooks({
+const parqueHooks = installTestHooks({
   walk,
   walkStep,
   groundAt,
@@ -1079,6 +1209,19 @@ installTestHooks({
   get pickedDoor() {
     return pickedDoor;
   },
+});
+Object.assign(parqueHooks, {
+  planEnter: (level?: string) => enterPlan((level as PlanId | undefined) ?? undefined, true),
+  planLeave: () => leavePlan(true),
+  /** level null = todas las plantas; explode 0..1, aplicado al instante (capturas). */
+  planSet: (level: string | null, explode = 0) => {
+    if (!plan) return;
+    if (!plan.isOn()) enterPlan((level as PlanId) || "N1", true);
+    if (level) plan.setLevel(level as PlanId, true);
+    else plan.setLevel(null, true);
+    if (explode > 0 || !level) plan.setExplode(explode, true);
+  },
+  planState: () => (plan ? { on: plan.isOn(), level: plan.level(), explode: plan.explode(), shown: plan.shown(), frames: plan.frames(), badge: plan.badge() } : null),
 });
 
 
