@@ -36,6 +36,9 @@ import { whereAmI } from "./app/whereAmI.ts";
 import { createUi } from "./app/ui.ts";
 import { createTour } from "./app/tour.ts";
 import { createInspector } from "./app/inspector.ts";
+import { registrarVisita } from "./visitas.ts";
+
+registrarVisita();
 
 const canvas = $<HTMLCanvasElement>("#view");
 if (!canvas) throw new Error("canvas");
